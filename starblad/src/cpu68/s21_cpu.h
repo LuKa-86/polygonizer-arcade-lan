@@ -24,6 +24,7 @@
     uint32_t s21_cpu##N##_sr(void); \
     void     s21_cpu##N##_set_frame(uint32_t f);    /* the frame number traps and traces name */ \
     uint32_t s21_cpu##N##_traps(void); \
+    void s21_cpu##N##_set_crash_hook(void (*fn)(void)); /* the first trap (engine/lift_cpu.c): the host keeps crash.rec */ \
     uint32_t s21_cpu##N##_pc(void);                 /* the instruction last started (tests: where a CPU is) */ \
     int      s21_cpu##N##_env_init(const char *path); /* trace builds: replay MAME's environment (engine/lift_env.c); 0 = not built in */ \
     int      s21_cpu##N##_env_active(void); \

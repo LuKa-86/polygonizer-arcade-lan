@@ -12,6 +12,7 @@
  * Settings: cs21_controls.cfg; the NVRAM (settings, calibration, high scores) in cs21.nv beside it, interactive runs only.
  */
 #include "s21_cabinet.h"
+#include "s21_rec.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -89,8 +90,12 @@ static void glgate_summary(void)
     fprintf(stderr, "[GLGATE] %ld frames: mean error %.4f/255, identical %.4f %% of %ld px; worst frame f%05d %.4f/255\n", gg.frames,
             gg.err / gg.px, 100.0 * gg.same / gg.px, gg.px, gg.worst_f, gg.worst);
 }
-static int snd_live;
+static int snd_live, g_ff;                    /* g_ff: fast-forwarding a replay (no sound) */
 static void snd_set_output(bool live) { snd_live = live; }
+static void keep_crash(void)                       /* the first trap (engine/lift_cpu.c): this session's recording kept beside the log */
+{
+    if (s21_rec_copy("crash.rec")) { FILE *c = fopen("crash.log", "a"); if (c) { fprintf(c, "  (the session up to it: crash.rec -- \"Jump to crash.bat\" replays it)\n"); fclose(c); } }
+}
 static void input_init(void) { s21_input_init(); s21_cabinet_init(); }
 static const ss22_host_game game = {
     .title = "Starblade", .cfg_file = "sb21_controls.cfg", .tag = "SB", .shot_prefix = "sb",
@@ -107,6 +112,8 @@ static void audio_frame(void)
     static int16_t in[2 * 1024], out[4 * 2048];
     int n = s21_snd_mix(in, 801);                   /* ~one frame of 48 kHz */
     if (n <= 0) return;
+    { static FILE *mw; static int mo = -1; if (mo < 0) { const char *e = getenv("S21_MIX_RAW"); mo = e && (mw = fopen(e, "wb")); }   /* tests: the final mix, raw 48k stereo */
+      if (mw) fwrite(in, 4, (size_t)n, mw); }
     acc += n * (85333.333 / 48000.0);
     int m = (int)acc; acc -= m;
     if (m > 2048) m = 2048;
@@ -118,7 +125,7 @@ static void audio_frame(void)
         }
     }
     last[0] = in[2 * (n - 1)]; last[1] = in[2 * (n - 1) + 1];
-    if (snd_live) eng_audio_push(out, m);
+    if (snd_live && !g_ff) eng_audio_push(out, m);
 }
 #endif
 
@@ -128,11 +135,11 @@ static void audio_frame(void)
 bool s21_lanlink_open(bool first_run, void (*save_and_close)(void));   /* src/link/s21_lanlink.c */
 void s21_lanlink_started(void);
 static char g_nvname[64] = "sb21.nv";
-static int host_open;
+static int host_open, g_replaying;               /* --replay: the NVRAM is the recording's, not saved; g_ff: fast-forwarding (no sound) */
 static void save_and_close(void)                    /* the link's safety net restarts the program: keep the settings, close the window */
 {
     s21_net_restore_settings();
-    if (s21_nvram_save(g_nvname)) fprintf(stderr, "[cs21] NVRAM saved to %s\n", g_nvname);
+    if (!g_replaying && s21_nvram_save(g_nvname)) fprintf(stderr, "[cs21] NVRAM saved to %s\n", g_nvname);
     if (host_open) { ss22_host_close(); host_open = 0; }
 }
 #endif
@@ -163,6 +170,7 @@ int main(int argc, char **argv)
     const char *romdir = argv[1], *env_m = NULL, *env_s = NULL, *shots = NULL, *glshots = NULL, *glgate_dir = NULL;
     int glshot_every = 0, glshot_w = 496, glshot_h = 480, glgate = 0, gldraw = 0;
     int coin_f = -1, start_f = -1, play_f = -1;
+    const char *rep_path = NULL, *rec_path = NULL; int rep_last = -1, handover = -1;
     int frames = -1, stats = 0, onlyc = -1, window = 0, scale = 0, fs = 0, every = 60;
     for (int i = 2; i < argc; i++) {
         if (!strcmp(argv[i], "--frames") && i + 1 < argc) frames = atoi(argv[++i]);
@@ -187,6 +195,8 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--coin") && i + 1 < argc) coin_f = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--start") && i + 1 < argc) start_f = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--play") && i + 1 < argc) play_f = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--replay") && i + 1 < argc) rep_path = argv[++i];
+        else if (!strcmp(argv[i], "--record") && i + 1 < argc) rec_path = argv[++i];
 #ifdef S21_WITH_HOST
         else if (link_host_arg(argc, argv, &i)) {}     /* --link N, --link-cabinets, --mute, ... (engine/link_host.c) */
 #endif
@@ -211,6 +221,21 @@ int main(int argc, char **argv)
       if (!window && e && s21_nvram_load(e)) fprintf(stderr, "[cs21] NVRAM from %s (not saved)\n", e); }
     bool nv_loaded = false;
     if (window) { nv_loaded = s21_nvram_load(nvname); if (nv_loaded) fprintf(stderr, "[cs21] NVRAM from %s\n", nvname); }
+    if (rep_path) {                                 /* a recorded session (src/host/s21_rec.c): its NVRAM, its inputs */
+        if ((rep_last = s21_rep_open(rep_path)) < 0) {
+            if (window) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Starblade", "That recording could not be read.", NULL);
+            fprintf(stderr, "[cs21] %s is not a Starblade recording\n", rep_path); return 2;
+        }
+        g_replaying = 1; nv_loaded = true;
+        handover = window ? (rep_last > 600 ? rep_last - 600 : 0) : rep_last;   /* a window: the player takes over 10 s before its end */
+        fprintf(stderr, "[cs21] replaying %s (%d frames)\n", rep_path, rep_last);
+    }
+    if (window || rec_path) {                       /* every played session is recorded: a crash keeps it as crash.rec, F9 as a capture */
+        if (s21_rec_start(rec_path ? rec_path : "starblad_session.rec")) {
+            extern bool (*g_ss22_capture_rec)(const char *);
+            g_ss22_capture_rec = s21_rec_copy; s21_cpu0_set_crash_hook(keep_crash); s21_cpu1_set_crash_hook(keep_crash);
+        }
+    }
     if (!s21_lanlink_open(!nv_loaded, save_and_close)) {
         if (window) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Starblade", "The link could not start.\n\nUsually another copy of the game is still running as the same cabinet: close it, or restart the PC, and try again.\n\nDetails are in the log file beside the program.", NULL);
         return 2;
@@ -297,7 +322,8 @@ int main(int argc, char **argv)
         if (!window && (coin_f >= 0 || start_f >= 0 || play_f >= 0)) {   /* headless scripted cabinet: coin, start, then gun/missile + sticks */
             s21_inputs in; s21_io_default_inputs(&in);
             if (coin_f >= 0 && ((f >= coin_f && f < coin_f + 6) || (f >= coin_f + 20 && f < coin_f + 26))) in.mcuc &= (uint8_t)~0x20;   /* two coins */
-            if (start_f >= 0 && f >= start_f && (f - start_f) % 600 < 6) in.mcub &= (uint8_t)~0x80;   /* START again every 10 s: continues (free play) carry the test on */
+            static int se = -1; if (se < 0) { const char *e = getenv("S21_START_EVERY"); se = e ? atoi(e) : 600; }   /* tests: how often START (continues) */
+            if (start_f >= 0 && f >= start_f && (f - start_f) % se < 6) in.mcub &= (uint8_t)~0x80;   /* START again every 10 s: continues (free play) carry the test on */
             if (play_f >= 0 && f >= play_f) {
                 static int nogun = -1; if (nogun < 0) nogun = getenv("CS_TEST_NOGUN") != NULL;   /* tests: levers only, no gun/missile */
                 if (!nogun && f % 20 < 6) in.mcuh &= (uint8_t)~0x20;
@@ -315,8 +341,26 @@ int main(int argc, char **argv)
             }
             s21_io_set_inputs(&in);
         }
-        if (window) { int rw, rh; eng_disp_render_size(&rw, &rh); s21_view_for(rw, rh); }   /* Hor+: the DSPs' view for the picture */
-        else if (glshots || gldraw) s21_view_for(glshot_w, glshot_h);
+        int vw = 496, vh = 480;
+        if (window) { eng_disp_render_size(&vw, &vh); s21_view_for(vw, vh); }   /* Hor+: the DSPs' view for the picture */
+        else if (glshots || gldraw) { vw = glshot_w; vh = glshot_h; s21_view_for(vw, vh); }
+        if (g_replaying && f <= handover) {         /* the recording's inputs and view, not the player's */
+            s21_rep_apply(f, &vw, &vh); s21_view_for(vw, vh);
+            g_ff = window && f < handover - 120;
+            if (window && f == 0) eng_ui_set_hint("JUMPING TO 10 SECONDS BEFORE THE CRASH...", 60 * 600);
+            if (window && f == handover) { eng_ui_set_hint("YOUR TURN: 10 SECONDS BEFORE THE CRASH", 60 * 6); g_ff = 0; }
+        }
+        s21_rec_frame(f, vw, vh);
+        { static int np = -1; static char pk[16]; static uint32_t pa[16]; static uint16_t pv[16];   /* tests: S21_POKE=m|s|x:addr:val,.. held each frame */
+          if (np < 0) { np = 0; const char *e = getenv("S21_POKE"); while (e && *e && np < 16) { char c; unsigned a, v; if (sscanf(e, "%c:%x:%x", &c, &a, &v) == 3) { pk[np] = c; pa[np] = a; pv[np] = (uint16_t)v; np++; } e = strchr(e, ','); if (e) e++; } }
+          for (int i = 0; i < np; i++) {
+              if (pk[i] == 'm') g_s21.mram[(pa[i] - 0x100000) >> 1] = pv[i];
+              else if (pk[i] == 's') g_s21.sram[(pa[i] - 0x100000) >> 1] = pv[i];
+              else g_s21.shared[(pa[i] - 0x900000) >> 1] = pv[i];
+          } }
+        { static int rq = -2; static int rf, ra, rs, rc;   /* tests: S21_SNDREQ=frame:area:slot:code (hex area 200/400/800): one sound request */
+          if (rq == -2) { const char *e = getenv("S21_SNDREQ"); rq = e && sscanf(e, "%d:%x:%x:%x", &rf, &ra, &rs, &rc) == 4; }
+          if (rq == 1 && f == rf) { g_s21.dpram[(ra + 4 * rs) >> 1] = (uint8_t)rc; g_s21.dpram[(ra + 4 * rs + 2) >> 1] = 0x40; } }
 #endif
         s21_run_frame();
 #ifdef S21_WITH_HOST
@@ -325,7 +369,11 @@ int main(int argc, char **argv)
         { static int every = -1; static const char *dir; if (every < 0) { const char *e = getenv("CS_RAMDUMP"); every = e ? atoi(e) : 0; dir = getenv("CS_RAMDUMP_DIR"); }
           if (every > 0 && dir && (f + 1) % every == 0) {    /* tests: the master's work RAM (big-endian words) every N frames */
               char p[512]; snprintf(p, sizeof p, "%s/m%05d.bin", dir, f + 1); FILE *o = fopen(p, "wb");
-              if (o) { for (int i = 0; i < 0x8000; i++) { uint8_t b2[2] = { (uint8_t)(g_s21.mram[i] >> 8), (uint8_t)g_s21.mram[i] }; fwrite(b2, 1, 2, o); } fclose(o); } } }
+              if (o) { for (int i = 0; i < 0x8000; i++) { uint8_t b2[2] = { (uint8_t)(g_s21.mram[i] >> 8), (uint8_t)g_s21.mram[i] }; fwrite(b2, 1, 2, o); } fclose(o); }
+              snprintf(p, sizeof p, "%s/s%05d.bin", dir, f + 1); o = fopen(p, "wb");   /* the slave's work RAM, then the shared RAM */
+              if (o) { for (int i = 0; i < 0x20000; i++) { uint8_t b2[2] = { (uint8_t)(g_s21.sram[i] >> 8), (uint8_t)g_s21.sram[i] }; fwrite(b2, 1, 2, o); } fclose(o); }
+              snprintf(p, sizeof p, "%s/x%05d.bin", dir, f + 1); o = fopen(p, "wb");
+              if (o) { for (int i = 0; i < 0x8000; i++) { uint8_t b2[2] = { (uint8_t)(g_s21.shared[i] >> 8), (uint8_t)g_s21.shared[i] }; fwrite(b2, 1, 2, o); } fclose(o); } } }
 #ifdef S21_WITH_HOST
         if (window) {                                /* the window: only the picture it shows */
             if (pic_gl) s21_video_set_sw3d(false);
@@ -343,7 +391,7 @@ int main(int argc, char **argv)
             char p[1024]; snprintf(p, sizeof p, "%s/f%05d.ppm", shots, f + 1);
             s21_video_write_ppm(p);
         }
-        if (window && !ss22_host_frame()) break;
+        if (window && (!g_ff || f % 30 == 0) && !ss22_host_frame()) break;   /* fast-forwarding a replay: the window every 30th frame */
 #endif
         { static char dl[256]; static int di = -1;           /* tests: S21_RAMDUMP=f1,f2,..: master work RAM 0x100000-0x10FFFF to ram_<f>.bin */
           if (di < 0) { di = 0; const char *e = getenv("S21_RAMDUMP"); snprintf(dl, sizeof dl, ",%s,", e ? e : ""); }

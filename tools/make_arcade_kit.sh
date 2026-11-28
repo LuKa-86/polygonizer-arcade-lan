@@ -59,6 +59,7 @@ for g in "${GAMES[@]}"; do
     # Starblade: its settings, gun calibrated, 1 coin 1 credit -- the program drops a coin on START, so it plays free AND shows its attract
     # mode (the game's own FREE PLAY never leaves the title). Made headless: starblad/build/freeplay.nv; never over a cabinet's own
     [ "$folder" = "Starblade" ] && [ -f "$ROOT/starblad/build/freeplay.nv" ] && [ ! -f "$d/sb21.nv" ] && cp "$ROOT/starblad/build/freeplay.nv" "$d/sb21.nv"
+    [ "$folder" = "Starblade" ] && cp "$ROOT/packaging/starblade/Jump to crash.bat" "$d/"   # replays crash.rec to 10 s before the crash
     [ "$folder" = "Angler King" ] && cp "$ROOT/aking/aking_subtitles.txt" "$d/"   # its English subtitles (read beside the program)
     [ "$folder" = "Crisis Zone" ] && [ -d "$AUTHOR_RELEASE/hotr" ] && mkdir -p "$d/hotr" && cp "$AUTHOR_RELEASE/hotr/README.txt" "$AUTHOR_RELEASE/hotr/crszone.txt" "$d/hotr/"   # gun recoil (Hook of the Reaper)
     cp "$ROOT/launcher/pictures/$pic.bmp" "$d/picture.bmp"

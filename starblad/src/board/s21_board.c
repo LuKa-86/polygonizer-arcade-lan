@@ -168,8 +168,8 @@ static void word_w(int cpu, uint32_t a, uint16_t d, uint16_t m)
     if (a >= 0x800000 && a < 0x900000) return;
     if (a >= 0x900000 && a < 0x910000) { COMBINE(g_s21.shared[(a - 0x900000) >> 1], d, m); return; }
     if (a >= 0xA00000 && a < 0xA01000) {
-        { static int lg = -1; if (lg < 0) lg = getenv("S21_DPLOG") != NULL;   /* DEV: the 68000's writes to the I/O MCU's shared RAM */
-          if (lg && (m & 0xFF) && g_s21.dpram[(a - 0xA00000) >> 1] != (uint8_t)d) fprintf(stderr, "[DPW] f%u %s %06X = %02X\n", g_s21.frame, cpu ? "s" : "m", a, d & 0xFF); }
+        { static int lg = -1; if (lg < 0) { const char *e = getenv("S21_DPLOG"); lg = e ? atoi(e) : 0; }   /* DEV: the 68000's writes to the I/O MCU's shared RAM */
+          if (lg && (m & 0xFF) && (lg == 2 ? (a >= 0xA00200 && a < 0xA00A00) : g_s21.dpram[(a - 0xA00000) >> 1] != (uint8_t)d)) fprintf(stderr, "[DPW] f%u %s %06X = %02X\n", g_s21.frame, cpu ? "s" : "m", a, d & 0xFF); }
         if (m & 0xFF) g_s21.dpram[(a - 0xA00000) >> 1] = (uint8_t)d; return; }
     if (a >= 0xB00000 && a < 0xB04000) { COMBINE(g_s21.c139ram[(a - 0xB00000) >> 1], d, m); return; }
     if (a >= 0xB80000 && a < 0xB80010) { s21_c139_reg_w(a, d, m); return; }

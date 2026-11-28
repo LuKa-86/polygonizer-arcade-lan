@@ -229,6 +229,7 @@ uint32_t API(traps)(void) { return rr_n_traps; }
 uint32_t g_lift_pc;                                    /* LIFT_LAST_PC (the lifted code's RR_INS): the instruction last started, */
 uint8_t g_lift_cov[0x80000];                           /* and one byte per even address of the 1 MB program that has run */
 uint32_t API(pc)(void) { return g_lift_pc; }
+void API(set_crash_hook)(void (*fn)(void)) { extern void (*rr_crash_hook)(void); rr_crash_hook = fn; }   /* the first trap: the host keeps its evidence */
 void     API(hooks)(int on) { rd_on = on; }
 
 /* ---- the trace oracle (dev): engine/lift_env.c with this CPU's board hooks ---- */

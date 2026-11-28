@@ -63,10 +63,10 @@ static void change(int row, int dir)
 }
 static void notes(void (*line)(const char *fmt, ...))
 {
-    line("Lamps and seat shaker as the game drives them: a white flash, a red glow when hit, pad rumble.");
-    line("Shape, filter and glare mix freely: concave sets the picture back like the cabinet's mirror.");
+    line("Lamps and seat shaker as the game drives them: flash, red hit glow, rumble.");
+    line("Shape, filter and glare mix freely; concave sets the picture back.");
 }
-static const eng_ui_page page = { "Cabinet", 640, 170, 26, nrows, NULL, enabled, text, change, notes, 0 };
+static const eng_ui_page page = { "Cabinet", 640, 170, 26, nrows, NULL, enabled, text, change, notes, 60 };
 const eng_ui_page *s21_cabinet_page(void) { return &page; }
 
 static void rumble(bool go)

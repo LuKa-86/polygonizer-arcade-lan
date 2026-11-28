@@ -71,6 +71,12 @@ itself the first time it starts.
    games\Time Crisis II\roms    timecrs2.zip
    games\Tokyo Wars\roms        tokyowar.zip
 
+Starblade extras (in the game: Esc > Cabinet):
+   Lamp flashes, vibration, screen shape (curved / concave), CRT and plastic-mirror filters, glare.
+   If the game ever stops with an error, "Jump to crash.bat" in games\Starblade replays your session
+   to 10 seconds before it and hands you the controls: a quick way to check a fix.
+
+
 
 2. THE LAUNCHER
 ---------------

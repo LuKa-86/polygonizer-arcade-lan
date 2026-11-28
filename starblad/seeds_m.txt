@@ -727,3 +727,10 @@ A2F6
 A29E-A2B9 data (script list of the jsr at A280)
 E298
 1F36
+1900A
+19496
+19E5A !
+1CC08
+1E19C
+1CBF4-1CC07 data (enemy-type table lead-in before 0x1CC08)
+1E184-1E19B data (before 0x1E19C)

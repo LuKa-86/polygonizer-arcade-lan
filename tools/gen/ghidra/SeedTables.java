@@ -31,7 +31,9 @@ public class SeedTables extends GhidraScript {
 
     // An instruction nothing leads to: no instruction falls through into it and no branch or call names it. Such a one is the
     // start of a run that came from a table entry or a sweep -- the weaker evidence when a direct branch disagrees with it.
+    private final java.util.HashSet<Long> seeded = new java.util.HashSet<>();   // seeds marked "ADDR !": never the weak side (Starblade 0x19E5A, whose middle a later pass decodes)
     private boolean weak(Instruction v) {
+        if (seeded.contains(v.getAddress().getOffset())) return false;
         Instruction b = v.getPrevious();
         if (b != null && v.getAddress().equals(b.getFallThrough())) return false;
         for (ghidra.program.model.symbol.Reference r : getReferencesTo(v.getAddress()))
@@ -253,6 +255,7 @@ public class SeedTables extends GhidraScript {
                 line = line.trim();
                 if (line.isEmpty() || line.startsWith("#") || line.split("\\s+")[0].contains("-")) continue;
                 long t = Long.parseLong(line.split("\\s+")[0], 16);
+                if (line.split("\\s+").length > 1 && line.split("\\s+")[1].equals("!")) seeded.add(t);   // "ADDR !": this one wins every clash
                 if (plausible(t) && seed(t, true)) n++;
             }
             r.close();
