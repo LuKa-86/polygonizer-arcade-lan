@@ -1,5 +1,5 @@
 /*
- * s21_lanlink.c -- our fork: Cyber Sled on the CABINET LAN, the same system as the other linked games (engine/link_host.c: link.cfg,
+ * s21_lanlink.c -- Driver's Eyes' three boards linked over the CABINET LAN, the same system as the other linked games (engine/link_host.c: link.cfg,
  * the Network page, the cabinets gathering at start-up, the link lights, the safety net, the test windows on one PC).
  *
  * The game's own side stays the author's (src/link/s21_link.c): the C139 model and the LOCKSTEP exchange, in which the packets a
@@ -120,12 +120,11 @@ static void t_poll(void *c, int ms)
 static void no_irq(void) {}                               /* (the C139 here is the author's model, driven by s21_c139_slice) */
 static void report(char *b, int n)
 {
-    snprintf(b, (size_t)n, "game: %s, ring %d, position %s, resent %u%s", s21_link_state() == S21_LINK_ON ? "lockstep" : "unplugged",
-             s21_link_ring_size(), (g_s21.shared[0x228 / 2] & 1) ? "RIGHT" : "LEFT", n_resend, n_too_big ? ", a frame too long to send" : "");
+    snprintf(b, (size_t)n, "game: %s, resent %u%s", s21_link_state() == S21_LINK_ON ? "lockstep" : "unplugged",
+             n_resend, n_too_big ? ", a frame too long to send" : "");
 }
-static bool good(void) { return s21_link_state() == S21_LINK_ON; }   /* Driver's Eyes: the lockstep frames flow (Cyber Sled's ring-size word at
-                                                                     * C139 RAM 0x10 means nothing here: it reads 0 for minutes in the attract, and the
-                                                                     * safety net restarted the centre board -- the sides then showed RECEIVE ERROR) */
+static bool good(void) { return s21_link_state() == S21_LINK_ON; }   /* the lockstep frames flow (the C139's own RAM says nothing useful: a
+                                                                     * ring-size word there reads 0 for minutes in the attract) */
 static int  game_id(void) { return link_host_id(); }               /* Driver's Eyes: the board's screen comes from --screen, not the link */
 static void (*restart_hook)(void);
 static void before_restart(void) { if (restart_hook) restart_hook(); }
@@ -138,9 +137,9 @@ bool s21_lanlink_open(bool first_run, void (*save_and_close)(void))
     restart_hook = save_and_close;
     if (!link_host_open(&lg)) return false;
     if (!link_host_on()) return true;
-    (void)first_run;                                      /* (Cyber Sled seeded its POSITION setting here: no such thing on Driver's Eyes) */
+    (void)first_run;
     static const s21_link_transport t = { NULL, t_send, t_recv, t_poll, NULL };
-    if (!s21_link_attach(&t, -1, 1)) { fprintf(stderr, "[LINK] Driver's Eyes: another link is already attached (CS_LINK)\n"); return false; }
+    if (!s21_link_attach(&t, 1)) { fprintf(stderr, "[LINK] Driver's Eyes: another link is already attached (CS_LINK)\n"); return false; }
     fprintf(stderr, "[LINK] Driver's Eyes: lockstep over the cabinet LAN, cabinet %d%s\n", link_host_id() + 1,
             " (Driver's Eyes: the boards' ring)");
     return true;

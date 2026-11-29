@@ -39,6 +39,9 @@ WHAT IS IN THIS FOLDER
      Time Crisis\           one cabinet (the original project's own program)
      Time Crisis II\        the twin cabinet: left and right sides linked
      Tokyo Wars\            up to 4 linked cabinets
+     Winning Run\           one cabinet, Namco's first polygon racer (new in this package)
+     Winning Run Suzuka GP\ linked cabinets, Suzuka circuit (new in this package)
+     Winning Run 91\        linked cabinets (new in this package)
   advanced\                 a .bat file for every way to play in the launcher (for shortcuts and scripts)
 
 Each game's folder keeps everything of that game: link.cfg (its network settings), its test-menu
@@ -72,11 +75,27 @@ itself the first time it starts.
    games\Time Crisis\roms       timecris.zip
    games\Time Crisis II\roms    timecrs2.zip
    games\Tokyo Wars\roms        tokyowar.zip
+   games\Winning Run\roms       winrun.zip  and  namcoc65.zip
+   games\Winning Run Suzuka GP\roms   winrungp.zip  and  namcoc65.zip
+   games\Winning Run 91\roms    winrun91.zip  and  namcoc65.zip
 
 Starblade extras (in the game: Esc > Cabinet):
    Lamp flashes, vibration, screen shape (curved / concave), CRT and plastic-mirror filters, glare.
    If the game ever stops with an error, "Jump to crash.bat" in games\Starblade replays your session
    to 10 seconds before it and hands you the controls: a quick way to check a fix.
+
+Driver's Eyes extras (in the game: Esc > Cabinet; a change reaches all three screens):
+   Free play (Start puts the coins in), 3D frame rate, English text, screen joins (a thin black or
+   blue bar where the screens meet), curved screen, CRT filter, link lights shown or hidden.
+   The real cabinet has no Start button: a credit starts the game, so the test menu's own FREE PLAY
+   starts a race by itself. In the test menu (F2): green button (Ctrl / G) moves, red button
+   (Alt / R) changes, Service (9) turns the page, F2 again leaves.
+
+Winning Run extras (all three; in the game: Esc > Cabinet):
+   3D frame rate, curved screen, CRT filter. Test menu (F2): Service (9) turns the page, F2 again leaves;
+   shift up / down (A / Q) changes a setting. The cursor moves with the steering in Winning Run and with
+   the gas pedal in Suzuka GP and '91. Linked (Suzuka GP, '91): each cabinet gets its own CPU NO. from
+   its cabinet number, and its own car colour on its first start.
 
 
 

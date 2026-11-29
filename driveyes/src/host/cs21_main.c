@@ -1,5 +1,5 @@
 /*
- * cs21_main.c -- Cyber Sled (System 21):
+ * cs21_main.c -- Driver's Eyes (System 21, three screens: one copy of the program per screen, --screen left|centre|right):
  *   cs21 <romdir> [--window [N]] [--fullscreen]          the game in a window (engine/ss22_host.c: menu bar, display modes, pacing, sound)
  *   cs21 <romdir> --frames N [--shots DIR EVERY]         headless (the software picture to PPMs: the exact 496x480 oracle frame)
  *        [--glshots DIR EVERY [WxH]]                     headless GL picture at WxH (default 496x480) to DIR/fNNNNN_gl.ppm
@@ -9,7 +9,7 @@
  *                                                        frame mean error and % identical pixels (DIR: both pictures + a diff)
  *   dev: [--only master|slave] [--env-m FILE] [--env-s FILE] (cs21_trace: replay MAME's environment, tools/t3_run.sh)
  *        [--ipf N] [--slices N] [--stats EVERY] [--coin F] [--start F] [--play F] (headless scripted cabinet)
- * Settings: cs21_controls.cfg; the NVRAM (settings, calibration, high scores) in cs21.nv beside it, interactive runs only.
+ * Settings: de21_controls.cfg; the NVRAM (settings, calibration, high scores) in de21.nv beside it (de21_cab<N>.nv linked), interactive runs only.
  */
 #include "s21_cabinet.h"
 #include "s21_rec.h"
@@ -29,7 +29,6 @@ uint16_t s21_dsp_com_r(uint32_t off);              /* (src/dsp: the comm RAM, fo
 #include "s21_video.h"
 #include "s21_snd.h"
 #include "s21_io.h"
-#include "s21_debug.h"
 #include "s21_link.h"
 #include "win_startup.h"
 #include "win_gpu.h"                   /* Windows: run on the discrete GPU of a two-GPU laptop (the exports the drivers look for) */
@@ -104,8 +103,9 @@ static const ss22_host_game game = {
     .title = "Driver's Eyes", .cfg_file = "de21_controls.cfg", .tag = "DE", .shot_prefix = "de",
     .input_init = input_init, .input_page = s21_input_page, .input_event = s21_input_event,
     .input_update = s21_input_update, .input_neutral = s21_input_neutral, .snd_set_output = snd_set_output,
-    .no_link = true,                                /* Starblade: one cabinet -- no Network page (nor Cyber Sled's Debug / Online pages) */
-    .extra_page = s21_cabinet_page, .overlay = s21_cabinet_overlay, .hide_pointer = s21_cabinet_hide_pointer,   /* lamps, vibration, curve (s21_cabinet.c) */
+    .no_link = true,                                /* one cabinet: its three boards' link is set up by the launcher, no Network page */
+    .extra_page = s21_cabinet_page, .overlay = s21_cabinet_overlay, .hide_pointer = s21_cabinet_hide_pointer,   /* src/host/s21_cabinet.c */
+    .settings_changed = s21_cabinet_init,           /* three screens on one PC: another screen's menu changed the Cabinet page */
 };
 /* the sound board makes 48 kHz stereo (src/snd); engine/audio_out.c takes the C352's 85,333 Hz four-channel stream, so it is
  * stretched to that rate (linear). TODO (HARD RULE 3): an input-rate setting in engine/audio_out.c instead (proposed patch). */
@@ -141,7 +141,6 @@ static char g_nvname[64] = "de21.nv";
 static int host_open, g_replaying;               /* --replay: the NVRAM is the recording's, not saved; g_ff: fast-forwarding (no sound) */
 static void save_and_close(void)                    /* the link's safety net restarts the program: keep the settings, close the window */
 {
-    s21_net_restore_settings();
     if (!g_replaying && s21_nvram_save(g_nvname)) fprintf(stderr, "[cs21] NVRAM saved to %s\n", g_nvname);
     if (host_open) { ss22_host_close(); host_open = 0; }
 }
@@ -249,8 +248,6 @@ int main(int argc, char **argv)
     if (window) {
         if (!ss22_host_open(&game, scale, fs)) return 1;
         host_open = 1;
-        if (0) s21_net_window_init();               /* Starblade: no Online page (one cabinet); kept for Cyber Sled's shape:
-                                                                                   * nor on a cabinet of our LAN (one link at a time) */
     } else if (glshots || glgate || gldraw) {
         if (glgate) { glshot_w = S21_W; glshot_h = S21_H; }
         if (!eng_gl_open_headless(glshot_w, glshot_h)) return 1;
@@ -271,9 +268,9 @@ int main(int argc, char **argv)
 #endif
     for (int f = 0; f < frames; f++) {
 #ifdef S21_WITH_HOST
-        if (!window && getenv("S21_SCRIPT")) {           /* tests: S21_SCRIPT="frame:X:Y:H:B:C:D;..." (hex) -- from that frame on the gun at X, Y and the
-                                                            given bits HELD (active low) on ports H (gun 0x20, shoot2 0x08), B (start 0x80), C (coin 0x20),
-                                                            DSW (test 0x01); S21_NV_OUT=file saves the NVRAM at the end (a calibrated default) */
+        if (!window && getenv("S21_SCRIPT")) {           /* tests: S21_SCRIPT="frame:X:Y:H:B:C:D;..." (hex) -- from that frame on the gas at X, the wheel at Y
+                                                            and the given bits HELD (active low) on ports H (green 0x20, red 0x08), B (clutch 0x08), C (coin
+                                                            0x20), DSW (test 0x01); S21_NV_OUT=file saves the NVRAM at the end */
             static char scr[2048]; static int ok = -1;
             if (ok < 0) { snprintf(scr, sizeof scr, "%s", getenv("S21_SCRIPT")); ok = 1; }
             unsigned x = 0x80, y = 0x80, h = 0, b = 0, c = 0, d = 0;
@@ -283,14 +280,14 @@ int main(int argc, char **argv)
                 p = strchr(p, ';'); if (p) p++;
             }
             s21_inputs in; s21_io_default_inputs(&in);
-            in.an[0] = in.an[3] = 0xFF; in.an[1] = (uint8_t)x; in.an[2] = (uint8_t)y;
+            in.an[1] = (uint8_t)x; in.an[2] = (uint8_t)y;
             in.mcuh &= (uint8_t)~h; in.mcub &= (uint8_t)~b; in.mcuc &= (uint8_t)~c; in.dsw &= (uint8_t)~d;
             s21_io_set_inputs(&in);
         } else
-        if (!window && getenv("CS_DEBUG") && coin_f < 0 && start_f < 0 && play_f < 0) {   /* headless Debug page test (s21_debug_page.c) */
+        if (!window && getenv("CS_DEBUG") && coin_f < 0 && start_f < 0 && play_f < 0) {   /* tests: held inputs headless (CS_TEST_*) */
             s21_inputs in; s21_io_default_inputs(&in);
             static int init, ndp, an_from = 0, an_to = 0x7FFFFFFF, tan_set; static int dpf[16], dpl[16]; static unsigned tan[4];
-            if (!init) {                     /* CS_DEBUG_GUN=f[+len],..: Gun from f for len (6) frames; CS_TEST_AN=a0,a1,a2,a3 [CS_TEST_AN_AT=from:to] */
+            if (!init) {                     /* CS_DEBUG_GUN=f[+len],..: the green button from f for len (6) frames; CS_TEST_AN=a0,a1,a2,a3 [CS_TEST_AN_AT=from:to] */
                 init = 1; const char *e = getenv("CS_DEBUG_GUN");
                 for (const char *c = e; c && *c && ndp < 16; ) { dpl[ndp] = 6; if (sscanf(c, "%d+%d", &dpf[ndp], &dpl[ndp]) >= 1) ndp++; c = strchr(c, ','); if (c) c++; }
                 e = getenv("CS_TEST_AN"); tan_set = e && sscanf(e, "%x,%x,%x,%x", &tan[0], &tan[1], &tan[2], &tan[3]) == 4;
@@ -301,9 +298,12 @@ int main(int argc, char **argv)
             { static int hf = -1, ht, hm, hp, dm = -1;       /* CS_TEST_H=from:to:mcuh-bits[:mcub-bits] held (active low); CS_TEST_DSW=bits ON */
               if (hf == -1) { const char *e = getenv("CS_TEST_H"); hf = -2; if (e) sscanf(e, "%d:%d:%x:%x", &hf, &ht, &hm, &hp); e = getenv("CS_TEST_DSW"); dm = e ? (int)strtol(e, NULL, 16) : 0; }
               if (f >= hf && f < ht) { in.mcuh &= (uint8_t)~hm; in.mcub &= (uint8_t)~hp; }
+              { static int g0 = -2, g1, gv; if (g0 == -2) { const char *e = getenv("CS_TEST_DIAL"); g0 = -1; if (e) sscanf(e, "%d:%d:%x", &g0, &g1, &gv); }   /* CS_TEST_DIAL=from:to:value (the gear lever) */
+                if (f >= g0 && f < g1) in.dial[0] = (uint8_t)gv; }
+              { static int c0 = -2, c1, cv; if (c0 == -2) { const char *e = getenv("CS_TEST_C"); c0 = -1; if (e) sscanf(e, "%d:%d:%x", &c0, &c1, &cv); }   /* CS_TEST_C=from:to:mcuc-bits held */
+                if (f >= c0 && f < c1) in.mcuc &= (uint8_t)~cv; }
               { static int dat = -1; if (dat < 0) { const char *e = getenv("CS_TEST_DSW_AT"); dat = e ? atoi(e) : 0; }   /* from that frame on */
                 if (f >= dat) in.dsw &= (uint8_t)~dm; } }
-            s21_debug_frame(&in);
             s21_io_set_inputs(&in);
         }
         if (!window && getenv("CS_FUZZ")) {      /* tests (coverage of the translated 6809 / C68): a seeded random walk over every cabinet
@@ -316,8 +316,8 @@ int main(int argc, char **argv)
             if (hold_left-- <= 0) {
                 s21_io_default_inputs(&held);
                 hold_left = (int)(FZ() % 40) + 2;
-                held.mcuh = (uint8_t)~(FZ() & 0x2A);                 /* gun 0x20, missile 0x08, view 0x02 */
-                held.mcub = (uint8_t)((FZ() % 4 == 0) ? 0x7F : 0xFF);    /* start */
+                held.mcuh = (uint8_t)~(FZ() & 0x28);                 /* green 0x20, red 0x08 */
+                held.mcub = (uint8_t)((FZ() % 4 == 0) ? 0xF7 : 0xFF);    /* the clutch */
                 held.mcuc = (uint8_t)~((FZ() % 25 == 0 ? 0x20 : 0) | (FZ() % 30 == 0 ? 0x80 : 0));   /* coin, service */
                 for (int a = 0; a < 4; a++) held.an[a] = (uint8_t)(FZ() % 3 == 0 ? 0x7F : FZ() & 0xFF);
             }
@@ -326,24 +326,17 @@ int main(int argc, char **argv)
             in.dsw = (uint8_t)((in.dsw & ~1) | ((f >= tf && f < tt) ? 0 : 1));   /* bit 0 low = the Test switch on */
             s21_io_set_inputs(&in);
         } else
-        if (!window && (coin_f >= 0 || start_f >= 0 || play_f >= 0)) {   /* headless scripted cabinet: coin, start, then gun/missile + sticks */
+        if (!window && (coin_f >= 0 || start_f >= 0 || play_f >= 0)) {   /* headless scripted cabinet: coins, the green button, then full gas */
             s21_inputs in; s21_io_default_inputs(&in);
             static int ncoin = -1; if (ncoin < 0) { const char *e = getenv("S21_COINS"); ncoin = e ? atoi(e) : 2; }   /* tests: how many coins, 3 s apart */
             if (coin_f >= 0 && f >= coin_f && f < coin_f + 180 * ncoin && (f - coin_f) % 180 < 10) in.mcuc &= (uint8_t)~0x20;
             static int se = -1; if (se < 0) { const char *e = getenv("S21_START_EVERY"); se = e ? atoi(e) : 600; }   /* tests: how often START (continues) */
             if (start_f >= 0 && f >= start_f && (f - start_f) % se < 6) in.mcuh &= (uint8_t)~0x20;   /* the green button again every 10 s */
+            if (getenv("DE_FREEPLAY")) s21_free_play_frame(&in, start_f >= 0 && f >= start_f && (f - start_f) % se < 6);   /* tests: the Free play row on */
             if (play_f >= 0 && f >= play_f) {
-                static int nogun = -1; if (nogun < 0) nogun = getenv("CS_TEST_NOGUN") != NULL;   /* tests: levers only, no gun/missile */
-                (void)nogun;
                 in.an[1] = 0x40;                                                  /* Driver's Eyes: full gas, the wheel weaving gently */
                 { static int amp = -1; if (amp < 0) { const char *e = getenv("DE_WEAVE"); amp = e ? atoi(e) : 0; }   /* tests: DE_WEAVE=n, the wheel weaving n counts */
                   in.an[2] = (uint8_t)(0x80 + (int)(amp * sin(f / 40.0))); }
-                static int sw = -1, spx, spy; if (sw < 0) { const char *e = getenv("S21_SWEEP"); sw = e && sscanf(e, "%d,%d", &spx, &spy) == 2; }
-                if (sw) {                    /* tests: S21_SWEEP=px,py -- the gun sweeps the screen (triangle waves of those periods), firing all the time */
-                    int tx = f % spx, ty = f % spy; tx = tx < spx / 2 ? tx : spx - tx; ty = ty < spy / 2 ? ty : spy - ty;
-                    in.an[1] = (uint8_t)(0x08 + 0xF0 * tx / (spx / 2)); in.an[2] = (uint8_t)(0x20 + 0xC0 * ty / (spy / 2));
-                    if (f % 4 < 2) in.mcuh &= (uint8_t)~0x20;
-                }
                 static int tan_set = -1; static unsigned tan[4];   /* CS_TEST_AN=an0,an1,an2,an3 (hex): hold the levers there (tests) */
                 if (tan_set < 0) { const char *e = getenv("CS_TEST_AN"); tan_set = e && sscanf(e, "%x,%x,%x,%x", &tan[0], &tan[1], &tan[2], &tan[3]) == 4; }
                 if (tan_set) for (int a = 0; a < 4; a++) in.an[a] = (uint8_t)tan[a];
@@ -437,7 +430,9 @@ int main(int argc, char **argv)
 #ifdef S21_WITH_HOST
     glgate_summary();
     if (window) {
+        const bool restart = ss22_host_restart_requested();   /* File > Restart (a set on one PC restarts together instead: engine/ss22_host.c) */
         save_and_close();
+        if (restart) link_host_relaunch();
     }
     if (!window && getenv("S21_NV_OUT") && s21_nvram_save(getenv("S21_NV_OUT"))) fprintf(stderr, "[cs21] NVRAM saved to %s\n", getenv("S21_NV_OUT"));
 #endif

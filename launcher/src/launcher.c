@@ -239,6 +239,18 @@ static const game_t games[] = {
       "Team tank battles for up to 4 linked cabinets.",
       "Keys: 5 coin  \xC2\xB7  1 start  \xC2\xB7  arrows drive  \xC2\xB7  Ctrl fire  \xC2\xB7  Esc menu", "link.cfg",
       8, { NET_MODES("roms") } },
+    { "winrun", "Winning Run", "1988", "Winning Run", "WinningRun-ArcadeLAN.exe",
+      "Formula racing, Namco's first polygon racer. New in this package.",
+      "Keys: 5 coin  \xC2\xB7  1 start  \xC2\xB7  arrows steer, gas and brake  \xC2\xB7  A / Q shift up / down  \xC2\xB7  Esc menu", NULL,
+      2, { M_SOLO_FULL("extracted"), M_SOLO_WIN("extracted", "") } },
+    { "winrungp", "Winning Run Suzuka Grand Prix", "1989", "Winning Run Suzuka GP", "WinningRunSuzukaGP-ArcadeLAN.exe",
+      "Formula racing at Suzuka, for linked cabinets (set up in the game's Esc menu, Network page). New in this package.",
+      "Keys: 5 coin  \xC2\xB7  1 start  \xC2\xB7  arrows steer, gas and brake  \xC2\xB7  A / Q shift up / down  \xC2\xB7  Esc menu", "link.cfg",
+      4, { M_NET_FULL("extracted"), M_NET_WIN("extracted"), M_TRY2("extracted"), M_TRY4("extracted") } },
+    { "winrun91", "Winning Run '91", "1991", "Winning Run 91", "WinningRun91-ArcadeLAN.exe",
+      "Formula racing for linked cabinets (set up in the game's Esc menu, Network page). New in this package.",
+      "Keys: 5 coin  \xC2\xB7  1 start  \xC2\xB7  arrows steer, gas and brake  \xC2\xB7  A / Q shift up / down  \xC2\xB7  Esc menu", "link.cfg",
+      4, { M_NET_FULL("extracted"), M_NET_WIN("extracted"), M_TRY2("extracted"), M_TRY4("extracted") } },
 };
 #define NGAMES ((int)(sizeof games / sizeof *games))
 
@@ -257,7 +269,7 @@ static void logm(const char *fmt, ...)
 static const char *board_text(const game_t *g)
 {
     static const struct { const char *id, *text; } t[] = {
-        { "cybsled", "System 21" }, { "starblad", "System 21" }, { "driveyes", "System 21" }, { "acedrive", "System 22" }, { "victlap", "System 22" }, { "cybrcomm", "System 22" }, { "cybrcycc", "System 22" },
+        { "cybsled", "System 21" }, { "starblad", "System 21" }, { "driveyes", "System 21" }, { "winrun", "System 21" }, { "winrungp", "System 21" }, { "winrun91", "System 21" }, { "acedrive", "System 22" }, { "victlap", "System 22" }, { "cybrcomm", "System 22" }, { "cybrcycc", "System 22" },
         { "raverace", "System 22" }, { "rapidrvr", "Gorgon" }, { "finfurl", "Gorgon" }, { "timecrs2", "System 23" }, { "crszone", "System 23" }, { "aking", "Super System 23" },
         { "gunwars", "System 23 + GMEN" } };
     for (size_t i = 0; i < sizeof t / sizeof *t; i++) if (!strcmp(g->id, t[i].id)) return t[i].text;
@@ -269,7 +281,7 @@ static const char *cabinets_text(const game_t *g)
     static const struct { const char *id, *text; } t[] = {
         { "acedrive", "Link play" }, { "victlap", "Link play" }, { "adillor", "Link play" }, { "cybrcomm", "Link play" },
         { "cybrcycc", "Link play" }, { "cybsled", "Link play" }, { "gunwars", "Link play" }, { "finfurl", "Link play" }, { "alpinr2", "Link play" },
-        { "raverace", "Link play" }, { "driveyes", "Three screens" }, { "timecrs2", "Twin cabinet" }, { "tokyowar", "Link play" } };
+        { "raverace", "Link play" }, { "driveyes", "Three screens" }, { "timecrs2", "Twin cabinet" }, { "tokyowar", "Link play" }, { "winrungp", "Link play" }, { "winrun91", "Link play" } };
     for (size_t i = 0; i < sizeof t / sizeof *t; i++) if (!strcmp(g->id, t[i].id)) return t[i].text;
     return "Single cabinet";
 }

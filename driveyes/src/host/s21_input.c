@@ -1,10 +1,9 @@
 /*
- * s21_input.c -- Cyber Sled's cabinet on a keyboard, gamepads and joysticks: two sticks (the sled is driven tank-style, left and right
- * stick forward/back), Gun, Missile, Viewport, coin, start, the Test switch (a TOGGLE, like MAME's PORT_SERVICE) and the Service
- * button. EVERY direction of both sticks and every button is bound on the Controls page (engine/twin_stick.c): a key, a gamepad
- * button or stick, or any joystick's axis, hat or button -- two joysticks of the same model are told apart. The defaults are MAME's
- * keys for cybsled (left stick E/D and S/F, right stick I/K and J/L), the arrows as "tank" controls and a gamepad's two sticks; a
- * held key ramps the stick 16 counts a frame (PORT_KEYDELTA 16) and it springs back when released, an axis sets it directly.
+ * s21_input.c -- Driver's Eyes' cockpit on a keyboard, gamepads, joysticks and a wheel: steering, gas, brake, the gear lever (up / down
+ * a step, or an H shifter's gates), the clutch, the green and red select buttons, coins, the Test switch (a TOGGLE, like MAME's
+ * PORT_SERVICE) and the Service button. Every row is bound on the Controls page (engine/twin_stick.c's binding rows): a key, a gamepad
+ * button or stick, or any joystick's axis, hat or button -- two joysticks of the same model are told apart. A raw wheel and pedals
+ * are bound below. Start (not on the cabinet) presses the green button, and with the Cabinet page's Free play it puts the coins in.
  */
 #include <stdio.h>
 #include <string.h>
@@ -15,6 +14,7 @@
 #include "twin_stick.h"
 #include "eng_party.h"
 #include "s21_host.h"
+#include "s21_cabinet.h"
 #include "s21_board.h"
 #include "s21_io.h"
 #include "ss22_host.h"
@@ -31,7 +31,7 @@ static const ts_def cs_ctl[CS_NCTL] = {
     [TS_L_LEFT]  = { "Steer left",   "steer_left", "Left", "-leftx,dpleft" },  [TS_L_RIGHT] = { "Steer right",  "steer_right",  "Right", "+leftx,dpright" },
     [TS_R_UP]    = { "Gear up",      "gear_up",    "A", "rightshoulder,dpup" },[TS_R_DOWN]  = { "Gear down",    "gear_down",    "Q", "leftshoulder,dpdown" },
     [TS_R_LEFT]  = { "(not used)",   "unused1",    NULL, NULL },               [TS_R_RIGHT] = { "(not used)",   "unused2",      NULL, NULL },
-    [CS_GREEN]   = { "Green button", "green",      "Left Ctrl,Space", "a" },   [CS_RED]     = { "Red button",   "red",          "Left Alt", "b" },
+    [CS_GREEN]   = { "Green button", "green",      "Left Ctrl,Space,G", "a" }, [CS_RED]     = { "Red button",   "red",          "Left Alt,R", "b" },
     [CS_CLUTCH]  = { "Clutch",       "clutch",     "Left Shift", "x" },
     [CS_COIN]    = { "Coin",     "coin",    "5", "back" },    [CS_START] = { "Start", "start", "1,Return", "start" },
     [CS_SERVICE] = { "Service button", "service", "9", NULL },
@@ -45,6 +45,7 @@ static const ts_def cs_ctl[CS_NCTL] = {
 static void cfg_save(const char *k, const char *v) { eng_cfg_set(k, v); }
 
 static int test_on, test_prev;
+static void test_hint(void);                          /* the test menu's keys, on screen while the Test switch is on */
 static int axis[4] = { 0x7F, 0x7F, 0x7F, 0x7F };       /* an0 right Y, an1 left Y, an2 right X, an3 left X */
 
 /* CS_FAKEPAD=1 (TEST): an SDL virtual game controller (Xbox 360 ids) attached at start and driven by a fixed script, so both analog
@@ -90,11 +91,10 @@ static void fakepad_frame(void)
 }
 
 /* ---- A WHEEL AND PEDALS (raw joysticks, the ones SDL has no gamepad mapping for) --------------------------------------------
- * The wheel TURNS the sled (the two levers opposite, as the arrows' Left/Right; outside a battle it moves both levers sideways to
- * pick in the menus), the gas pedal pushes both levers forward, the brake pedal both back. Bound on the Controls page (Enter on a
- * row, then move the wheel / press the pedal) and saved as joy_turn / joy_gas / joy_brake in cs21_controls.cfg. An unbound wheel
+ * The wheel steers, the pedals are the gas and the brake. Bound on the Controls page (Enter on a row, then move the wheel / press the
+ * pedal) and saved as joy_turn / joy_gas / joy_brake in de21_controls.cfg. An unbound wheel
  * is axis 0 of any raw joystick that has been turned (more than 1/8 of the range from where it first read, so a pedal set resting
- * off centre does not steer); pedals have no default. Cyber Commando does the same through rr_host.c. */
+ * off centre does not steer); pedals have no default. */
 #define MAXJOY 8
 static SDL_Joystick *joys[MAXJOY];
 typedef struct { int axis; int invert; int dir; int rest; char guid[40]; } rawbind;   /* axis -1 = unbound; dir/rest: a pedal's travel */
@@ -262,24 +262,55 @@ void s21_input_update(void)
     in.dial[0] = (uint8_t)(0xF0 | (shift_t > 4 ? 0xF : gear_code[gear]));   /* neutral while the lever moves */
     const int coin = ts_held(CS_COIN), start = ts_held(CS_START), service = ts_held(CS_SERVICE);
     const int test = ts_held(CS_TESTSW);
-    if (test && !test_prev) { test_on = !test_on; fprintf(stderr, "[INPUT] test switch %s\n", test_on ? "ON" : "OFF"); }
+    if (test && !test_prev) { test_on = !test_on; fprintf(stderr, "[INPUT] test switch %s\n", test_on ? "ON" : "OFF"); test_hint(); }
     test_prev = test;
     in.mcuh = (uint8_t)(0xFF & ~(ts_held(CS_GREEN) || start ? 0x20 : 0) & ~(ts_held(CS_RED) ? 0x08 : 0));
     in.mcuc = (uint8_t)(0xFF & ~(coin ? 0x20 : 0) & ~(ts_held(CS_COIN2) ? 0x10 : 0) & ~(service ? 0x80 : 0));
-    in.mcub = (uint8_t)(0xFF & ~(clutch ? 0x08 : 0) & ~(start ? 0x80 : 0));
+    in.mcub = (uint8_t)(0xFF & ~(clutch ? 0x08 : 0));
+    s21_free_play_frame(&in, start);
     in.dsw = (uint8_t)((cur.dsw & ~0x0D) | g_de_screen | (test_on ? 0 : 1));
     { static s21_inputs prev; static int log = -1; if (log < 0) log = getenv("CS_INLOG") != NULL;   /* CS_INLOG=1: every change of the ports */
-      s21_debug_frame(&in);
       if (log && memcmp(&prev, &in, sizeof in)) { fprintf(stderr, "[INPUT] b %02X c %02X h %02X dsw %02X an %02X %02X %02X %02X di %02X\n", in.mcub, in.mcuc, in.mcuh, in.dsw, in.an[0], in.an[1], in.an[2], in.an[3], in.dial[0]); prev = in; } }
     s21_io_set_inputs(&in);
 }
 
-void s21_input_set_test(int on) { if (test_on != !!on) fprintf(stderr, "[INPUT] test switch %s\n", on ? "ON" : "OFF"); test_on = !!on; }
+/* the game's test menu has no help on screen: which of this PC's keys do what there (the first key of each binding) */
+static void first_key(int c, char *out, size_t n)
+{
+    char v[128]; ts_value_text(c, v, sizeof v);
+    char *e = strchr(v, ','); if (e) *e = 0;
+    snprintf(out, n, "%s", *v ? v : "unbound");
+}
+static void test_hint(void)
+{
+    if (!test_on) { eng_ui_set_hint("", 0); return; }
+    char g[64], r[64], sv[64], t[64], h[400];
+    first_key(CS_GREEN, g, sizeof g); first_key(CS_RED, r, sizeof r); first_key(CS_SERVICE, sv, sizeof sv); first_key(CS_TESTSW, t, sizeof t);
+    snprintf(h, sizeof h, "TEST MENU: GREEN (%s) MOVES, RED (%s) CHANGES, SERVICE (%s) NEXT PAGE, TEST (%s) LEAVES", g, r, sv, t);
+    eng_ui_set_hint(h, 60 * 20);
+}
+
+/* FREE PLAY ON A PC (the Cabinet page): the cabinet has no Start button -- a credit starts the game by itself, so the game's own FREE
+ * PLAY (test menu) starts a race the moment the title comes round. This instead keeps the attract going and makes Start drop coins, one
+ * every 30 frames (it takes the game ~11 to answer one), until the game starts: the master's 0x101301 (the game's stage, 0 all through the attract, demo race included)
+ * leaves 0. At most 9 coins (no coin setting needs more); nothing happens if Start is pressed in a game. */
+void s21_free_play_frame(s21_inputs *in, int start)
+{
+    static int prev, left, t;
+    const int stage = (int)(s21_bus_read(0, 0x101300, 2) & 0xFF);
+    if (start && !prev && !left && stage == 0 && s21_cabinet_free_play()) { left = 9; t = 0; fprintf(stderr, "[INPUT] free play: coins until the game starts\n"); }
+    prev = start;
+    if (!left) return;
+    if (stage != 0 && t % 30 == 0) { left = 0; return; }
+    if (t % 30 < 8) in->mcuc &= (uint8_t)~0x20;
+    if (++t % 30 == 0) left--;
+}
+
+void s21_input_set_test(int on) { if (test_on != !!on) fprintf(stderr, "[INPUT] test switch %s\n", on ? "ON" : "OFF"); test_on = !!on; test_hint(); }
 
 void s21_input_neutral(void)
 {
     s21_inputs in = cur; in.dsw = (uint8_t)((cur.dsw & ~0x0D) | g_de_screen | (test_on ? 0 : 1));
-    s21_debug_frame(&in);
     for (int i = 0; i < 4; i++) axis[i] = 0x7F;
     s21_io_set_inputs(&in);
 }

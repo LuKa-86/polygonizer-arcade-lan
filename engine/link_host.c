@@ -530,6 +530,13 @@ static void restart_all_check(void)
         restart_in = 60;
     }
 }
+void link_host_restart_all(void)
+{
+    fprintf(stderr, "[LINK] this cabinet asked every cabinet to restart\n");
+    lnk_send_restart();
+    if (G && G->hint) G->hint("RESTARTING ALL CABINETS", 120);
+    restart_in = 60;
+}
 static void restart_all_now(void)
 {
     fprintf(stderr, "[LINK] restarting (restart all cabinets)\n");
@@ -1086,7 +1093,9 @@ void link_page_notes(void (*line)(const char *fmt, ...))
 /* THE LINK LIGHTS (Network page > Link lights): one light per cabinet of the set, at the bottom left of the screen. This cabinet is
  * blue and flickers as it sends; another is green (both ways) or amber (one way: it is heard here but does not hear this one, or its
  * set-up differs) and flickers as its messages arrive, red when nothing comes from it, grey when it is not in this set. */
-bool link_lights_on(void) { return on && F.lights && lnk_state() != LNK_GATHERING; }
+static bool lights_hidden;                                             /* a game's own setting over link.cfg's (Driver's Eyes' Cabinet page) */
+void link_lights_hide(bool hide) { lights_hidden = hide; }
+bool link_lights_on(void) { return on && F.lights && !lights_hidden && lnk_state() != LNK_GATHERING; }
 int  link_lights_pos(void) { return link_lights_on() ? F.lights : 0; }
 int link_lights(link_light *out)
 {

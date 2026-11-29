@@ -67,6 +67,7 @@ enum { D_WIDE, D_MODE, D_SIZE, D_RES, D_ASPECT, D_SCALING, D_HUD, D_FPS, D_TIMIN
 static int disp_n(void) { return g_eng_disp_light_gun ? D_N : D_CROSS; }
 static bool disp_enabled(int r)
 {
+    if (r == D_MODE || r == D_SIZE) { if (g_eng_disp_fixed_window) return false; }
     if (r == D_SIZE) return g_eng_disp.winmode == 0;
     if (r == D_HUD) return g_eng_disp.wide;
     if (r == D_XIMG) return g_eng_disp.crosshair;
@@ -77,7 +78,7 @@ static void disp_text(int r, char *l, size_t ln, char *v, size_t vn)
     *v = 0;
     switch (r) {
     case D_WIDE:    snprintf(l, ln, "Widescreen"); snprintf(v, vn, "%s", !g_eng_disp.wide ? "OFF (4:3)" : g_eng_disp.wide_169 ? "ON (16:9)" : "ON (fill the window)"); break;
-    case D_MODE:    snprintf(l, ln, "Window mode"); snprintf(v, vn, "%s", eng_disp_winmode_name(g_eng_disp.winmode)); break;
+    case D_MODE:    snprintf(l, ln, "Window mode"); snprintf(v, vn, "%s", g_eng_disp_fixed_window ? "Set by the screens' layout" : eng_disp_winmode_name(g_eng_disp.winmode)); break;
     case D_SIZE:    snprintf(l, ln, "Window size");
                     snprintf(v, vn, "%dx  (%d x %d)", g_eng_disp.scale, eng_disp_win_w(g_eng_disp.scale), eng_disp_win_h(g_eng_disp.scale)); break;
     case D_RES:     snprintf(l, ln, "Resolution"); eng_disp_res_label(g_eng_disp.res_w, g_eng_disp.res_h, v, vn); break;
@@ -240,6 +241,7 @@ void eng_ui_shutdown(void) { if (ctx) nk_sdl_shutdown(); ctx = NULL; }
 bool eng_ui_is_open(void) { return open_; }
 bool eng_ui_quit_requested(void) { return quit_req; }
 bool eng_ui_restart_requested(void) { return restart_req; }
+void eng_ui_cancel_quit(void) { quit_req = restart_req = false; open_ = false; }
 void eng_ui_set_open(bool on) {
     open_ = on; cap_cb = NULL;
     if (input_cap_cb) { input_cap_cb(NULL, cap_u); input_cap_cb = NULL; }

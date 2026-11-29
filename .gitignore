@@ -264,3 +264,18 @@ __pycache__/
 /driveyes/*.nv
 /driveyes/*.cfg
 /driveyes/*.rec
+
+# Winning Run (winrun/): game files, the translation's working files, test output
+/winrun/extracted/
+/winrun/gen/
+/winrun/build/
+/winrun/build-*/
+/winrun/work/
+/winrun/run*/
+/winrun/lk/
+/winrun/*.bin
+/winrun/*.pcode
+/winrun/*.log
+/winrun/*.nv
+/winrun/*.cfg
+/winrun/*.rec

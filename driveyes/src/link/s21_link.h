@@ -1,6 +1,6 @@
 /*
- * s21_link.h -- the C139 serial link chip (our own model of its behaviour) and the cabinet-to-cabinet link of Cyber Sled (module N2,
- * PLAN.md "Module N").
+ * s21_link.h -- the C139 serial link chip (our own model of its behaviour) and the link between Driver's Eyes' three boards (the
+ * centre's output to both sides, both sides to the centre: src/link/s21_lanlink.c).
  *
  * MAME does NOT implement the link: namco_c139.cpp keeps the 16 KB RAM, answers status 4 and nothing else ("TODO: Make this to
  * actually work!"), and namcos21_c67.cpp never connects its IRQ. Everything below is derived from the game's own driver, the SLAVE
@@ -60,32 +60,18 @@ typedef struct {
     void (*close)(void *ctx);
 } s21_link_transport;
 
-/* Attach a transport: position = this cabinet's slot (0 LEFT, 1 RIGHT; written to the NVRAM's POSITION setting before frame 0 --
- * the machine's own setting, so attach before the first frame), delay = D frames (>= 1). Returns false if already attached. */
-bool   s21_link_attach(const s21_link_transport *t, int position, int delay);
+/* Attach a transport (before the first frame): delay = D frames (>= 1). Returns false if already attached. */
+bool   s21_link_attach(const s21_link_transport *t, int delay);
 void   s21_link_detach(void);                            /* = a pulled cable: the chip keeps running unconnected */
-bool   s21_link_init_env(void);                          /* CS_LINK=loop | <bindhost:port>,<peerhost:port> (UDP), CS_LINK_POS, CS_LINK_DELAY */
+bool   s21_link_init_env(void);                          /* tests: CS_LINK=loop, CS_LINK_DELAY, CS_LINKLOG */
 /* The payload format, for a layer that moves frames itself (the transport callbacks use it already):
  *   u8 count; count x { u8 nwords; nwords x u8 (low bytes); ceil(nwords/8) x u8 (bit 8 of each word, LSB first) } */
 size_t s21_link_pack(uint8_t *out, size_t cap);          /* the packets this cabinet transmitted in the frame just run */
 bool   s21_link_unpack(const uint8_t *in, size_t n);     /* the peer's packets -> delivered during the next frame */
 
-typedef enum { S21_LINK_OFF, S21_LINK_LOOP, S21_LINK_ON, S21_LINK_GONE, S21_LINK_NET } s21_link_state_t;   /* ON = lockstep, NET = online session */
+typedef enum { S21_LINK_OFF, S21_LINK_LOOP, S21_LINK_ON, S21_LINK_GONE } s21_link_state_t;   /* ON = lockstep */
 s21_link_state_t s21_link_state(void);                   /* GONE: the peer stopped answering (timeout / -2); the game then shows
                                                           * its own link loss, the chip keeps running unconnected */
 int    s21_link_ring_size(void);
 size_t s21_link_pack_n(uint8_t *out, size_t cap, int max_pkts);   /* pack at most max_pkts (the rest are counted as dropped) */
-void   s21_link_set_position(int pos, bool live);        /* POSITION 0/1 into the NVRAM (+ check byte); live: also the game's working copies */
-void   s21_link_net_mode(void);                          /* s21_net.c: the chip on, unplugged until a session */
-void   s21_link_unplug(bool unplugged);                  /* s21_net.c: session over / session begins */
-void   s21_link_chip_on_live(void);                      /* s21_net.c: a window connecting mid-game: the chip on now, in the state the driver init leaves */
-void   s21_link_net_poll_on(void);                       /* s21_net.c: the frame hook polls the online client */
-
-/* ---- online (src/link/s21_net.c, engine/net.c, docs/NETPLAY.md): game id "cs", 2 players, S21_NET_FRAME bytes a frame ----
- *   CS_NET_SERVER=host[:port] [CS_NET_NAME=x]   CS_NET_HOST=1 (built-in LAN host)   CS_NET_DISCOVER=1   CS_NET_AUTOSTART=2 (engine)
- *   CS_NET_LEAD=<n> (stall-and-wait lead, default auto; 1000 = off)   window: the Online page of the menu (s21_net_window_init) */
-#define S21_NET_FRAME 432                                /* 1 + 4 packets x (1 + 94 + 12): a frame carries <= 2 in a two-cabinet ring */
-void   s21_net_window_init(void);                        /* after ss22_host_open: eng_net_init + the Online menu page */
-void   s21_net_restore_settings(void);               /* before saving cs21.nv: the cabinet's own FREE PLAY back (a session sets it) */
-void   s21_net_paused(void);                             /* the host's menu/pause loop: keepalive */                         
 #endif

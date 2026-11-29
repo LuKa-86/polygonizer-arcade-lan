@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""c25_translate.py --game pc|rr|tw|dd|tc|cs|am --roms DIR --cov FILE [--cov FILE...] --out FILE --func NAME
+"""c25_translate.py --game pc|rr|tw|dd|tc|cs|am|de|wr|wrgp|wr91 --roms DIR --cov FILE [--cov FILE...] --out FILE --func NAME
                    [--block ADDR ...]
 
 Translate a System 22 / Super System 22 MASTER DSP program -- the C71 BIOS
@@ -38,7 +38,7 @@ chips run different programs at the same addresses, so cybsled generates one fun
 import argparse, os, re, sys
 
 ap = argparse.ArgumentParser()
-ap.add_argument('--game', required=True, choices=['pc', 'rr', 'tw', 'dd', 'tc', 'cs', 'sb', 'am', 'de'])
+ap.add_argument('--game', required=True, choices=['pc', 'rr', 'tw', 'dd', 'tc', 'cs', 'sb', 'am', 'de', 'wr', 'wrgp', 'wr91'])
 ap.add_argument('--roms', required=True)
 ap.add_argument('--cov', action='append', default=[])
 ap.add_argument('--out')
@@ -77,13 +77,17 @@ elif a.game == 'sb':
     rom = bytearray(2 * len(u)); rom[0::2] = u; rom[1::2] = l
     main_block = 0x20468
     prog_base = 0x8000
-elif a.game == 'de':
+elif a.game in ('de', 'wr', 'wrgp', 'wr91'):
     # Driver's Eyes (System 21, driveyes/): ONE plain TMS320C25 (MAME namcos21_dsp, no internal ROM) in external program mode; the
     # master 68000 copies 0x1000 words from its program ROM (de2-mp-ub.3j even / de2-mp-lb.1j odd) at 0x19D34 to program 0 (68000
     # 0x280000, routine 0x1757E) and lets it run: that whole program is the "BIOS" image here (vectors at 0..), no blocks.
-    u = open(os.path.join(a.roms, 'de2-mp-ub.3j'), 'rb').read(); l = open(os.path.join(a.roms, 'de2-mp-lb.1j'), 'rb').read()
+    # Winning Run (winrun/): the same board; the master copies the program from 0x2C000 (winrun, routine 0x6DD0), 0x1C000 (wrgp: Suzuka
+    # GP, routine 0x79FA), 0x17BDA (wr91: Winning Run '91, routine 0x15874)
+    un, ln, at = {'de': ('de2-mp-ub.3j', 'de2-mp-lb.1j', 0x19D34), 'wr': ('wr2-mpub.3k', 'wr2-mplb.1k', 0x2C000),
+                  'wrgp': ('sg1-mp-ub.3k', 'sg1-mp-lb.1k', 0x1C000), 'wr91': ('r911-mpu.3k', 'r911-mpl.1k', 0x17BDA)}[a.game]
+    u = open(os.path.join(a.roms, un), 'rb').read(); l = open(os.path.join(a.roms, ln), 'rb').read()
     rom = bytearray(2 * len(u)); rom[0::2] = u; rom[1::2] = l
-    bios_img = {i: w for i, w in enumerate(words_be(rom[0x19D34:0x19D34 + 0x2000]))}
+    bios_img = {i: w for i, w in enumerate(words_be(rom[at:at + 0x2000]))}
     main_block = -1
 elif a.game == 'dd':
     # Dirt Dash (Super System 22): two 2 MB chips, MAME ROM_LOAD32_WORD_SWAP -- dt2vera.2 the high word of every long, dt2vera.1 the
@@ -129,7 +133,7 @@ else:
         for k in range(4): rom[k::4] = lanes[k]
     main_block = 0x31A68
 blocks = [int(b, 16) for b in a.block] or [main_block]
-if a.game == 'de': blocks = []                # its one program is the image at 0
+if a.game in ('de', 'wr', 'wrgp', 'wr91'): blocks = []                # its one program is the image at 0
 
 images = {'bios': bios_img}                  # tag -> {program address: word}
 for ca in blocks:

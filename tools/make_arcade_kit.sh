@@ -43,6 +43,9 @@ GAMES=(
   "Angler King|AnglerKing-ArcadeLAN.exe|aking/build/aking.exe|aking.zip namco_fca10.zip|aking"
   "Starblade|Starblade-ArcadeLAN.exe|starblad/build/cs21.exe|starblad.zip namcoc67.zip namcoc68.zip|starblad"
   "Driver's Eyes|DriversEyes-ArcadeLAN.exe|driveyes/build/cs21.exe|driveyes.zip namcoc68.zip|driveyes"
+  "Winning Run|WinningRun-ArcadeLAN.exe|winrun/build-winrun/cs21.exe|winrun.zip namcoc65.zip|winrun"
+  "Winning Run Suzuka GP|WinningRunSuzukaGP-ArcadeLAN.exe|winrun/build-winrungp/cs21.exe|winrungp.zip namcoc65.zip|winrungp"
+  "Winning Run 91|WinningRun91-ArcadeLAN.exe|winrun/build-winrun91/cs21.exe|winrun91.zip namcoc65.zip|winrun91"
   # the original author's own programs, unchanged (single-cabinet games): from their Windows release, unpacked at $AUTHOR_RELEASE
   "Crisis Zone|CrisisZone.exe|crszone/build/crszone.exe|crszone.zip|crszone"
   "Dirt Dash|DirtDash.exe|dirtdash/build/dd.exe|dirtdash.zip|dirtdash"

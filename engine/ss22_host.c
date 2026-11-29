@@ -67,6 +67,7 @@ static const char *genv(const char *name)
     char v[64]; snprintf(v, sizeof v, "%s_%s", game->tag, name);
     return getenv(v);
 }
+static bool one_pc_set(void) { const char *e = getenv("N22_ONE_PC"); return e && *e; }   /* copies started together on one PC (the launcher) */
 
 #ifdef _WIN32
 #include <tlhelp32.h>
@@ -170,6 +171,7 @@ bool ss22_host_open(const ss22_host_game *g, int scale, bool fs)      /* scale <
         SDL_SetWindowAlwaysOnTop(win, SDL_TRUE);                       /* over the task bar */
         SDL_SetWindowSize(win, x1 - x0, b.h);
         SDL_SetWindowPosition(win, x0, b.y);
+        g_eng_disp_fixed_window = true;
 #ifdef _WIN32
         SDL_SysWMinfo wi; SDL_VERSION(&wi.version);
         HMODULE dwm = LoadLibraryA("dwmapi.dll");
@@ -358,7 +360,10 @@ static bool pump(void)
     if (!eng_ui_is_open() && eng_pad_start_hold(60)) { eng_ui_set_open(true); game->input_neutral(); fprintf(stderr, "[HOST] menu open (Start held)\n"); }
     eng_ui_input_end();
     bool quit = false;
-    if (eng_ui_quit_requested()) { quit = true; restart_req = eng_ui_restart_requested(); }
+    if (eng_ui_quit_requested()) {
+        if (eng_ui_restart_requested() && one_pc_set() && link_host_on()) { eng_ui_cancel_quit(); link_host_restart_all(); }   /* the set is one machine */
+        else { quit = true; restart_req = eng_ui_restart_requested(); }
+    }
     return !quit;
 }
 
@@ -378,9 +383,28 @@ bool ss22_host_pointer(float *nx, float *ny, bool *inside)
     return true;
 }
 
+/* copies started together on one PC (N22_ONE_PC) share one settings file: when it changes (one copy's menu saved it), the others load it
+ * again -- the Display choices but their own window's mode and size, and the game's own (settings_changed). Looked at twice a second. */
+static void settings_follow(void)
+{
+    static int n; static char last[8192]; static size_t last_n; static bool have;
+    if (!one_pc_set() || ++n % 30) return;
+    FILE *f = fopen(game->cfg_file, "rb"); if (!f) return;
+    char now[8192]; const size_t k = fread(now, 1, sizeof now, f); fclose(f);
+    const bool same = have && k == last_n && !memcmp(now, last, k);
+    memcpy(last, now, k); last_n = k;
+    if (!have) { have = true; return; }
+    if (same) return;
+    const int wm = g_eng_disp.winmode, sc = g_eng_disp.scale;
+    eng_disp_load(game->cfg_file, 0, false);
+    g_eng_disp.winmode = wm; g_eng_disp.scale = sc;
+    if (game->settings_changed) game->settings_changed();
+    fprintf(stderr, "[HOST] the settings file changed (another copy's menu): loaded again\n");
+}
 bool ss22_host_frame(void)
 {
     if (!win) return true;
+    settings_follow();
     { static int at = -2, mp = 1, mr = 0, n; static const char *keys;      /* <tag>_MENU_AT=<frame>[:<page>:<row>], <tag>_MENU_KEYS=<u d l r o b n p ...>: tests drive the menu */
       if (at == -2) { at = -1; const char *e = genv("MENU_AT"); if (e) sscanf(e, "%d:%d:%d", &at, &mp, &mr); keys = genv("MENU_KEYS"); }
       if (at >= 0 && ++n == at) { if (mp >= 0) { eng_ui_goto(mp, mr); eng_ui_set_open(true); game->input_neutral(); for (const char *k = keys; k && *k; k++) eng_ui_nav(*k); }
@@ -452,7 +476,9 @@ void ss22_host_message(const char *const *lines, int n)
     int dw, dh; SDL_GL_GetDrawableSize(win, &dw, &dh);
     glViewport(0, 0, dw, dh);
     glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT);
-    eng_ui_draw_message(lines, n);
+    static Uint64 first; if (!first) first = SDL_GetTicks64();
+    if (!one_pc_set() || SDL_GetTicks64() - first > 6000) eng_ui_draw_message(lines, n);   /* a set on one PC gathers in a second or two:
+                                                                                         * black till then, not a box on each screen */
     { static int shot; const char *e = genv("WAITSHOT");       /* <tag>_WAITSHOT=<file.ppm>: TEST, the waiting screen as drawn (a screen
                                                                    * capture cannot see an exclusive full screen) */
       if (e && !shot && ++shot) { glReadBuffer(GL_BACK); if (eng_gl_write_ppm(e, dw, dh)) fprintf(stderr, "[HOST] saved %s (%dx%d)\n", e, dw, dh); } }

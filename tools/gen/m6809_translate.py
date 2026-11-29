@@ -34,7 +34,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from m6809_decode import decode, disasm
 
 ap = argparse.ArgumentParser()
-ap.add_argument('--game', required=True, choices=['cs', 'sb', 'de'])
+ap.add_argument('--game', required=True, choices=['cs', 'sb', 'de', 'wr', 'wrgp', 'wr91'])
 ap.add_argument('--roms', required=True)
 ap.add_argument('--cov', action='append', default=[])
 ap.add_argument('--out')
@@ -69,6 +69,21 @@ elif a.game == 'de':
     # is never heard and they run this one too); music table `LDX #$D50F ; ABX ; LDD 1,X` = 3-byte entries (opcode * 3), sequences
     # `LDX #$DECA ; ABX ; LDD 2,X` = 4-byte entries.
     rom = open(os.path.join(a.roms, 'de1-snd0.8j'), 'rb').read()
+    FIXED_LO, FIXED_HI, FIXED_OFF = 0xC000, 0x10000, 0
+    BANK_LO, BANK_HI, BANK_SIZE, NBANK = 0x0000, 0x4000, 0x4000, 8
+    prefix = a.prefix or 'cs_6809'
+    TABLES = [(0xD50F, 3, 1), (0xDECA, 4, 2)]
+elif a.game == 'wr':
+    # Winning Run (System 21, 1988): wr1-snd0.7c, an older build again; both interpreters' tables are 3-byte entries
+    # (`LDX #$DB46 ; ABX ; LDD 1,X` at 0xDAD8, `LDX #$E4C1 ; ABX ; LDD 1,X` at 0xE444).
+    rom = open(os.path.join(a.roms, 'wr1-snd0.7c'), 'rb').read()
+    FIXED_LO, FIXED_HI, FIXED_OFF = 0xC000, 0x10000, 0
+    BANK_LO, BANK_HI, BANK_SIZE, NBANK = 0x0000, 0x4000, 0x4000, 8
+    prefix = a.prefix or 'cs_6809'
+    TABLES = [(0xDB46, 3, 1), (0xE4C1, 3, 1)]
+elif a.game in ('wrgp', 'wr91'):
+    # Winning Run Suzuka GP (sg1-snd0.7c) and '91 (r911-snd0.7c): Driver's Eyes' build of the driver -- the same two tables
+    rom = open(os.path.join(a.roms, 'sg1-snd0.7c' if a.game == 'wrgp' else 'r911-snd0.7c'), 'rb').read()
     FIXED_LO, FIXED_HI, FIXED_OFF = 0xC000, 0x10000, 0
     BANK_LO, BANK_HI, BANK_SIZE, NBANK = 0x0000, 0x4000, 0x4000, 8
     prefix = a.prefix or 'cs_6809'

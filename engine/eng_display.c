@@ -104,9 +104,10 @@ SDL_Rect eng_disp_picture_rect(int bw, int bh)
 bool eng_disp_sharp(void) { return g_eng_disp.scaling != 0; }
 
 /* ---- applying the window mode ---------------------------------------------- */
+bool g_eng_disp_fixed_window;
 static void apply_window(void)
 {
-    if (!win) return;
+    if (!win || g_eng_disp_fixed_window) return;
     if (g_eng_disp.winmode < 0 || g_eng_disp.winmode > 2) g_eng_disp.winmode = 0;
     if (g_eng_disp.winmode == 2) {
         /* EXCLUSIVE: switch the monitor to the mode nearest the chosen resolution (native: the desktop's own) */
@@ -184,6 +185,7 @@ void eng_disp_attach(SDL_Window *w)
 /* ---- the setters the menu drives: apply, and save ---------------------------- */
 void eng_disp_set_winmode(int m)
 {
+    if (g_eng_disp_fixed_window) return;
     g_eng_disp.winmode = m < 0 ? 0 : m > 2 ? 2 : m;
     apply_window();
     eng_cfg_set_int("window_mode", g_eng_disp.winmode);
@@ -192,6 +194,7 @@ void eng_disp_set_winmode(int m)
 void eng_disp_toggle_fullscreen(void) { eng_disp_set_winmode(g_eng_disp.winmode ? 0 : 1); }
 void eng_disp_set_scale(int k)
 {
+    if (g_eng_disp_fixed_window) return;
     g_eng_disp.scale = k < 1 ? 1 : k > 4 ? 4 : k;
     eng_cfg_set_int("window_scale", g_eng_disp.scale);
     if (!g_eng_disp.winmode) apply_window();

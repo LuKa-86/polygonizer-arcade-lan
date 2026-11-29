@@ -1,4 +1,4 @@
-/* s21_host.h -- Cyber Sled's window side (src/host): the picture handed to engine/ss22_host.c, the cabinet controls. */
+/* s21_host.h -- Driver's Eyes' window side (src/host): the picture handed to engine/ss22_host.c, the cabinet controls. */
 #ifndef S21_HOST_H
 #define S21_HOST_H
 #include <stdint.h>
@@ -20,9 +20,7 @@ const eng_ui_page *s21_input_page(void);
 void s21_input_event(const SDL_Event *e);
 void s21_input_update(void);
 void s21_input_neutral(void);
-void s21_input_set_test(int on);              /* the Test switch (the Controls page's toggle) */
-/* the Debug page (s21_debug_page.c): the developer test mode left in the ROM (PLAN.md Module I) */
 struct s21_inputs;
-const eng_ui_page *s21_debug_page(void);
-void s21_debug_frame(struct s21_inputs *in);  /* every frame, last thing before s21_io_set_inputs: holds the Test switch / presses Gun */
+void s21_free_play_frame(struct s21_inputs *in, int start);   /* PC free play: Start drops coins until the game starts (s21_input.c) */
+void s21_input_set_test(int on);              /* the Test switch (the Controls page's toggle) */
 #endif

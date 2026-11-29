@@ -1,62 +1,60 @@
 /*
- * s21_cabinet.c -- Starblade's cabinet effects on a PC, each one a setting (the menu's "Cabinet" page, saved in sb21_controls.cfg).
- *
- * The game drives the cabinet's lamps and seat vibration through ONE byte it writes to the I/O MCU's shared RAM, 0xA00068
- * (dpram[0x34]); found with the game's own EFFECT TEST: 0x02 START lamp, 0x04 HIT lamp, 0x18 FLASH lamps, 0x20 VIBRATION,
- * 0x40 REAR lamp, 0x80 "2" lamp. On a PC:
- *   Lamp flashes  -> the picture flashes white (fading out); the hit lamp, a red glow round the picture's edges
- *   Vibration     -> every open game pad rumbles
- *   Mouse pointer -> hidden over the game: the game's own sight is the aim
- * and the look of the screen, any mix of:
- *   Screen shape  -> flat, curved out (a tube's bulge: corners in) or concave (the picture set back in a bowl: edges bow in)
- *   Screen filter -> CRT (scanlines + an RGB mask), plastic mirror (the cabinet's mirror: soft, a faint ghost), or both
- *   Glass glare   -> a soft reflection of a light on the glass
- * All drawn over the finished picture (ss22_host_game.overlay) with the fixed pipeline, like the rest of the host.
+ * s21_cabinet.c -- Driver's Eyes' cabinet on a PC: the menu's "Cabinet" page (saved in de21_controls.cfg) and what it draws over the
+ * picture (ss22_host_game.overlay):
+ *   Free play     -> Start puts in the coins for a game (s21_input.c); the game's own free play starts a race by itself
+ *   3D frame rate -> the DSP run faster than the board's (15 pictures a second in a race): 30 or 60
+ *   Text          -> English in place of the Japanese captions (src/host/de_subs.c)
+ *   Screen joins  -> the real cabinet's three tubes sit in one black surround: a thin black (or blue) bar where this screen meets the
+ *                    next one, so three windows side by side on one monitor read as three screens (nothing on the outer edges)
+ *   Screen shape  -> flat, or curved like a tube (corners in)
+ *   Screen filter -> CRT (scanlines + an RGB mask)
+ *   Link lights   -> the link's status lights (engine/link_host.c) shown or hidden, whatever link.cfg says
  */
-#include <math.h>
 #include <stdio.h>
-#include <string.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_opengl.h>
 #include "eng_cfg.h"
 #include "eng_ui.h"
-#include "s21_board.h"
+#include "link_host.h"
 #include "s21_cabinet.h"
 
-enum { R_FPS, R_TEXT, R_POINTER, R_LAMPS, R_RUMBLE, R_SHAPE, R_STRENGTH, R_FILTER, R_GLARE, NROWS };
-static const char *const keys[NROWS] = { "de_frame_rate", "de_english", "sb_hide_pointer", "sb_lamp_flashes", "sb_vibration", "sb_screen_shape", "sb_shape_strength",
-                                         "sb_screen_filter", "sb_glass_glare" };
-static const char *const labels[NROWS] = { "3D frame rate", "Text", "Mouse pointer", "Lamp flashes", "Vibration", "Screen shape", "Shape strength",
-                                           "Screen filter", "Glass glare" };
-static const int lo[NROWS] = { 0, 0, 0, 0, 0, 0, 1, 0, 0 }, hi[NROWS] = { 2, 1, 1, 1, 1, 2, 5, 3, 1 };
-static int val[NROWS] = { 0, 1, 1, 1, 1, 0, 3, 0, 0 };   /* defaults: pointer hidden, lamps and vibration on, a flat clean screen */
-static const char *const shapes[] = { "Flat", "Curved (bulges out)", "Concave (depth)" };
-static const char *const filters[] = { "None", "CRT", "Plastic mirror", "CRT + mirror" };
+extern uint8_t g_de_screen;                      /* src/io/s21_io.c: 0x08 left, 0x0C centre, 0x04 right */
+extern void de_subs_set(int on);                 /* src/host/de_subs.c */
+
+enum { R_FREE, R_FPS, R_TEXT, R_JOINS, R_SHAPE, R_STRENGTH, R_FILTER, R_LIGHTS, NROWS };
+static const char *const keys[NROWS] = { "de_free_play", "de_frame_rate", "de_english", "de_screen_joins", "de_screen_shape", "de_shape_strength",
+                                         "de_screen_filter", "de_link_lights" };
+static const char *const labels[NROWS] = { "Free play", "3D frame rate", "Text", "Screen joins", "Screen shape", "Shape strength", "Screen filter",
+                                           "Link lights" };
+static const int lo[NROWS] = { 0, 0, 0, 0, 0, 1, 0, 0 }, hi[NROWS] = { 1, 2, 1, 2, 1, 5, 1, 1 };
+static int val[NROWS] = { 0, 2, 1, 1, 0, 3, 0, 1 };  /* defaults: coins, smooth 3D, English, black joins, a flat clean screen */
 
 void s21_cabinet_init(void)
 {
-    if (eng_cfg_int("sb_curved_screen", 0)) val[R_SHAPE] = 1;    /* the first version's on/off */
-    for (int i = 0; i < NROWS; i++) { int v = eng_cfg_int(keys[i], val[i]); val[i] = v < lo[i] ? lo[i] : v > hi[i] ? hi[i] : v; }
-    { extern void de_subs_set(int); de_subs_set(val[R_TEXT]); }
+    for (int i = 0; i < NROWS; i++) if (keys[i]) { int v = eng_cfg_int(keys[i], val[i]); val[i] = v < lo[i] ? lo[i] : v > hi[i] ? hi[i] : v; }
+    de_subs_set(val[R_TEXT]); link_lights_hide(!val[R_LIGHTS]);
 }
-bool s21_cabinet_hide_pointer(void) { return val[R_POINTER]; }
+bool s21_cabinet_free_play(void) { return val[R_FREE] || getenv("DE_FREEPLAY"); }   /* (DE_FREEPLAY=1: tests, headless) */
+bool s21_cabinet_hide_pointer(void) { return true; }    /* a driving game: no pointer over the picture */
 /* the 3D frame rate: the DSP run faster (s21_board.c) -- on the board one 3D picture takes 4 frames in a race (15 a second); 2x: 30, 4x: 60 */
 double s21_cabinet_dsp_speed(void) { return val[R_FPS] == 2 ? 4.0 : val[R_FPS] == 1 ? 2.0 : 1.0; }
 
-static int nrows(void) { return NROWS; }
+static int nrows(void) { return link_host_on() ? NROWS : R_LIGHTS; }   /* the lights row only when linked (three screens) */
 static bool enabled(int row) { return row != R_STRENGTH || val[R_SHAPE]; }
 static void text(int row, char *label, size_t ln, char *value, size_t vn)
 {
     snprintf(label, ln, "%s", labels[row]);
     switch (row) {
+    case R_FREE:     snprintf(value, vn, "%s", val[row] ? "On: Start puts the coins in" : "Off (coins)"); break;
     case R_FPS:      snprintf(value, vn, "%s", val[row] == 2 ? "60 a second (smooth)" : val[row] == 1 ? "30 a second" : "Original (15 a second in a race)"); break;
     case R_TEXT:     snprintf(value, vn, "%s", val[row] ? "English" : "Japanese (original)"); break;
-    case R_POINTER:  snprintf(value, vn, "%s", val[row] ? "Hidden (the game's sight)" : "Shown"); break;
-    case R_SHAPE:    snprintf(value, vn, "%s", shapes[val[row]]); break;
+    case R_JOINS:    snprintf(value, vn, "%s", val[row] == 2 ? "Thin blue bar" : val[row] ? "Thin black bar (as the cabinet)" : "None"); break;
+    case R_SHAPE:    snprintf(value, vn, "%s", val[row] ? "Curved (a tube)" : "Flat"); break;
     case R_STRENGTH: snprintf(value, vn, "%d", val[row]); break;
-    case R_FILTER:   snprintf(value, vn, "%s", filters[val[row]]); break;
-    default:         snprintf(value, vn, "%s", val[row] ? "On" : "Off");
+    case R_FILTER:   snprintf(value, vn, "%s", val[row] ? "CRT" : "None"); break;
+    case R_LIGHTS:   snprintf(value, vn, "%s", val[row] ? "Shown" : "Hidden"); break;
     }
 }
 static void change(int row, int dir)
@@ -65,80 +63,41 @@ static void change(int row, int dir)
     if (v > hi[row]) v = dir ? hi[row] : lo[row];
     if (v < lo[row]) v = lo[row];
     val[row] = v; eng_cfg_set_int(keys[row], v);
-    if (row == R_TEXT) { extern void de_subs_set(int); de_subs_set(v); }
+    if (row == R_TEXT) de_subs_set(v);
+    if (row == R_LIGHTS) link_lights_hide(!v);
 }
 static void notes(void (*line)(const char *fmt, ...))
 {
-    line("Lamps and seat shaker as the game drives them: flash, red hit glow, rumble.");
-    line("Shape, filter and glare mix freely; concave sets the picture back.");
+    line("Free play here waits for Start. The test menu's own free play starts a race by itself (the cabinet has no Start button).");
+    line("Screen joins: a bar where the screens meet, for three windows on one monitor.");
+    line("Changes here reach all three screens.");
 }
 static const eng_ui_page page = { "Cabinet", 640, 170, 26, nrows, NULL, enabled, text, change, notes, 60 };
 const eng_ui_page *s21_cabinet_page(void) { return &page; }
 
-static void rumble(bool go)
-{
-    static bool was;
-    if (!go && !was) return;
-    for (int i = 0; i < SDL_NumJoysticks(); i++) {
-        SDL_GameController *c = SDL_GameControllerFromInstanceID(SDL_JoystickGetDeviceInstanceID(i));
-        if (c) SDL_GameControllerRumble(c, go ? 0x7000 : 0, go ? 0xC000 : 0, go ? 120 : 0);
-    }
-    was = go;
-}
-
-/* THE MESH: the picture's rectangle as a grid, bent by the shape; every layer (the picture, its ghost, the CRT mask) is drawn on it
- * so they all bend together. Texture coordinates: the picture's (u + du, v + dv, flipped: GL rows go up) or the mask's (u * us, v * vs). */
+/* THE MESH: the picture's rectangle as a grid, bent by the shape; the picture and the CRT mask are drawn on it so they bend together.
+ * Texture coordinates: the picture's (u, v flipped: GL rows go up) or the mask's (u * us, v * vs). */
 static int cx, cy, cw, ch;
-static void mesh(bool pic, float du, float dv, float us, float vs, float r, float g, float b, float a, bool vignette)
+static void mesh(bool pic, float us, float vs, float a)
 {
     enum { GX = 32, GY = 24 };
-    const int shape = val[R_SHAPE]; const float st = (float)val[R_STRENGTH];
-    const float as = (float)cw / ch;
+    const float k = val[R_SHAPE] ? 0.035f * (float)val[R_STRENGTH] : 0, as = (float)cw / ch;
     for (int j = 0; j < GY; j++) {
         glBegin(GL_QUAD_STRIP);
         for (int i = 0; i <= GX; i++)
             for (int jj = j + 1; jj >= j; jj--) {
                 const float u = (float)i / GX, v = (float)jj / GY, px = 2 * u - 1, py = 2 * v - 1;
                 const float r2 = (px * px * as * as + py * py) / (as * as + 1);   /* 0 centre .. 1 corner */
-                float s = 1;
-                if (shape == 1) { const float k = 0.035f * st; s = (1 + k) / (1 + 2 * k * r2); }   /* bulge: corners pulled in */
-                if (shape == 2) { const float k = 0.06f * st; s = 1 - k * (1 - r2); }             /* concave: edges' middles in, corners stay */
-                const float sx = cx + cw * (0.5f + 0.5f * px * s), sy = cy + ch * (0.5f + 0.5f * py * s);
-                float sh = 1;
-                if (vignette && shape == 1) sh = 1.0f - 0.08f * st * r2 * r2;                       /* a tube: its edges darker */
-                if (vignette && shape == 2) sh = 0.80f + 0.20f * (1 - 0.6f * r2) - 0.04f * st * (1 - r2);   /* a bowl: the far middle dimmer */
-                glColor4f(r * sh, g * sh, b * sh, a);
-                if (pic) glTexCoord2f(u + du, 1 - v - dv); else glTexCoord2f(u * us, v * vs);
-                glVertex2f(sx, sy);
+                const float s = (1 + k) / (1 + 2 * k * r2);                        /* a tube's bulge: corners pulled in */
+                const float sh = pic ? 1.0f - 0.08f * (float)val[R_STRENGTH] * (k > 0) * r2 * r2 : 1;   /* its edges darker */
+                glColor4f(sh, sh, sh, a);
+                if (pic) glTexCoord2f(u, 1 - v); else glTexCoord2f(u * us, v * vs);
+                glVertex2f(cx + cw * (0.5f + 0.5f * px * s), cy + ch * (0.5f + 0.5f * py * s));
             }
         glEnd();
     }
 }
-
 static void quad(float x, float y, float w, float h) { glBegin(GL_QUADS); glVertex2f(x, y); glVertex2f(x + w, y); glVertex2f(x + w, y + h); glVertex2f(x, y + h); glEnd(); }
-
-static void glow(float lv)
-{
-    const float b = (cw < ch ? cw : ch) * 0.14f, x = (float)cx, y = (float)cy, w = (float)cw, h = (float)ch;
-    glBegin(GL_QUADS);
-    #define V(px, py, al) glColor4f(1, 0.08f, 0.05f, (al)); glVertex2f((float)(px), (float)(py))
-    V(x, y, lv); V(x + w, y, lv); V(x + w - b, y + b, 0); V(x + b, y + b, 0);                         /* top */
-    V(x + b, y + h - b, 0); V(x + w - b, y + h - b, 0); V(x + w, y + h, lv); V(x, y + h, lv);         /* bottom */
-    V(x, y, lv); V(x + b, y + b, 0); V(x + b, y + h - b, 0); V(x, y + h, lv);                         /* left */
-    V(x + w - b, y + b, 0); V(x + w, y, lv); V(x + w, y + h, lv); V(x + w - b, y + h - b, 0);         /* right */
-    #undef V
-    glEnd();
-}
-
-static void glare(void)
-{
-    const float gx = cx + cw * 0.27f, gy = cy + ch * 0.20f, rx = cw * 0.42f, ry = ch * 0.30f;
-    glBegin(GL_TRIANGLE_FAN);
-    glColor4f(1, 1, 1, 0.10f); glVertex2f(gx, gy);
-    glColor4f(1, 1, 1, 0);
-    for (int i = 0; i <= 32; i++) { const float t = i * 6.2831853f / 32; glVertex2f(gx + rx * cosf(t), gy + ry * sinf(t)); }
-    glEnd();
-}
 
 static GLuint pic_tex(int dh)                  /* the finished picture, copied out of the window */
 {
@@ -151,7 +110,6 @@ static GLuint pic_tex(int dh)                  /* the finished picture, copied o
     glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, cx, dh - (cy + ch), cw, ch);
     return tex;
 }
-
 static GLuint mask_tex(void)                   /* the CRT: one RGB triad across, one scanline down (lit middle, dark gap) */
 {
     static GLuint tex;
@@ -169,16 +127,10 @@ static GLuint mask_tex(void)                   /* the CRT: one RGB triad across,
     return tex;
 }
 
-static float flash, hit;
 void s21_cabinet_overlay(int x, int y, int w, int h)
 {
-    static int fxt = -1; if (fxt < 0) { const char *e = getenv("SB_FXTEST"); fxt = e ? (int)strtol(e, NULL, 16) : 0; }   /* tests: those bits forced on */
-    const uint8_t fx = g_s21.dpram[0x34] | (uint8_t)fxt;
-    flash = (val[R_LAMPS] && (fx & 0x18)) ? 1.0f : flash * 0.75f;
-    hit = (val[R_LAMPS] && (fx & 0x04)) ? 1.0f : hit * 0.85f;
-    rumble(val[R_RUMBLE] && (fx & 0x20) && !eng_ui_is_open());
-    const bool look = val[R_SHAPE] || val[R_FILTER];
-    if (!look && !val[R_GLARE] && flash < 0.02f && hit < 0.02f) return;
+    const bool look = val[R_SHAPE] || val[R_FILTER], joins = val[R_JOINS] && link_host_on();
+    if (!look && !joins) return;
     cx = x; cy = y; cw = w; ch = h;
     int dw, dh; SDL_GL_GetDrawableSize(SDL_GL_GetCurrentWindow(), &dw, &dh);
     glViewport(0, 0, dw, dh);
@@ -188,34 +140,27 @@ void s21_cabinet_overlay(int x, int y, int w, int h)
     glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
     if (look) {
         const GLuint pt = pic_tex(dh);
-        const bool crt = val[R_FILTER] & 1, mirror = val[R_FILTER] & 2;
         glColor4f(0, 0, 0, 1); quad((float)x, (float)y, (float)w, (float)h);   /* the flat picture away */
         glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, pt);
-        mesh(true, 0, 0, 0, 0, 1, 1, 1, 1, true);
-        glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        if (mirror) {                          /* the plastic mirror: soft (the picture again a pixel or two off), a faint ghost lower right */
-            const float px = 1.5f / w, py = 1.5f / h;
-            mesh(true, px, py, 0, 0, 1, 1, 1, 0.30f, true);
-            mesh(true, -px, -py, 0, 0, 1, 1, 1, 0.25f, true);
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE);
-            mesh(true, -6.0f / w, -7.0f / h, 0, 0, 0.75f, 0.85f, 1.0f, 0.14f, true);
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-        }
-        if (crt) {                             /* the mask multiplied in, then some of the picture added back: the tube's glow */
+        mesh(true, 0, 0, 1);
+        if (val[R_FILTER]) {                   /* the mask multiplied in, then some of the picture added back: the tube's glow */
+            glEnable(GL_BLEND);
             glBindTexture(GL_TEXTURE_2D, mask_tex());
             glBlendFunc(GL_DST_COLOR, GL_ZERO);
-            mesh(false, 0, 0, w / 3.0f, 240.0f, 1, 1, 1, 1, false);
+            mesh(false, w / 3.0f, 240.0f, 1);
             glBindTexture(GL_TEXTURE_2D, pt);
             glBlendFunc(GL_SRC_ALPHA, GL_ONE);
-            mesh(true, 0, 0, 0, 0, 1, 1, 1, 0.22f, true);
-            glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+            mesh(true, 0, 0, 0.22f);
+            glDisable(GL_BLEND);
         }
         glDisable(GL_TEXTURE_2D);
     }
-    glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    if (flash >= 0.02f) { glColor4f(1, 1, 1, 0.30f * flash); quad((float)x, (float)y, (float)w, (float)h); }
-    if (hit >= 0.02f) glow(0.55f * hit);
-    if (val[R_GLARE]) glare();
-    glDisable(GL_BLEND); glColor4f(1, 1, 1, 1);
+    if (joins) {                               /* the inner edges only: the centre both, a side the one towards the centre */
+        const float b = w * 9.0f / 496;         /* 9 board pixels: on some frames the game's 3D stops that short of a screen's left edge */
+        if (val[R_JOINS] == 2) glColor4f(0.08f, 0.20f, 0.60f, 1); else glColor4f(0, 0, 0, 1);
+        if (g_de_screen != 0x08) quad((float)x, (float)y, b, (float)h);           /* not the left screen: its left edge */
+        if (g_de_screen != 0x04) quad(x + w - b, (float)y, b, (float)h);          /* not the right screen: its right edge */
+    }
+    glColor4f(1, 1, 1, 1);
     glPopMatrix(); glMatrixMode(GL_PROJECTION); glPopMatrix(); glMatrixMode(GL_MODELVIEW);
 }

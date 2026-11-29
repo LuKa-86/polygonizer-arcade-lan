@@ -27,7 +27,8 @@ typedef struct {
                                                 (eng_net_poll_paused, docs/NETPLAY.md); NULL = none */
     bool no_link;                            /* a single-cabinet game (no link play): the menu has no Network page */
     void (*overlay)(int x, int y, int w, int h);   /* drawn over the game picture every frame (that rectangle, drawable pixels from the top-left;
-                                                  the window's framebuffer bound): Starblade's cabinet lamps and curved screen; NULL = none */
+                                                  the window's framebuffer bound): a game's cabinet effects and screen looks; NULL = none */
+    void (*settings_changed)(void);          /* a set on one PC: another copy changed the shared settings file (now loaded): apply the game's own */
     bool (*hide_pointer)(void);              /* true: no mouse pointer over the game in a window too (the game draws its own sight); NULL = shown */
 } ss22_host_game;
 

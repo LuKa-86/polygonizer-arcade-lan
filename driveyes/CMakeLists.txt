@@ -84,7 +84,7 @@ if(EXISTS ${CS}/tools/t3_run.sh)
   s21_cpu_unit(1 cs trace)
 endif()
 
-set(BOARD ${CS}/src/board/s21_board.c ${CS}/src/board/s21_stubs.c ${CS}/src/board/s21_debug.c ${CS}/src/link/s21_link.c ${CS}/src/link/s21_net.c ${ENG}/c139.c ${ENG}/net.c ${ENG}/net_host.c)   # link: the shared C139 + NMN2 client
+set(BOARD ${CS}/src/board/s21_board.c ${CS}/src/board/s21_stubs.c ${CS}/src/link/s21_link.c ${ENG}/c139.c)   # link: the shared C139
 set(MODINC ${CS}/src/dsp ${CS}/src/snd ${CS}/src/io ${CS}/src/link)     # the modules' headers are the board's interface to them
 
 # THE GAME: both lifted 68000s, the board, the window (engine/ss22_host.c with the shared Nuklear menu and display modes), the picture
@@ -117,7 +117,7 @@ else()
   set(CS21_GL_LIB OpenGL::GL)
   set(CS21_SYS_LIB "")
 endif()
-add_executable(cs21 ${HOST_ROMZIP} ${CS21_GL_SRC} ${CS}/src/host/cs21_main.c ${CS}/src/link/s21_lanlink.c ${CS}/src/host/s21_glutil.c ${CS}/src/host/s21_input.c ${CS}/src/host/s21_cabinet.c ${CS}/src/host/s21_rec.c ${CS}/src/host/de_subs.c ${ENG}/twin_stick.c ${CS}/src/host/s21_debug_page.c ${ENG}/eng_net_ui.c ${HOST_ENG} ${BOARD}
+add_executable(cs21 ${HOST_ROMZIP} ${CS21_GL_SRC} ${CS}/src/host/cs21_main.c ${CS}/src/link/s21_lanlink.c ${CS}/src/host/s21_glutil.c ${CS}/src/host/s21_input.c ${CS}/src/host/s21_cabinet.c ${CS}/src/host/s21_rec.c ${CS}/src/host/de_subs.c ${ENG}/twin_stick.c ${HOST_ENG} ${BOARD}
                     ${s21u_game_0_O} ${s21u_game_1_O})
 set_source_files_properties(${s21u_game_0_O} ${s21u_game_1_O} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
 add_dependencies(cs21 s21u_game_0_unit s21u_game_1_unit)
@@ -149,5 +149,5 @@ add_dependencies(cs21_trace s21u_trace_0_unit s21u_trace_1_unit)
 target_include_directories(cs21_trace PRIVATE ${CS}/src/board ${CS}/src/cpu68 ${ENG} ${MODINC})
 target_compile_definitions(cs21_trace PRIVATE S21_STUB_DSP S21_STUB_SND S21_STUB_IO S21_STUB_VIDEO)
 target_include_directories(cs21_trace PRIVATE ${SDL2_INCLUDE_DIRS})
-target_link_libraries(cs21_trace ${SDL2_LIBRARIES} ${CS21_SYS_LIB})   # engine/net.c: SDL_GetTicks / SDL_Delay (the link's online client)
+target_link_libraries(cs21_trace ${SDL2_LIBRARIES} ${CS21_SYS_LIB})   # (SDL for the C139 model)
 endif()

@@ -1,7 +1,7 @@
 /*
- * s21_rec.c -- a played session, recorded and replayed exactly (Starblade's own: the Super 22 games' is engine/ss22_run.c).
+ * s21_rec.c -- a played session, recorded and replayed exactly (this board's own: the Super 22 games' is engine/ss22_run.c).
  *
- * A window session writes starblad_session.rec as it plays: the NVRAM it started from, then a line whenever what the board sees at the
+ * A window session writes driveyes_session.rec as it plays: the NVRAM it started from, then a line whenever what the board sees at the
  * start of a frame changes -- the cabinet inputs (s21_inputs) and the picture size the DSPs' view is made for (widescreen changes the
  * 3D maths). The lifted program is deterministic, so a replay that applies the same lines at the same frames reaches any frame exactly.
  *   On a crash (the first trap: engine/lift_cpu.c rr_crash_hook) the recording is copied to crash.rec beside the log; F9 copies it to

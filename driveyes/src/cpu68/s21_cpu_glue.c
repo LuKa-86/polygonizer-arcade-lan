@@ -37,19 +37,7 @@
 
 /* ---- what engine/lift_cpu.c and the lifted code expect from a host (the readable-C checker hooks are off here) ---- */
 int rd_on, rd_stop_on, rd_poll_rec, rd_quiet, rd_cov_on;
-/* rd_hook: every lifted function's entry calls it while rd_on is set (s21_cpuN_hooks). Used for the developer test mode only (PLAN.md
- * Module I): the board names a routine to run INSTEAD of the one being entered -- what a dispatch table of a development build named
- * there (s21_debug.c). The replacement runs in this function's place, on this CPU's coroutine, and its rts returns to the same caller. */
-void (*rd_lifted_entry(uint32_t ep))(uint32_t);
-int rd_hook(uint32_t ep)
-{
-    uint32_t alt;
-    if (!s21_dbg_sub(S21_CPU, ep, &alt)) return 0;
-    void (*f)(uint32_t) = rd_lifted_entry(alt);
-    if (!f) { fprintf(stderr, "[%s] debug: %06X is not a lifted entry\n", TAG, alt); return 0; }
-    f(alt);
-    return 1;
-}
+int rd_hook(uint32_t ep) { (void)ep; return 0; }                  /* (no routine is replaced on this board) */
 int rd_jump_stop(uint32_t t, uint32_t at) { (void)t; (void)at; return 0; }
 void rd_poll_snap(void) {}
 void rd_budget_out(void) {}

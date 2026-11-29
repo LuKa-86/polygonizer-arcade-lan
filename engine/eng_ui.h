@@ -50,6 +50,7 @@ void eng_ui_set_mixer(const eng_ui_mixer *m);
 bool eng_ui_is_open(void);
 void eng_ui_set_open(bool on);
 bool eng_ui_quit_requested(void);                        /* File > Exit */
+void eng_ui_cancel_quit(void);                            /* the host handled File > Restart itself (a set restarting together) */
 bool eng_ui_restart_requested(void);                     /* File > Restart: the host re-launches the program */
 void eng_ui_input_begin(void);                           /* around the host's SDL_PollEvent loop */
 void eng_ui_input_end(void);

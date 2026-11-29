@@ -39,5 +39,4 @@ int      s21_irq_level(int cpu);
 void     s21_irq_taken(int cpu, int level);
 int      s21_env_in(int cpu, uint32_t a);
 void     s21_env_irq(int cpu, int level);
-int      s21_dbg_sub(int cpu, uint32_t entry, uint32_t *alt);   /* src/board/s21_debug.c: run *alt instead of entry (1) or not (0) */
 #endif
