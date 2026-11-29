@@ -38,7 +38,7 @@ chips run different programs at the same addresses, so cybsled generates one fun
 import argparse, os, re, sys
 
 ap = argparse.ArgumentParser()
-ap.add_argument('--game', required=True, choices=['pc', 'rr', 'tw', 'dd', 'tc', 'cs', 'sb', 'am'])
+ap.add_argument('--game', required=True, choices=['pc', 'rr', 'tw', 'dd', 'tc', 'cs', 'sb', 'am', 'de'])
 ap.add_argument('--roms', required=True)
 ap.add_argument('--cov', action='append', default=[])
 ap.add_argument('--out')
@@ -77,6 +77,14 @@ elif a.game == 'sb':
     rom = bytearray(2 * len(u)); rom[0::2] = u; rom[1::2] = l
     main_block = 0x20468
     prog_base = 0x8000
+elif a.game == 'de':
+    # Driver's Eyes (System 21, driveyes/): ONE plain TMS320C25 (MAME namcos21_dsp, no internal ROM) in external program mode; the
+    # master 68000 copies 0x1000 words from its program ROM (de2-mp-ub.3j even / de2-mp-lb.1j odd) at 0x19D34 to program 0 (68000
+    # 0x280000, routine 0x1757E) and lets it run: that whole program is the "BIOS" image here (vectors at 0..), no blocks.
+    u = open(os.path.join(a.roms, 'de2-mp-ub.3j'), 'rb').read(); l = open(os.path.join(a.roms, 'de2-mp-lb.1j'), 'rb').read()
+    rom = bytearray(2 * len(u)); rom[0::2] = u; rom[1::2] = l
+    bios_img = {i: w for i, w in enumerate(words_be(rom[0x19D34:0x19D34 + 0x2000]))}
+    main_block = -1
 elif a.game == 'dd':
     # Dirt Dash (Super System 22): two 2 MB chips, MAME ROM_LOAD32_WORD_SWAP -- dt2vera.2 the high word of every long, dt2vera.1 the
     # low, each word byte-swapped (dirtdash/src/dd_mem.c dd_load_program). The master program's count word is at 0x57F00 (0x187B: 6,268
@@ -121,6 +129,7 @@ else:
         for k in range(4): rom[k::4] = lanes[k]
     main_block = 0x31A68
 blocks = [int(b, 16) for b in a.block] or [main_block]
+if a.game == 'de': blocks = []                # its one program is the image at 0
 
 images = {'bios': bios_img}                  # tag -> {program address: word}
 for ca in blocks:

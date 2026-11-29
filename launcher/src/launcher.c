@@ -156,6 +156,19 @@ static const game_t games[] = {
       "Off-road rally racing for a single cabinet. The original project's build.",
       "Keys: 5 coin (2 per credit)  \xC2\xB7  arrows steer  \xC2\xB7  X gas  \xC2\xB7  Z brake  \xC2\xB7  Q / E shift  \xC2\xB7  C view  \xC2\xB7  Esc menu", NULL,
       2, { M_SOLO_FULL("roms"), M_SOLO_WIN("roms", "") } },
+    { "driveyes", "Driver's Eyes", "1990", "Driver's Eyes", "DriversEyes-ArcadeLAN.exe",
+      "Formula racing on three screens side by side, from one PC. New in this package.",
+      "Keys: 5 coin (3 per credit)  \xC2\xB7  arrows steer, gas and brake  \xC2\xB7  A / Q gear up / down  \xC2\xB7  Ctrl green button  \xC2\xB7  Esc menu", NULL,
+      4, { { "Three screens", "One copy of the game on each of three monitors (left, centre, right by where they sit). Sound from the centre.", true, 3,
+             { { "extracted --fullscreen --screen left --link 2 --link-cabinets 3 --mute", "DE_DISPLAY=L" },      /* the centre last: it has */
+               { "extracted --fullscreen --screen right --link 3 --link-cabinets 3 --mute", "DE_DISPLAY=R" },     /* the keyboard */
+               { "extracted --fullscreen --screen centre --link 1 --link-cabinets 3", "DE_DISPLAY=C" } } },
+           { "Centre screen only", "The middle screen alone, full screen: for a PC with one monitor.", true, 1, { { "extracted --fullscreen", NULL } } },
+           M_SOLO_WIN("extracted", ""),
+           { "Three screens on one monitor", "All three screens side by side on this monitor, one window each. Sound from the centre.", false, 3,
+             { { "extracted --window --screen left --link 2 --link-cabinets 3 --mute", "DE_SPLIT=L" },
+               { "extracted --window --screen right --link 3 --link-cabinets 3 --mute", "DE_SPLIT=R" },
+               { "extracted --window --screen centre --link 1 --link-cabinets 3", "DE_SPLIT=C" } } } } },
     { "finfurl", "Final Furlong", "1997", "Final Furlong", "FinalFurlong-ArcadeLAN.exe",
       "Horse racing on a rocking horse, for up to 4 linked cabinets (set up in the game's Esc menu, Network page). New in this package.",
       "Keys: 5 coin (2 per credit)  \xC2\xB7  tap Up in rhythm to ride  \xC2\xB7  Left / Right reins  \xC2\xB7  Z / X whips (Z starts)  \xC2\xB7  Esc menu", NULL,
@@ -193,7 +206,7 @@ static const game_t games[] = {
       "Keys: 5 coin  \xC2\xB7  1 start  \xC2\xB7  arrows steer  \xC2\xB7  X accelerate  \xC2\xB7  Z brake  \xC2\xB7  Esc menu", "link.cfg",
       8, { NET_MODES("roms") } },
     { "starblad", "Starblade", "1991", "Starblade", "Starblade-ArcadeLAN.exe",
-      "Space-battle shooting with a mounted gun, for a single cabinet. New in this package (set to free play).",
+      "Space-battle gun shooting for one cabinet, set to free play. Esc > Cabinet: lamps, vibration, screen effects. New in this package.",
       "Controls: mouse, stick or arrows aim  \xC2\xB7  left / right button (or Ctrl / Alt) fire  \xC2\xB7  middle button or 1 start  \xC2\xB7  F2 test menu (wheel moves)  \xC2\xB7  Esc menu", NULL,
       2, { M_SOLO_FULL("extracted"), M_SOLO_WIN("extracted", "") } },
     { "timecris", "Time Crisis", "1995", "Time Crisis", "TimeCrisis.exe",
@@ -244,7 +257,7 @@ static void logm(const char *fmt, ...)
 static const char *board_text(const game_t *g)
 {
     static const struct { const char *id, *text; } t[] = {
-        { "cybsled", "System 21" }, { "starblad", "System 21" }, { "acedrive", "System 22" }, { "victlap", "System 22" }, { "cybrcomm", "System 22" }, { "cybrcycc", "System 22" },
+        { "cybsled", "System 21" }, { "starblad", "System 21" }, { "driveyes", "System 21" }, { "acedrive", "System 22" }, { "victlap", "System 22" }, { "cybrcomm", "System 22" }, { "cybrcycc", "System 22" },
         { "raverace", "System 22" }, { "rapidrvr", "Gorgon" }, { "finfurl", "Gorgon" }, { "timecrs2", "System 23" }, { "crszone", "System 23" }, { "aking", "Super System 23" },
         { "gunwars", "System 23 + GMEN" } };
     for (size_t i = 0; i < sizeof t / sizeof *t; i++) if (!strcmp(g->id, t[i].id)) return t[i].text;
@@ -256,7 +269,7 @@ static const char *cabinets_text(const game_t *g)
     static const struct { const char *id, *text; } t[] = {
         { "acedrive", "Link play" }, { "victlap", "Link play" }, { "adillor", "Link play" }, { "cybrcomm", "Link play" },
         { "cybrcycc", "Link play" }, { "cybsled", "Link play" }, { "gunwars", "Link play" }, { "finfurl", "Link play" }, { "alpinr2", "Link play" },
-        { "raverace", "Link play" }, { "timecrs2", "Twin cabinet" }, { "tokyowar", "Link play" } };
+        { "raverace", "Link play" }, { "driveyes", "Three screens" }, { "timecrs2", "Twin cabinet" }, { "tokyowar", "Link play" } };
     for (size_t i = 0; i < sizeof t / sizeof *t; i++) if (!strcmp(g->id, t[i].id)) return t[i].text;
     return "Single cabinet";
 }

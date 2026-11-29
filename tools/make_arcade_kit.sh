@@ -42,6 +42,7 @@ GAMES=(
   "Final Furlong|FinalFurlong-ArcadeLAN.exe|finfurl/build/finfurl.exe|finfurl.zip namco_asca1.zip|finfurl"
   "Angler King|AnglerKing-ArcadeLAN.exe|aking/build/aking.exe|aking.zip namco_fca10.zip|aking"
   "Starblade|Starblade-ArcadeLAN.exe|starblad/build/cs21.exe|starblad.zip namcoc67.zip namcoc68.zip|starblad"
+  "Driver's Eyes|DriversEyes-ArcadeLAN.exe|driveyes/build/cs21.exe|driveyes.zip namcoc68.zip|driveyes"
   # the original author's own programs, unchanged (single-cabinet games): from their Windows release, unpacked at $AUTHOR_RELEASE
   "Crisis Zone|CrisisZone.exe|crszone/build/crszone.exe|crszone.zip|crszone"
   "Dirt Dash|DirtDash.exe|dirtdash/build/dd.exe|dirtdash.zip|dirtdash"

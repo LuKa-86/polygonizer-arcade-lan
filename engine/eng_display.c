@@ -127,7 +127,8 @@ static void apply_window(void)
         const int k = g_eng_disp.scale < ms ? g_eng_disp.scale : ms;
         if (k != g_eng_disp.scale) fprintf(stderr, "[DISPLAY] %dx does not fit this display; using %dx\n", g_eng_disp.scale, k);
         SDL_SetWindowSize(win, eng_disp_win_w(k), eng_disp_win_h(k));
-        SDL_SetWindowPosition(win, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+        { const int dp = SDL_GetWindowDisplayIndex(win) > 0 ? SDL_GetWindowDisplayIndex(win) : 0;   /* centred on the monitor it is on */
+          SDL_SetWindowPosition(win, SDL_WINDOWPOS_CENTERED_DISPLAY(dp), SDL_WINDOWPOS_CENTERED_DISPLAY(dp)); }
     }
 }
 

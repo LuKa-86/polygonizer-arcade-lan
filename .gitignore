@@ -252,3 +252,15 @@ __pycache__/
 /starblad/*.rec
 /starblad/*.wav
 /starblad/*.png
+
+# Driver's Eyes (driveyes/): game files, the translation's working files, test output
+/driveyes/extracted/
+/driveyes/gen/
+/driveyes/build/
+/driveyes/run*/
+/driveyes/*.bin
+/driveyes/*.pcode
+/driveyes/*.log
+/driveyes/*.nv
+/driveyes/*.cfg
+/driveyes/*.rec

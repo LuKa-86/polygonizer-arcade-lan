@@ -180,6 +180,7 @@ static void place_window(SDL_Window *w)
 {
     SDL_Rect b;
     if (cfg.peers || SDL_GetDisplayUsableBounds(SDL_GetWindowDisplayIndex(w), &b) != 0) return;
+    if (G && G->tag) { char v[32]; snprintf(v, sizeof v, "%s_SPLIT", G->tag); if (getenv(v)) return; }   /* placed by the host (ss22_host.c) */
     if (party) {                                                       /* no frames, side by side (2) or a 2 x 2 grid: together they fill the screen */
         if (!party_taskbar) {                                          /* the WHOLE screen, over the task bar (kept on top of it): --party-taskbar leaves it in view */
             SDL_Rect full;
@@ -508,6 +509,7 @@ void link_host_relaunch(void)
     memset(&si, 0, sizeof si); si.cb = sizeof si;
     if (n > 0 && n < 32768 && CreateProcessW(exe, cl, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
     else fprintf(stderr, "[LINK] the restart failed (error %lu)\n", (unsigned long)GetLastError());
+    _putenv("N22_ONE_PC=");                                            /* a restart, not a quit: the sister copies stay (ss22_host.c) */
 #else
     setenv("N22_LOG_APPEND", "1", 1);
     if (argv0) execv("/proc/self/exe", argv0);

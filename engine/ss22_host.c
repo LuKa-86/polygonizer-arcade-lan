@@ -14,6 +14,10 @@
 #include <time.h>
 #include <sys/stat.h>
 #include <SDL2/SDL.h>
+#ifdef _WIN32
+#include <SDL2/SDL_syswm.h>
+#include <windows.h>
+#endif
 #include "eng_gl.h"
 #include "render_target.h"
 #include "ss22_gl.h"
@@ -64,6 +68,39 @@ static const char *genv(const char *name)
     return getenv(v);
 }
 
+#ifdef _WIN32
+#include <tlhelp32.h>
+/* copies started together on one PC (the launcher's N22_ONE_PC: Driver's Eyes' three screens, the 2-cabinet tests): the player closing
+ * one closes them all -- each other running copy of this same program is asked to close (its settings saved as on any quit), and
+ * ended after 3 s if it has not. A link restart clears N22_ONE_PC first (engine/link_host.c), so the others stay then. */
+static DWORD sib_pid[16]; static int nsib;
+static BOOL CALLBACK close_sib(HWND h, LPARAM lp)
+{
+    (void)lp; DWORD pid; GetWindowThreadProcessId(h, &pid);
+    for (int i = 0; i < nsib; i++) if (sib_pid[i] == pid && IsWindowVisible(h)) PostMessageA(h, WM_CLOSE, 0, 0);
+    return TRUE;
+}
+static void close_siblings(void)
+{
+    const char *e = getenv("N22_ONE_PC"); if (!e || !*e) return;
+    char me[MAX_PATH]; if (!GetModuleFileNameA(NULL, me, MAX_PATH)) return;
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0); if (snap == INVALID_HANDLE_VALUE) return;
+    PROCESSENTRY32 pe = { sizeof pe }; HANDLE hs[16];
+    for (BOOL ok = Process32First(snap, &pe); ok && nsib < 16; ok = Process32Next(snap, &pe)) {
+        if (pe.th32ProcessID == GetCurrentProcessId()) continue;
+        HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pe.th32ProcessID);
+        if (!h) continue;
+        char path[MAX_PATH]; DWORD n = MAX_PATH;
+        if (QueryFullProcessImageNameA(h, 0, path, &n) && !_stricmp(path, me)) { hs[nsib] = h; sib_pid[nsib++] = pe.th32ProcessID; }
+        else CloseHandle(h);
+    }
+    CloseHandle(snap);
+    if (!nsib) return;
+    fprintf(stderr, "[HOST] closing the %d other cop%s of the game\n", nsib, nsib == 1 ? "y" : "ies");
+    EnumWindows(close_sib, 0);
+    for (int i = 0; i < nsib; i++) { if (WaitForSingleObject(hs[i], 3000) == WAIT_TIMEOUT) TerminateProcess(hs[i], 0); CloseHandle(hs[i]); }
+}
+#endif
 bool ss22_host_open(const ss22_host_game *g, int scale, bool fs)      /* scale <= 0: the saved window size */
 {
     game = g;
@@ -74,7 +111,21 @@ bool ss22_host_open(const ss22_host_game *g, int scale, bool fs)      /* scale <
     eng_disp_load(game->cfg_file, scale, fs);                /* the saved display choices; --window N / --fullscreen override */
     if (game->aim) SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");      /* a light gun: the click that focuses the window is still a shot */
     g_eng_disp_light_gun = game->aim != NULL;
-    win = SDL_CreateWindow(game->title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+    /* <TAG>_DISPLAY: the monitor to open on -- a number, or L / C / R = the leftmost / middle / rightmost of the first three by where
+     * they sit on the desktop (Driver's Eyes' three screens, one copy each) */
+    int dpy = 0;
+    if (genv("DISPLAY")) {
+        const char *v = genv("DISPLAY");
+        if (*v == 'L' || *v == 'C' || *v == 'R') {
+            int n = SDL_GetNumVideoDisplays(), ord[3] = { 0, 1, 2 }, x[3] = { 0, 0, 0 };
+            if (n > 3) n = 3;
+            for (int k = 0; k < n; k++) { SDL_Rect r; x[k] = SDL_GetDisplayBounds(k, &r) == 0 ? r.x : k; }
+            for (int a = 0; a < n; a++) for (int b = a + 1; b < n; b++) if (x[ord[b]] < x[ord[a]]) { const int t = ord[a]; ord[a] = ord[b]; ord[b] = t; }
+            const int want = *v == 'L' ? 0 : *v == 'C' ? 1 : 2;
+            dpy = n == 3 ? ord[want] : n == 2 ? ord[want == 2 ? 1 : 0] : 0;
+        } else dpy = atoi(v);
+    }
+    win = SDL_CreateWindow(game->title, SDL_WINDOWPOS_CENTERED_DISPLAY(dpy), SDL_WINDOWPOS_CENTERED_DISPLAY(dpy),
                            eng_disp_win_w(g_eng_disp.scale), eng_disp_win_h(g_eng_disp.scale),
                            SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI |
                            (g_eng_disp.winmode ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0));
@@ -102,6 +153,35 @@ bool ss22_host_open(const ss22_host_game *g, int scale, bool fs)      /* scale <
     const bool audio = eng_audio_open();
     eng_disp_attach(win);                          /* exclusive fullscreen, a size too big for this display; the volume */
     if (audio) game->snd_set_output(true);
+    /* <TAG>_SPLIT=L / C / R: a borderless window filling the left / middle / right third of its monitor (Driver's Eyes' three screens
+     * side by side on one monitor, one copy each): the whole height, over the task bar, black above and below the 4:3 picture, so the
+     * three pictures meet edge to edge with nothing of the desktop round them; Windows 11's rounded corners and window outline are
+     * turned off (they notched the joins) */
+#ifdef _WIN32
+    { static int reg; if (!reg) { reg = 1; atexit(close_siblings); } }
+#endif
+    if (genv("SPLIT") && strchr("LCR", *genv("SPLIT"))) {
+        const int k = *genv("SPLIT") == 'L' ? 0 : *genv("SPLIT") == 'C' ? 1 : 2;
+        const int d = SDL_GetWindowDisplayIndex(win) > 0 ? SDL_GetWindowDisplayIndex(win) : 0;
+        SDL_Rect b; SDL_GetDisplayBounds(d, &b);
+        const int x0 = b.x + b.w * k / 3, x1 = b.x + b.w * (k + 1) / 3;   /* the thirds tile the width exactly */
+        SDL_SetWindowFullscreen(win, 0);
+        SDL_SetWindowBordered(win, SDL_FALSE);
+        SDL_SetWindowAlwaysOnTop(win, SDL_TRUE);                       /* over the task bar */
+        SDL_SetWindowSize(win, x1 - x0, b.h);
+        SDL_SetWindowPosition(win, x0, b.y);
+#ifdef _WIN32
+        SDL_SysWMinfo wi; SDL_VERSION(&wi.version);
+        HMODULE dwm = LoadLibraryA("dwmapi.dll");
+        if (dwm && SDL_GetWindowWMInfo(win, &wi)) {
+            typedef HRESULT (WINAPI *set_attr_fn)(HWND, DWORD, LPCVOID, DWORD);
+            const set_attr_fn set_attr = (set_attr_fn)(void *)GetProcAddress(dwm, "DwmSetWindowAttribute");
+            const DWORD square = 1 /* DWMWCP_DONOTROUND */, none = 0xFFFFFFFE /* DWMWA_COLOR_NONE */;
+            if (set_attr) { set_attr(wi.info.win.window, 33 /* DWMWA_WINDOW_CORNER_PREFERENCE */, &square, sizeof square);
+                            set_attr(wi.info.win.window, 34 /* DWMWA_BORDER_COLOR */, &none, sizeof none); }   /* older Windows: no-ops */
+        }
+#endif
+    }
     eng_vsync_resync(&vs);
     return true;
 }

@@ -29,7 +29,8 @@ WHAT IS IN THIS FOLDER
      Cyber Cycles\          up to 4 linked cabinets (new in this package)
      Cyber Sled\            2 linked cabinets, left and right (linked play new in this package)
      Dirt Dash\             one cabinet (the original project's own program)
-     Final Furlong\         up to 4 linked cabinets, the rocking-horse racer (new in this package)
+     Driver's Eyes\         three screens side by side from one PC, one copy per monitor (new in this package)
+     Final Furlong\        up to 4 linked cabinets, the rocking-horse racer (new in this package)
      Gunmen Wars\           up to 3 linked cabinets, with the NamCam photo (new in this package)
      Prop Cycle\            one cabinet (the original project's own program)
      Rapid River\           one cabinet, white-water rafting (new in this package)
@@ -61,6 +62,7 @@ itself the first time it starts.
    games\Cyber Cycles\roms      cybrcycc.zip
    games\Cyber Sled\roms        cybsled.zip  and  namcoc67.zip  and  namcoc68.zip
    games\Dirt Dash\roms         dirtdash.zip
+   games\Driver's Eyes\roms     driveyes.zip  and  namcoc68.zip
    games\Final Furlong\roms     finfurl.zip  and  namco_asca1.zip
    games\Gunmen Wars\roms       gunwars.zip  and  namco_asca5.zip
    games\Prop Cycle\roms        propcycl.zip
