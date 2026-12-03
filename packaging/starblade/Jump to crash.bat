@@ -7,4 +7,4 @@ if not exist crash.rec (
   pause
   exit /b
 )
-start "" "Starblade-ArcadeLAN.exe" extracted --fullscreen --replay crash.rec
+start "" "Starblade.exe" extracted --fullscreen --replay crash.rec

@@ -1,5 +1,5 @@
-POLYGONIZER ARCADE LAN
-======================
+POLYGONIZER
+===========
 
 Namco's 1990s arcade games (System 22 and System 23), rebuilt to run on a PC, for real arcade
 cabinets: one PC in each cabinet in place of the original boards, the cabinets linked over a wired network the way the
@@ -11,7 +11,7 @@ cabinet link, the launcher and the cabinet set-up. You need your own copy of the
 
 WHAT IS IN THIS FOLDER
 ----------------------
-  Polygonizer Arcade LAN.exe   THE LAUNCHER: start everything from here
+  Polygonizer.exe   THE LAUNCHER: start everything from here
   READ ME.txt               this file
   Allow through firewall.bat  run once on each cabinet PC: Windows stops asking about every game
   games\                    one folder per game: its program, its roms\ and its settings
@@ -32,6 +32,7 @@ WHAT IS IN THIS FOLDER
      Driver's Eyes\         three screens side by side from one PC, one copy per monitor (new in this package)
      Final Furlong\        up to 4 linked cabinets, the rocking-horse racer (new in this package)
      Gunmen Wars\           up to 3 linked cabinets, with the NamCam photo (new in this package)
+     Motocross Go\          one cabinet, motocross racing
      Prop Cycle\            one cabinet (the original project's own program)
      Rapid River\           one cabinet, white-water rafting (new in this package)
      Rave Racer\            up to 4 linked cabinets
@@ -68,6 +69,7 @@ itself the first time it starts.
    games\Driver's Eyes\roms     driveyes.zip  and  namcoc68.zip
    games\Final Furlong\roms     finfurl.zip  and  namco_asca1.zip
    games\Gunmen Wars\roms       gunwars.zip  and  namco_asca5.zip
+   games\Motocross Go\roms      motoxgo.zip  and  namco_asca3a.zip
    games\Prop Cycle\roms        propcycl.zip
    games\Rapid River\roms       rapidrvr.zip  and  namco_asca1.zip
    games\Rave Racer\roms        raverace.zip  and  namcoc74.zip
@@ -101,7 +103,7 @@ Winning Run extras (all three; in the game: Esc > Cabinet):
 
 2. THE LAUNCHER
 ---------------
-Double-click "Polygonizer Arcade LAN.exe". The games are on the left, the chosen game's picture and
+Double-click "Polygonizer.exe". The games are on the left, the chosen game's picture and
 the ways to play it on the right.
    Arrow keys / D-pad / stick     choose          Enter / A      start
    Esc / B                        back            S / Y          settings
@@ -110,9 +112,9 @@ back. In the games: Esc opens the game's own menu (display, sound, controls, Net
 File > Exit or Alt+F4 closes the game.
 
 The ways to play:
-   Full screen                           the normal choice for a cabinet: it plays on its own, or
-                                         joins the other cabinets when Link play is On
+   Full screen                           the normal choice for a cabinet: it plays on its own
    Window                                the same in a window, for setting up and testing
+   Link: Full screen / Window            joins the other cabinets (section 3); for a linked cabinet
    Test: 2 / 4 cabinets                  linked copies in windows on this PC, to see the link
                                          working (Ace Driver also has Test: 8, experimental). Hidden until
                                          Settings > Test modes is set to Shown
@@ -125,16 +127,18 @@ The ways to play:
                                          and 2 guns), Test: both sides, or Party
 
 
-LINK PLAY: ONE SWITCH. Settings > Link play is Off at first, so every game starts and plays
-straight away. Turn it On on a PC that is one of a linked set: from then on each game started
-there looks for the other cabinets first (Start or S skips the wait and plays alone this time).
-The launcher sets the game's own "Link play" row to match each time it starts a game.
+LINK PLAY. "Full screen" and "Window" always play on their own, straight away. To play linked,
+start the game with one of its "Link" buttons on every PC of the set: it looks for the other
+cabinets first (Start or S skips the wait and plays alone this time). The launcher sets the
+game's own "Link play" row to match each time it starts a game. A cabinet that starts its game
+by itself: choose the "Link" way in Settings > Start a game when Windows starts.
+Closing one of the windows of a Test, Party or Both sides way closes the others too.
 
 3. LINKING THE CABINETS (once per set)
 -------------------------------------
 1. Copy this whole folder to every cabinet PC and connect the PCs to one network switch with
    cables. No addresses to type: the cabinets find each other on the network by themselves.
-2. On EVERY PC turn on Settings > Link play in the launcher. Then start the game with "Full screen", press Esc and open the Network page. Every
+2. On EVERY PC start the game with "Link: Full screen", press Esc and open the Network page. Every
    LAN game has the same page, with the same rows in the same order:
      Link play         On
      This cabinet      1 on the first PC, 2 on the next, and so on: every PC its own number

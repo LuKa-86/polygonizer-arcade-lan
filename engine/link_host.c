@@ -509,7 +509,7 @@ void link_host_relaunch(void)
     memset(&si, 0, sizeof si); si.cb = sizeof si;
     if (n > 0 && n < 32768 && CreateProcessW(exe, cl, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
     else fprintf(stderr, "[LINK] the restart failed (error %lu)\n", (unsigned long)GetLastError());
-    _putenv("N22_ONE_PC=");                                            /* a restart, not a quit: the sister copies stay (ss22_host.c) */
+    _putenv("N22_ONE_PC=");                                            /* a restart, not a quit: the sister copies stay (eng_one_pc.h) */
 #else
     setenv("N22_LOG_APPEND", "1", 1);
     if (argv0) execv("/proc/self/exe", argv0);

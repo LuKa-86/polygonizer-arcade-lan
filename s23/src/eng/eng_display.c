@@ -7,6 +7,7 @@
 #include "eng_vsync.h"
 #include "eng_display.h"
 #include "eng_cfg.h"
+#include "../../../engine/eng_modeguard.h"
 
 #define BASE_W 640
 #define BASE_H 480
@@ -104,22 +105,36 @@ SDL_Rect eng_disp_picture_rect(int bw, int bh)
 bool eng_disp_sharp(void) { return g_eng_disp.scaling != 0; }
 
 /* ---- applying the window mode ---------------------------------------------- */
-static void apply_window(void)
+static void apply_window_(int from_menu)
 {
     if (!win) return;
+    eng_mg_cancel();
     if (g_eng_disp.winmode < 0 || g_eng_disp.winmode > 2) g_eng_disp.winmode = 0;
     if (g_eng_disp.winmode == 2) {
         /* EXCLUSIVE: switch the monitor to the mode nearest the chosen resolution (native: the desktop's own) */
         int disp = SDL_GetWindowDisplayIndex(win); if (disp < 0) disp = 0;
         SDL_DisplayMode want = { 0, g_eng_disp.res_w, g_eng_disp.res_h, 0, 0 }, got;
         if (g_eng_disp.res_h <= 0 || !SDL_GetClosestDisplayMode(disp, &want, &got)) SDL_GetDesktopDisplayMode(disp, &got);
+        char id[ENG_MG_IDLEN]; eng_mg_id(disp, &got, id);
+        const char *kept = eng_cfg_get("exclusive_ok");
+        const bool known = kept && !strcmp(kept, id);
+        if (!known && !from_menu && kept && *kept) {     /* kept on another monitor (or signal): not tried here */
+            fprintf(stderr, "[DISPLAY] exclusive %dx%d was not kept on this monitor (%s, kept: %s): borderless full screen\n", got.w, got.h, id, kept);
+            g_eng_disp.winmode = 1;
+            SDL_SetWindowFullscreen(win, SDL_WINDOW_FULLSCREEN_DESKTOP);
+            SDL_ShowCursor(SDL_DISABLE);
+            return;
+        }
         SDL_SetWindowFullscreen(win, 0);
         SDL_SetWindowDisplayMode(win, &got);
         if (SDL_SetWindowFullscreen(win, SDL_WINDOW_FULLSCREEN) != 0) {
             fprintf(stderr, "[DISPLAY] exclusive %dx%d failed (%s), using desktop fullscreen\n", got.w, got.h, SDL_GetError());
             g_eng_disp.winmode = 1;
             SDL_SetWindowFullscreen(win, SDL_WINDOW_FULLSCREEN_DESKTOP);
-        } else fprintf(stderr, "[DISPLAY] exclusive fullscreen %dx%d @ %d Hz\n", got.w, got.h, got.refresh_rate);
+        } else {
+            fprintf(stderr, "[DISPLAY] exclusive fullscreen %dx%d @ %d Hz%s\n", got.w, got.h, got.refresh_rate, known ? "" : ": Y keeps it");
+            if (!known) eng_mg_ask(from_menu);
+        }
     } else SDL_SetWindowFullscreen(win, g_eng_disp.winmode ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
     SDL_ShowCursor(g_eng_disp.winmode ? SDL_DISABLE : SDL_ENABLE);
     if (!g_eng_disp.winmode) {                          /* back to the chosen window size, centred */
@@ -129,6 +144,35 @@ static void apply_window(void)
         SDL_SetWindowSize(win, eng_disp_win_w(k), eng_disp_win_h(k));
         SDL_SetWindowPosition(win, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
     }
+}
+
+static void apply_window(void) { apply_window_(1); }
+
+static void save_winmode(void)
+{
+    eng_cfg_set_int("window_mode", g_eng_disp.winmode);
+    eng_cfg_set_int("fullscreen", g_eng_disp.winmode ? 1 : 0);
+}
+/* every window frame: a new exclusive mode is kept or given up (eng_modeguard.h). The line to show while it waits, else NULL */
+const char *eng_disp_guard(void)
+{
+    const int st = eng_mg_poll();
+    if (st == ENG_MG_KEEP) {
+        SDL_DisplayMode m; char id[ENG_MG_IDLEN];
+        if (win && SDL_GetWindowDisplayMode(win, &m) == 0) {
+            eng_mg_id(SDL_GetWindowDisplayIndex(win), &m, id);
+            eng_cfg_set("exclusive_ok", id);
+            fprintf(stderr, "[DISPLAY] kept: %s\n", id);
+        }
+        save_winmode();
+    } else if (st == ENG_MG_REVERT) {
+        fprintf(stderr, "[DISPLAY] not kept: borderless full screen\n");
+        const int menu = eng_mg_menu;
+        g_eng_disp.winmode = 1;
+        apply_window();
+        if (menu) save_winmode();                        /* (at start-up the saved choice stays as it was) */
+    }
+    return st == ENG_MG_WAIT ? eng_mg_text : NULL;
 }
 
 /* ---- loading ---------------------------------------------------------------- */
@@ -179,7 +223,7 @@ void eng_disp_load(const char *cfg_path, int scale, bool fullscreen)
 void eng_disp_attach(SDL_Window *w)
 {
     win = w;
-    if (g_eng_disp.winmode == 2) apply_window();                                  /* exclusive: set the mode */
+    if (g_eng_disp.winmode == 2) apply_window_(0);                                /* exclusive: set the mode */
     else if (!g_eng_disp.winmode && g_eng_disp.scale > max_scale()) apply_window();   /* too big for this display: shrink */
     if (g_eng_disp.winmode) SDL_ShowCursor(SDL_DISABLE);
     if (volume_hook) volume_hook(g_eng_disp.volume);
@@ -190,8 +234,7 @@ void eng_disp_set_winmode(int m)
 {
     g_eng_disp.winmode = m < 0 ? 0 : m > 2 ? 2 : m;
     apply_window();
-    eng_cfg_set_int("window_mode", g_eng_disp.winmode);
-    eng_cfg_set_int("fullscreen", g_eng_disp.winmode ? 1 : 0);
+    if (!eng_mg_until) save_winmode();                   /* a new exclusive mode: once it is kept */
 }
 void eng_disp_toggle_fullscreen(void) { eng_disp_set_winmode(g_eng_disp.winmode ? 0 : 1); }
 void eng_disp_set_scale(int k)

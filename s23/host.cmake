@@ -12,7 +12,7 @@ foreach(f src/s23_window.c src/eng/eng_ui.c src/eng/eng_crosshair.c src/eng/eng_
   list(APPEND S23_HOST_TAIL ${S23_HOST_DIR}/${f})
 endforeach()
 foreach(f src/s23_cpu.c src/s23_mem.c src/s23_ctl.c src/s23_chips.c src/s23_screen.c src/s23_text.c src/s23_main.c
-          src/s23_c435.c src/s23_render.c src/h8_periph.c src/s23_h8.c src/s23_rom.c
+          src/s23_c435.c src/s23_render.c src/h8_periph.c src/s23_h8.c src/s23_amc.c src/s23_rom.c
           src/eng/romzip.c src/eng/c352.c src/s23_c422.c src/s23_guns.c)
   list(APPEND S23_HOST_SRC ${S23_HOST_DIR}/${f})
 endforeach()

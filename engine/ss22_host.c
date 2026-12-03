@@ -29,6 +29,8 @@
 #include "eng_pad.h"
 #include "eng_pace.h"
 #include "eng_vsync.h"
+#include "eng_one_pc.h"
+#include "post_gl.h"
 #include "tex_bake.h"
 #include "ss22_host.h"
 #include "link_host.h"
@@ -69,39 +71,6 @@ static const char *genv(const char *name)
 }
 static bool one_pc_set(void) { const char *e = getenv("N22_ONE_PC"); return e && *e; }   /* copies started together on one PC (the launcher) */
 
-#ifdef _WIN32
-#include <tlhelp32.h>
-/* copies started together on one PC (the launcher's N22_ONE_PC: Driver's Eyes' three screens, the 2-cabinet tests): the player closing
- * one closes them all -- each other running copy of this same program is asked to close (its settings saved as on any quit), and
- * ended after 3 s if it has not. A link restart clears N22_ONE_PC first (engine/link_host.c), so the others stay then. */
-static DWORD sib_pid[16]; static int nsib;
-static BOOL CALLBACK close_sib(HWND h, LPARAM lp)
-{
-    (void)lp; DWORD pid; GetWindowThreadProcessId(h, &pid);
-    for (int i = 0; i < nsib; i++) if (sib_pid[i] == pid && IsWindowVisible(h)) PostMessageA(h, WM_CLOSE, 0, 0);
-    return TRUE;
-}
-static void close_siblings(void)
-{
-    const char *e = getenv("N22_ONE_PC"); if (!e || !*e) return;
-    char me[MAX_PATH]; if (!GetModuleFileNameA(NULL, me, MAX_PATH)) return;
-    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0); if (snap == INVALID_HANDLE_VALUE) return;
-    PROCESSENTRY32 pe = { sizeof pe }; HANDLE hs[16];
-    for (BOOL ok = Process32First(snap, &pe); ok && nsib < 16; ok = Process32Next(snap, &pe)) {
-        if (pe.th32ProcessID == GetCurrentProcessId()) continue;
-        HANDLE h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pe.th32ProcessID);
-        if (!h) continue;
-        char path[MAX_PATH]; DWORD n = MAX_PATH;
-        if (QueryFullProcessImageNameA(h, 0, path, &n) && !_stricmp(path, me)) { hs[nsib] = h; sib_pid[nsib++] = pe.th32ProcessID; }
-        else CloseHandle(h);
-    }
-    CloseHandle(snap);
-    if (!nsib) return;
-    fprintf(stderr, "[HOST] closing the %d other cop%s of the game\n", nsib, nsib == 1 ? "y" : "ies");
-    EnumWindows(close_sib, 0);
-    for (int i = 0; i < nsib; i++) { if (WaitForSingleObject(hs[i], 3000) == WAIT_TIMEOUT) TerminateProcess(hs[i], 0); CloseHandle(hs[i]); }
-}
-#endif
 bool ss22_host_open(const ss22_host_game *g, int scale, bool fs)      /* scale <= 0: the saved window size */
 {
     game = g;
@@ -112,6 +81,7 @@ bool ss22_host_open(const ss22_host_game *g, int scale, bool fs)      /* scale <
     eng_disp_load(game->cfg_file, scale, fs);                /* the saved display choices; --window N / --fullscreen override */
     if (game->aim) SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");      /* a light gun: the click that focuses the window is still a shot */
     g_eng_disp_light_gun = game->aim != NULL;
+    g_eng_disp_adjust = true;                                /* present() applies Display > Brightness / Contrast */
     /* <TAG>_DISPLAY: the monitor to open on -- a number, or L / C / R = the leftmost / middle / rightmost of the first three by where
      * they sit on the desktop (Driver's Eyes' three screens, one copy each) */
     int dpy = 0;
@@ -158,9 +128,7 @@ bool ss22_host_open(const ss22_host_game *g, int scale, bool fs)      /* scale <
      * side by side on one monitor, one copy each): the whole height, over the task bar, black above and below the 4:3 picture, so the
      * three pictures meet edge to edge with nothing of the desktop round them; Windows 11's rounded corners and window outline are
      * turned off (they notched the joins) */
-#ifdef _WIN32
-    { static int reg; if (!reg) { reg = 1; atexit(close_siblings); } }
-#endif
+    eng_one_pc_start();
     if (genv("SPLIT") && strchr("LCR", *genv("SPLIT"))) {
         const int k = *genv("SPLIT") == 'L' ? 0 : *genv("SPLIT") == 'C' ? 1 : 2;
         const int d = SDL_GetWindowDisplayIndex(win) > 0 ? SDL_GetWindowDisplayIndex(win) : 0;
@@ -221,13 +189,27 @@ void ss22_host_shot(const char *path)
  * into the picture rectangle; the menu, when open, goes over it. */
 static SDL_Rect pic_r, gun_r;                        /* the last picture rectangle (drawable pixels) and the 4:3 part of it the light gun aims over */
 static eng_pace *pace_log;                           /* set by present_with(): present() times the frame's work into it */
+/* Display > Brightness / Contrast: one more table over the finished picture, after the board's own gamma. 0 / 0 draws nothing. */
+static void picture_adjust(int vw, int vh)
+{
+    if (!g_eng_disp.brightness && !g_eng_disp.contrast) return;
+    static uint8_t lut[3][256];
+    const double k = 1.0 + g_eng_disp.contrast / 100.0, add = g_eng_disp.brightness * 1.28;
+    for (int v = 0; v < 256; v++) {
+        const double o = (v - 127.5) * k + 127.5 + add;
+        lut[0][v] = lut[1][v] = lut[2][v] = (uint8_t)(o < 0 ? 0 : o > 255 ? 255 : o + 0.5);
+    }
+    eng_post_lut(lut, vw, vh);
+}
 static void present(void)
 {
+    { const char *g = eng_disp_guard(); if (g) { if (eng_ui_is_open()) eng_ui_set_open(false); eng_ui_set_hint(g, 2); } }
     int rw, rh, vw, vh;
     eng_disp_render_size(&rw, &rh);
     rt_begin(win, rw, rh, &vw, &vh);
     struct timespec d0, d1; clock_gettime(CLOCK_MONOTONIC, &d0);
     ss22_draw(vw, vh);
+    picture_adjust(vw, vh);
     clock_gettime(CLOCK_MONOTONIC, &d1);
     { static int on = -1; if (on < 0) on = getenv("ENG_FTIME") != NULL;
       double ms = (d1.tv_sec - d0.tv_sec) * 1e3 + (d1.tv_nsec - d0.tv_nsec) * 1e-6;
@@ -473,11 +455,13 @@ bool ss22_host_frame(void)
 void ss22_host_message(const char *const *lines, int n)
 {
     if (!win) return;
+    const char *guard = eng_disp_guard(), *more[16];
+    if (guard && n < 16) { memcpy(more, lines, sizeof *lines * (size_t)n); more[n++] = guard; lines = more; }
     int dw, dh; SDL_GL_GetDrawableSize(win, &dw, &dh);
     glViewport(0, 0, dw, dh);
     glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT);
     static Uint64 first; if (!first) first = SDL_GetTicks64();
-    if (!one_pc_set() || SDL_GetTicks64() - first > 6000) eng_ui_draw_message(lines, n);   /* a set on one PC gathers in a second or two:
+    if (guard || !one_pc_set() || SDL_GetTicks64() - first > 6000) eng_ui_draw_message(lines, n);   /* a set on one PC gathers in a second or two:
                                                                                          * black till then, not a box on each screen */
     { static int shot; const char *e = genv("WAITSHOT");       /* <tag>_WAITSHOT=<file.ppm>: TEST, the waiting screen as drawn (a screen
                                                                    * capture cannot see an exclusive full screen) */

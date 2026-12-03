@@ -4,14 +4,14 @@
 #   tools/make_arcade_kit.sh <package folder> [<folder with your MAME zips>]
 #
 #   <package>\
-#     Polygonizer Arcade LAN.exe        the launcher (launcher/): pick a game and how to play it; auto start
+#     Polygonizer.exe        the launcher (launcher/): pick a game and how to play it; auto start
 #     READ ME.txt
-#     games\<Game>\                   <Name>-ArcadeLAN.exe, picture.bmp, roms\ (that game's zips), its settings
+#     games\<Game>\                   <Name>.exe or <Name>-LAN.exe, picture.bmp, roms\ (that game's zips), its settings
 #     advanced\                       a .bat for every way to play (the launcher's buttons, for scripts and shortcuts)
 #     mesa\                           optional: Mesa's opengl32.dll + libgallium_wgl.dll for a PC without an OpenGL driver
 #
 # Builds used (a missing one is left out): tokyowar/build/tw.exe, raverace/build/rr.exe, tc2/build/tc2.exe,
-# cybrcycc/build/cc.exe, alpiner/build/al.exe, alpinr2/build/a2.exe, cybsled/build/cs21.exe, launcher/build/"Polygonizer Arcade LAN.exe".
+# cybrcycc/build/cc.exe, alpiner/build/al.exe, alpinr2/build/a2.exe, cybsled/build/cs21.exe, launcher/build/"Polygonizer.exe".
 # The zips are never part of this repository: with a zips folder each game's are copied into its roms\ (every game unpacks
 # its own zips on its first start).
 set -e
@@ -23,29 +23,30 @@ mkdir -p "$KIT/games"
 
 # game folder | program in the package | build | zips it needs (space separated)
 GAMES=(
-  "Tokyo Wars|TokyoWars-ArcadeLAN.exe|tokyowar/build/tw.exe|tokyowar.zip|tokyowar"
-  "Rave Racer|RaveRacer-ArcadeLAN.exe|raverace/build/rr.exe|raverace.zip namcoc74.zip|raverace"
-  "Ace Driver|AceDriver-ArcadeLAN.exe|acedriver/build/ad.exe|acedrive.zip namcoc74.zip|acedrive"
-  "Ace Driver Victory Lap|VictoryLap-ArcadeLAN.exe|victlap/build/vl.exe|victlap.zip namcoc74.zip|victlap"
-  "Time Crisis II|TimeCrisis2-ArcadeLAN.exe|tc2/build/tc2.exe|timecrs2.zip|timecrs2"
-  "Cyber Cycles|CyberCycles-ArcadeLAN.exe|cybrcycc/build/cc.exe|cybrcycc.zip|cybrcycc"
-  "Cyber Commando|CyberCommando-ArcadeLAN.exe|cybrcomm/build/cc.exe|cybrcomm.zip namcoc74.zip|cybrcomm"
-  "Armadillo Racing|ArmadilloRacing-ArcadeLAN.exe|adillor/build/am.exe|adillor.zip|adillor"
-  "Alpine Racer|AlpineRacer-ArcadeLAN.exe|alpiner/build/al.exe|alpinerjc.zip|alpiner"
-  "Alpine Racer 2|AlpineRacer2-ArcadeLAN.exe|alpinr2/build/a2.exe|alpinr2a.zip|alpinr2"
-  "Alpine Surfer|AlpineSurfer-ArcadeLAN.exe|alpines/build/af.exe|alpines.zip|alpines"
-  "Air Combat 22|AirCombat22-ArcadeLAN.exe|airco22/build/ac.exe|airco22b.zip|airco22"
-  "Aqua Jet|AquaJet-ArcadeLAN.exe|aquajet/build/aj.exe|aquajet.zip|aquajet"
-  "Cyber Sled|CyberSled-ArcadeLAN.exe|cybsled/build/cs21.exe|cybsled.zip namcoc67.zip namcoc68.zip|cybsled"
-  "Gunmen Wars|GunmenWars-ArcadeLAN.exe|gunwars/build/gunwars.exe|gunwars.zip namco_asca5.zip|gunwars"
-  "Rapid River|RapidRiver-ArcadeLAN.exe|rapidrvr/build/rapidrvr.exe|rapidrvr.zip namco_asca1.zip|rapidrvr"
-  "Final Furlong|FinalFurlong-ArcadeLAN.exe|finfurl/build/finfurl.exe|finfurl.zip namco_asca1.zip|finfurl"
-  "Angler King|AnglerKing-ArcadeLAN.exe|aking/build/aking.exe|aking.zip namco_fca10.zip|aking"
-  "Starblade|Starblade-ArcadeLAN.exe|starblad/build/cs21.exe|starblad.zip namcoc67.zip namcoc68.zip|starblad"
-  "Driver's Eyes|DriversEyes-ArcadeLAN.exe|driveyes/build/cs21.exe|driveyes.zip namcoc68.zip|driveyes"
-  "Winning Run|WinningRun-ArcadeLAN.exe|winrun/build-winrun/cs21.exe|winrun.zip namcoc65.zip|winrun"
-  "Winning Run Suzuka GP|WinningRunSuzukaGP-ArcadeLAN.exe|winrun/build-winrungp/cs21.exe|winrungp.zip namcoc65.zip|winrungp"
-  "Winning Run 91|WinningRun91-ArcadeLAN.exe|winrun/build-winrun91/cs21.exe|winrun91.zip namcoc65.zip|winrun91"
+  "Tokyo Wars|TokyoWars-LAN.exe|tokyowar/build/tw.exe|tokyowar.zip|tokyowar"
+  "Rave Racer|RaveRacer-LAN.exe|raverace/build/rr.exe|raverace.zip namcoc74.zip|raverace"
+  "Ace Driver|AceDriver-LAN.exe|acedriver/build/ad.exe|acedrive.zip namcoc74.zip|acedrive"
+  "Ace Driver Victory Lap|VictoryLap-LAN.exe|victlap/build/vl.exe|victlap.zip namcoc74.zip|victlap"
+  "Time Crisis II|TimeCrisis2-LAN.exe|tc2/build/tc2.exe|timecrs2.zip|timecrs2"
+  "Cyber Cycles|CyberCycles-LAN.exe|cybrcycc/build/cc.exe|cybrcycc.zip|cybrcycc"
+  "Cyber Commando|CyberCommando-LAN.exe|cybrcomm/build/cc.exe|cybrcomm.zip namcoc74.zip|cybrcomm"
+  "Armadillo Racing|ArmadilloRacing-LAN.exe|adillor/build/am.exe|adillor.zip|adillor"
+  "Alpine Racer|AlpineRacer.exe|alpiner/build/al.exe|alpinerjc.zip|alpiner"
+  "Alpine Racer 2|AlpineRacer2-LAN.exe|alpinr2/build/a2.exe|alpinr2a.zip|alpinr2"
+  "Alpine Surfer|AlpineSurfer.exe|alpines/build/af.exe|alpines.zip|alpines"
+  "Air Combat 22|AirCombat22.exe|airco22/build/ac.exe|airco22b.zip|airco22"
+  "Aqua Jet|AquaJet.exe|aquajet/build/aj.exe|aquajet.zip|aquajet"
+  "Cyber Sled|CyberSled-LAN.exe|cybsled/build/cs21.exe|cybsled.zip namcoc67.zip namcoc68.zip|cybsled"
+  "Gunmen Wars|GunmenWars-LAN.exe|gunwars/build/gunwars.exe|gunwars.zip namco_asca5.zip|gunwars"
+  "Rapid River|RapidRiver.exe|rapidrvr/build/rapidrvr.exe|rapidrvr.zip namco_asca1.zip|rapidrvr"
+  "Final Furlong|FinalFurlong-LAN.exe|finfurl/build/finfurl.exe|finfurl.zip namco_asca1.zip|finfurl"
+  "Angler King|AnglerKing.exe|aking/build/aking.exe|aking.zip namco_fca10.zip|aking"
+  "Motocross Go|MotocrossGo.exe|motoxgo/build/motoxgo.exe|motoxgo.zip namco_asca3a.zip|motoxgo"
+  "Starblade|Starblade.exe|starblad/build/cs21.exe|starblad.zip namcoc67.zip namcoc68.zip|starblad"
+  "Driver's Eyes|DriversEyes.exe|driveyes/build/cs21.exe|driveyes.zip namcoc68.zip|driveyes"
+  "Winning Run|WinningRun.exe|winrun/build-winrun/cs21.exe|winrun.zip namcoc65.zip|winrun"
+  "Winning Run Suzuka GP|WinningRunSuzukaGP-LAN.exe|winrun/build-winrungp/cs21.exe|winrungp.zip namcoc65.zip|winrungp"
+  "Winning Run 91|WinningRun91-LAN.exe|winrun/build-winrun91/cs21.exe|winrun91.zip namcoc65.zip|winrun91"
   # the original author's own programs, unchanged (single-cabinet games): from their Windows release, unpacked at $AUTHOR_RELEASE
   "Crisis Zone|CrisisZone.exe|crszone/build/crszone.exe|crszone.zip|crszone"
   "Dirt Dash|DirtDash.exe|dirtdash/build/dd.exe|dirtdash.zip|dirtdash"
@@ -81,13 +82,13 @@ for g in "${GAMES[@]}"; do
     echo "  $folder: $exe${have:+, roms:$have}"
 done
 
-L="$ROOT/launcher/build/Polygonizer Arcade LAN.exe"
+L="$ROOT/launcher/build/Polygonizer.exe"
 if [ -f "$L" ]; then
-    cp "$L" "$KIT/"; [ -n "$STRIP" ] && "$STRIP" "$KIT/Polygonizer Arcade LAN.exe"
-    rm -rf "$KIT/advanced"; "$KIT/Polygonizer Arcade LAN.exe" --write-advanced "$(cygpath -w "$KIT/advanced")"
+    cp "$L" "$KIT/"; [ -n "$STRIP" ] && "$STRIP" "$KIT/Polygonizer.exe"
+    rm -rf "$KIT/advanced"; "$KIT/Polygonizer.exe" --write-advanced "$(cygpath -w "$KIT/advanced")"
     echo "  launcher + advanced\\ ($(ls "$KIT/advanced" | wc -l) .bat files)"
 else
-    echo "  (no launcher build: launcher/build/Polygonizer Arcade LAN.exe)"
+    echo "  (no launcher build: launcher/build/Polygonizer.exe)"
 fi
 cp "$ROOT/packaging/arcade-lan-kit/READ ME.txt" "$KIT/"
 cp "$ROOT/packaging/arcade-lan-kit/Allow through firewall.bat" "$KIT/"   # one Windows Firewall rule per program, run once as administrator

@@ -15,7 +15,7 @@ rem  as Public by Windows, which is why Public is included.
 rem
 rem  Run it again after moving this folder, or after adding a new game.
 rem  To remove the rules: Windows Defender Firewall > Advanced settings >
-rem  Inbound Rules, the ones named "Polygonizer Arcade LAN - ...".
+rem  Inbound Rules, the ones named "Polygonizer - ...".
 rem ==========================================================================
 setlocal
 net session >nul 2>&1
@@ -25,10 +25,12 @@ if errorlevel 1 (
     exit /b
 )
 cd /d "%~dp0"
+rem  (the rules made under this package's old name)
+powershell -NoProfile -Command "Remove-NetFirewallRule -DisplayName 'Polygonizer Arcade LAN - *' -ErrorAction SilentlyContinue"
 set n=0
 for /r %%F in (*.exe) do (
     netsh advfirewall firewall delete rule name=all program="%%~fF" >nul 2>&1
-    netsh advfirewall firewall add rule name="Polygonizer Arcade LAN - %%~nF" dir=in action=allow program="%%~fF" enable=yes profile=private,public >nul
+    netsh advfirewall firewall add rule name="Polygonizer - %%~nF" dir=in action=allow program="%%~fF" enable=yes profile=private,public >nul
     if errorlevel 1 (echo   could not add a rule for %%~nxF) else (echo   allowed: %%~nxF & set /a n+=1 >nul)
 )
 echo.

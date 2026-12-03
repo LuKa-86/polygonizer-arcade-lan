@@ -26,7 +26,11 @@ uint8_t s23_data[0x2000000];
 int s23_load_data(const char *dir)
 {
     for (int h = 0; h < 2; h++) {
-        if (!s23_game.data_rom[h][0]) continue;          /* a half the game has no chips for reads 0 (Gunmen Wars: one pair) */
+        if (!s23_game.data_rom[h][0]) {                  /* a half the game has no chips for reads 0 (Gunmen Wars: one pair), Motocross Go!'s 0xFF
+                                                          * (MAME's ROMREGION_ERASEFF) */
+            if (s23_game.rom_amc) memset(s23_data + h * 0x1000000, 0xFF, 0x1000000);
+            continue;
+        }
         uint8_t *chip[2]; size_t got[2];                 /* 8 MB chips (System 23), or 4 MB (GORgON: Rapid River's rd1mtah/l) */
         for (int c = 0; c < 2; c++) {
             char p[1024]; snprintf(p, sizeof p, "%s/%s", dir, s23_game.data_rom[h][c]);

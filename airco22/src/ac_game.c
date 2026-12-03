@@ -181,6 +181,15 @@ static void ac_send(uint16_t p, unsigned wheel, unsigned pedal1, unsigned pedal2
     ss22_snd_inputs((uint16_t)(p & ~IN_VIRTUAL), wheel, clamp_adc(0x200 + y), clamp_adc(0x200 + t));
 }
 
+/* WIDESCREEN (from upstream 0.11.0): the flight HUD is up while the SCORE / TIME LIMIT labels (text row 1) or the radar box (row 19,
+ * still there at time up) are on screen. The corner panels (score, kills, radar and its blips -- polygons at depth 0 -- and the aircraft
+ * icon with its weapon bars, sprite tile 17) go to the screen edges; the reticle, its readouts and the target markers are sprites that
+ * belong to the world's centre and stay. */
+static const eng_hud_mark hud_marks[] = { { 1, 4, 0xD0AB }, { 1, 17, 0xD135 }, { 19, 1, 0xF13B } };
+static const int hud_sprite_tiles[] = { 17 };
+static const int hud_text_zones[][4] = {    /* score, kills / enemies, the radar box, the weapon counts (x0, y0, x1, y1) */
+    { 0, 0, 160, 96 }, { 480, 0, 640, 96 }, { 0, 288, 200, 480 }, { 440, 288, 640, 480 } };
+
 static const ss22_game game = {
     .name = "Air Combat 22", .tag = "AC", .lname = "ac", .logname = "airco22.log", .zip = "airco22b.zip",
     .board = &ac_board,
@@ -188,10 +197,11 @@ static const ss22_game game = {
                {"acs1ptm0.18j", "acs1ptm1.16j", "acs1ptm2.15j", "acs1ptm3.14j"},
                {"acs1ptu0.18f", "acs1ptu1.16f", "acs1ptu2.15f", "acs1ptu3.14f"} }, 4, ac_c25_exec },
     /* MAME's c352 region: acs1wav0.1 at 0x400000, acs1wav1.2 at 0x800000. ADC 1 and 2 = the "pedals": the stick's Y and the throttle (ac_send, autoplay) */
-    .snd = { "acs1data.8k", { "acs1wav0.1", "acs1wav1.2" }, { 0x400000, 0x800000 }, 0x1000000, 0xFFFF, { 1, 2 } },
+    .snd = { "acs1data.8k", { "acs1wav0.1", "acs1wav1.2" }, { 0x400000, 0x800000 }, 0x1000000, 0xFFFF, { 1, 2 },
+             .aux = { { "Bodysonic", 0.5f } } },     /* MAME: output 2 is the seat's subwoofer, at 0.5 (upstream 0.11.0) */
     .video = { { "acs1cg0.8d", "acs1cg1.10d", "acs1cg2.12d", "acs1cg3.13d", "acs1cg4.14d", "acs1cg5.16d", "acs1cg6.18d", "acs1cg7.19d" },
                "acs1ccrl.3d", "acs1ccrh.1d", { "acs1scg0.12f", "acs1scg1.10f" }, 2, 0x1000000, 0xFF,
-               false, false, { 0 }, true },  /* vics_linked: set 1 is set 2's header (engine/ss22_game.h) */                     /* the VICS sprite count is the REGISTER (0x40), not the list: MAME reads it from the list as for Dirt Dash, but Air Combat 22 rotates 4 lists and that word never changes (65 sprites always -- old sprites stuck on screen, the user's captures) */
+               false, false, { hud_marks, 3, -1, -1, true, false, hud_sprite_tiles, 1, hud_text_zones, 4 }, true },  /* vics_linked: set 1 is set 2's header (engine/ss22_game.h) */                     /* the VICS sprite count is the REGISTER (0x40), not the list: MAME reads it from the list as for Dirt Dash, but Air Combat 22 rotates 4 lists and that word never changes (65 sprites always -- old sprites stuck on screen, the user's captures) */
     .input = &input,
     .roms = k_roms, .n_roms = NROMS,
     .entry = L_5000,

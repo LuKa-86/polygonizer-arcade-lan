@@ -152,6 +152,9 @@ static void word_w(int cpu, uint32_t a, uint16_t d, uint16_t m)
     if (a < 0x200000) {
         if (cpu == 0) {
             if (a < 0x100000) return;
+            if (a == 0x1008A0 && d == 0x000C) d = 8;   /* ponytail: the game's own bug -- a coin/start during the start-up screens sets mode 12, which the
+                                                          * loop at 0x6048 jumps through a 3-entry table with (MAME: hangs on the ROM version screen).
+                                                          * 0x633A is the only write of 12; 8 is the normal end of those screens. */
             if (a < 0x110000) { COMBINE(g_s21.mram[(a - 0x100000) >> 1], d, m); return; }
             if (a >= 0x180000 && a < 0x184000) { if (m & 0xFF) g_s21.nvram[(a - 0x180000) >> 1] = (uint8_t)d; return; }
         } else {

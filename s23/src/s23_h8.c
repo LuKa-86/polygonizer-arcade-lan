@@ -28,6 +28,7 @@
 #include "eng/c352.h"
 #include "s23_host.h"
 #include "s23_game.h"
+#include "s23_amc.h"
 
 static int dbg(const char *name) { return getenv(name) != NULL; }   /* dev logs: asked once each, at their first use */
 #define DBG(name) ({ static int v_ = -1; if (v_ < 0) v_ = dbg(name); v_; })
@@ -157,10 +158,12 @@ static uint8_t sub_sync_rx(void *u, int ch)
     return b;
 }
 static void jvs_req_byte(uint8_t b);
-static void sub_sci_tx(void *u, int ch, uint8_t byte, int64_t at)   /* the JVS link: to the I/O board */
+/* THE JVS BUS (RS-485, MAME jvs_port_device): whoever drives it is heard by every other board -- the sub-CPU (the master), the I/O board
+ * and, on Motocross Go!, the AMC behind it (src/s23_amc.c; s23_amc_rx does nothing on every other game) */
+static void sub_sci_tx(void *u, int ch, uint8_t byte, int64_t at)   /* the JVS link: to the I/O board(s) */
 {
     (void)u;
-    if (ch == 0) { h8p_sci_receive(&iop, 0, byte, io_from_sub(at)); jvs_req_byte(byte); }
+    if (ch == 0) { h8p_sci_receive(&iop, 0, byte, io_from_sub(at)); jvs_req_byte(byte); s23_amc_rx(byte, io_from_sub(at)); }
     if (DBG("S23_JVSLOG")) fprintf(stderr, "[JVS] sub->io %02X frame %u line %llu\n", byte, rr_frame, (unsigned long long)line_k);
 }
 /* ANGLER KING'S START SW (the switch test's "START SW"): the real FCA-1 board sends it as bit 2 (0x04, JVS "right") of the player's first
@@ -192,8 +195,17 @@ static void io_reply_byte(uint8_t b, int64_t at)
 static void io_sci_tx(void *u, int ch, uint8_t byte, int64_t at)
 {
     (void)u;
-    if (ch == 0) { if (s23_game.io_asca3) io_reply_byte(byte, at); else h8p_sci_receive(&subp, 0, byte, sub_from_io(at)); }
+    /* (io_reply_byte is Angler King's START SW only: Motocross Go!'s ASCA-3 replies go out as they are) */
+    if (ch == 0) { if (s23_game.io_asca3 && !s23_game.rom_amc) io_reply_byte(byte, at); else h8p_sci_receive(&subp, 0, byte, sub_from_io(at));
+                   s23_amc_rx(byte, at); }
     if (DBG("S23_JVSLOG")) fprintf(stderr, "[JVS] io->sub %02X frame %u line %llu\n", byte, rr_frame, (unsigned long long)line_k);
+}
+
+static void amc_tx(uint8_t byte, int64_t at)                       /* the AMC on the bus: heard by the sub-CPU and the ASCA-3 */
+{
+    h8p_sci_receive(&subp, 0, byte, sub_from_io(at));
+    h8p_sci_receive(&iop, 0, byte, at);
+    if (DBG("S23_JVSLOG")) fprintf(stderr, "[JVS] amc->sub %02X frame %u line %llu\n", byte, rr_frame, (unsigned long long)line_k);
 }
 
 static uint8_t sub_rd8(void *u, uint32_t a)
@@ -256,7 +268,9 @@ static uint8_t io_port_in_(void *u, int port)
     (void)u;
     const int service1 = (s23_inputs & (IN_SERVICE | IN_USR_ENTER)) != 0;
     switch (port) {
-    case 4: return (uint8_t)(0x80 | (io_dsw & 3) << 5 | 0 << 4 | 1 << 3 | 1 << 2 | 1 << 1 | 1);   /* no board behind it: sense None */
+    case 4: {                                                     /* bits 4/3: the board behind it -- present / not initialised (none: 0 / 1) */
+        const int s = s23_amc_sense();
+        return (uint8_t)(0x80 | (io_dsw & 3) << 5 | (s != S23_AMC_SENSE_NONE) << 4 | (s != S23_AMC_SENSE_INIT) << 3 | 1 << 2 | 1 << 1 | 1); }
     case 5: return 0xFF;
     case 6: return (uint8_t)(0x80 | 3 << 5 | ((!service1) & (io_sw >> 1 & 1)) << 4 | 3 << 2 | (io_dsw >> 2 & 1) << 1 | (io_sw & 1));
     case 9: return (uint8_t)(0x80 | 0x40 | 7 << 3 | 3 << 1 | (io_dsw >> 3 & 1));
@@ -321,6 +335,12 @@ static uint8_t asca3_switches_(int n)
      * bit 7 "counter disconnected" (0). in_r 0: ~(p13 << 7 | p14 << 6 | p15 << 5 | p0 << 4 | p1 << 3 | p4 << 2 | p5 << 1 | test);
      * 2: ~(coin << 3 | p10 << 2 | p11 << 1 | p12); 3: ~(coin2 << 3 | !counter2 disc. << 1 | !counter1 disc.); 1: buttons Angler King has none of */
     const uint16_t in = s23_inputs;
+    if (s23_game.rom_amc) {          /* MOTOCROSS GO! (MAME motoxgo JVS_PLAYER1): 0x02 Start (IN_TRIGGER here), 0x01 View, 0x10 Select Down, 0x20 Select Up.
+                                      * View's 0x0200 is Angler King's START SW, so it is this game's alone; no FREE PLAY rule (below) either */
+        if (n == 0) return (uint8_t)~((!!(in & 0x0200)) << 4 | (!!(in & IN_TRIGGER)) << 3 | (!!(in & IN_USR_DOWN)) << 2 | (!!(in & IN_USR_UP)) << 1 | (!!(in & IN_TEST)));
+        if (n == 2) return (uint8_t)~((!!(in & IN_COIN)) << 3);
+        return n == 3 ? (uint8_t)~(1 << 1 | 1 << 0) : 0xFF;
+    }
     if (n == 0) return (uint8_t)~((!!(in & IN_TRIGGER)) << 3 | (!!(in & IN_USR_DOWN)) << 2 | (!!(in & IN_USR_UP)) << 1 | (!!(in & IN_TEST)));
     /* FREE PLAY: the title's "PRESS START BUTTON" is answered by the COIN switch (measured: every switch tapped on the title, only this one
      * starts a game), so the cast button presses it too -- only while the game's COIN OPTIONS > FREE PLAY is on (backup RAM 0x5B = 1), so
@@ -446,6 +466,7 @@ static void irq1_set(int on)
 static void run_all(uint64_t main_cycles)
 {
     if (io_ok) run_to(&io, &iop, io_target(main_cycles), s23io_run);
+    s23_amc_run(io_target(main_cycles));                          /* the AMC (Motocross Go!): its clock is the I/O board's, 14.7456 MHz */
     if (sub_ok) {
         if (sub_running) run_to(&sub, &subp, sub_target(main_cycles), s23sub_run);
         else { sub.cycles = sub_target(main_cycles); subp.now = sub.cycles; }
@@ -471,6 +492,7 @@ void s23_h8_run(uint64_t main_cycles)
 
 void s23_h8_report(void)
 {
+    s23_amc_report();
     for (int k = 0; k < 2; k++) {
         const h8_cpu *c = k ? &io : &sub;
         fprintf(stderr, "[H8] %s: PC %06X CCR %02X%s, %lld states; interrupts:", k ? "I/O board" : "sub-CPU", c->pc, c->ccr, c->sleeping ? " (sleeping)" : "", (long long)c->cycles);
@@ -537,6 +559,13 @@ void s23_h8_init(const char *extracted)
         h8_reset(&io); io.ccr = H8_I;
         io_ok = 1;
     } else fprintf(stderr, "[H8] no tssioprog.ic3: no I/O board\n");
+    for (int k = 0; k < 8; k++) if (s23_game.analog_init[k]) s23_analog_in[k] = s23_game.analog_init[k];
+    if (s23_game.rom_amc) {                                          /* Motocross Go!'s AMC board behind the ASCA-3 */
+        static uint8_t amc_rom[0x20000];
+        if (s23_game.rom_amc(extracted, amc_rom, sizeof amc_rom) && s23_amc_init(amc_rom, sizeof amc_rom, io.cycles, amc_tx))
+            fprintf(stderr, "[H8] the AMC board is on the JVS bus behind the I/O board\n");
+        else fprintf(stderr, "[H8] no AMC board: the game will not take a coin or a control\n");
+    }
     wave = calloc(1, 0x1000000);
     char p[1024];
     snprintf(p, sizeof p, "%s/%s", extracted, s23_game.wave[0]); if (!load(p, wave, 0x800000)) fprintf(stderr, "[H8] cannot read %s: the C352 is silent\n", p);

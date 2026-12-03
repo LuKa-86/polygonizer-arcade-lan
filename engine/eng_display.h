@@ -32,8 +32,10 @@ typedef struct {
     int tex_smooth;              /* Texture smoothing: 1 = the polygons' textures blended between texels, 0 = hard blocks (the game's default: engine/tex_bake.c) */
     int crosshair;               /* light-gun games: 1 = draw the aiming cross (default), 0 = none */
     int fps;                     /* Frame rate: pictures a second, 0 = Auto (the default; engine/eng_vsync.h; the game itself always runs at 59.906 Hz) */
+    int brightness, contrast;    /* -50..+50, 0 = the board's own picture (the default); applied to the shown picture, not to headless shots */
 } eng_display_t;
 extern eng_display_t g_eng_disp;
+extern bool g_eng_disp_adjust;              /* the host applies brightness / contrast (the Display menu enables the two sliders) */
 extern bool g_eng_disp_light_gun;          /* the host: this game aims a light gun (the Display menu shows the Crosshair row) */
 
 /* Before the window exists: load cfg_path (engine/eng_cfg.c) into g_eng_disp. scale > 0 overrides the saved window size,
@@ -42,6 +44,7 @@ extern bool g_eng_disp_fixed_window;     /* the host: the window is placed by a 
 extern int g_eng_disp_native_default;   /* set before eng_disp_load: no saved resolution means Native (window size) */
 void eng_disp_load(const char *cfg_path, int scale, bool fullscreen);
 /* After the window exists: the exclusive mode, a size too big for this display. */
+const char *eng_disp_guard(void);           /* every window frame: keeps or gives up a new exclusive mode; the line to show, or NULL */
 void eng_disp_attach(SDL_Window *win);
 /* The window's size for scale k (a 16:9 window with widescreen on). */
 int  eng_disp_win_w(int k);
@@ -56,6 +59,8 @@ void eng_disp_toggle_fullscreen(void);     /* F11: windowed <-> fullscreen (desk
 void eng_disp_set_hud_edges(int on);
 void eng_disp_cycle_gun_border(void);      /* F8 in a light-gun game: off, 1..6 %, saved as gun_border */
 void eng_disp_set_tex_smooth(int on);      /* saved as texture_smoothing */
+void eng_disp_set_brightness(int v);        /* -50..+50, saved as brightness */
+void eng_disp_set_contrast(int v);          /* -50..+50, saved as contrast */
 void eng_disp_set_crosshair(int on);       /* saved as crosshair */
 void eng_disp_set_fps(int fps);           /* saved as frame_rate (0 = Auto, the default) */
 void eng_disp_set_wide(int on);

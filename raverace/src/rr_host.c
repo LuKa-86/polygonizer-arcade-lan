@@ -24,6 +24,8 @@
 #include <time.h>
 #include <sys/stat.h>
 #include "eng_vsync.h"
+#include "eng_modeguard.h"
+#include "eng_one_pc.h"
 #include "rr_game.h"
 #include "rr_hw.h"
 #include "rr_video.h"
@@ -113,6 +115,7 @@ static int paused;
 static const char *scaling_name[3];
 static void apply_scaling(void);
 static void apply_fullscreen(void);
+static void apply_fullscreen_(int from_menu);
 static void save_opt(const char *k, const char *v);
 
 /* ---- the menu (Escape / pad Start) is src/rr_ui.c; it pauses the game ----- */
@@ -150,12 +153,37 @@ static void apply_render_size(void);
 static void toggle_record(void);
 
 /* ---- the setters the menu drives: apply, and save to rr_controls.cfg ---- */
+static void save_winmode(void)
+{
+    char v[4]; snprintf(v, sizeof v, "%d", g_cfg_winmode);
+    save_opt("window_mode", v); save_opt("fullscreen", g_cfg_winmode ? "1" : "0");
+}
+/* every window frame: a new exclusive mode is kept or given up (engine/eng_modeguard.h). The line to show while it waits, else NULL */
+static const char *mode_guard(void)
+{
+    const int st = eng_mg_poll();
+    if (st == ENG_MG_KEEP) {
+        SDL_DisplayMode m;
+        if (win && SDL_GetWindowDisplayMode(win, &m) == 0) {
+            eng_mg_id(SDL_GetWindowDisplayIndex(win), &m, g_cfg_exclusive_ok);
+            save_opt("exclusive_ok", g_cfg_exclusive_ok);
+            fprintf(stderr, "[HOST] kept: %s\n", g_cfg_exclusive_ok);
+        }
+        save_winmode();
+    } else if (st == ENG_MG_REVERT) {
+        fprintf(stderr, "[HOST] not kept: borderless full screen\n");
+        const int menu = eng_mg_menu;
+        g_cfg_winmode = 1;
+        apply_fullscreen();
+        if (menu) save_winmode();                        /* (at start-up the saved choice stays as it was) */
+    }
+    return st == ENG_MG_WAIT ? eng_mg_text : NULL;
+}
 void rr_host_set_winmode(int m)
 {
     g_cfg_winmode = m < 0 ? 0 : m > 2 ? 2 : m;
     apply_fullscreen();
-    char v[4]; snprintf(v, sizeof v, "%d", g_cfg_winmode);
-    save_opt("window_mode", v); save_opt("fullscreen", g_cfg_winmode ? "1" : "0");
+    if (!eng_mg_until) save_winmode();                   /* a new exclusive mode: once it is kept */
 }
 void rr_host_set_scale(int k)
 {
@@ -306,8 +334,10 @@ static int max_scale(void)
     int k = kw < kh ? kw : kh;
     return k < 1 ? 1 : k > 4 ? 4 : k;
 }
-static void apply_fullscreen(void)
+static void apply_fullscreen(void) { apply_fullscreen_(1); }
+static void apply_fullscreen_(int from_menu)
 {
+    eng_mg_cancel();
     if (g_cfg_winmode < 0 || g_cfg_winmode > 2) g_cfg_winmode = g_cfg_fullscreen ? 1 : 0;
     g_cfg_fullscreen = g_cfg_winmode != 0;
     if (g_cfg_winmode == 2) {
@@ -317,13 +347,25 @@ static void apply_fullscreen(void)
         int disp = SDL_GetWindowDisplayIndex(win); if (disp < 0) disp = 0;
         SDL_DisplayMode want = { 0, g_cfg_res_w, g_cfg_res_h, 0, 0 }, got;
         if (g_cfg_res_h <= 0 || !SDL_GetClosestDisplayMode(disp, &want, &got)) SDL_GetDesktopDisplayMode(disp, &got);
+        char id[ENG_MG_IDLEN]; eng_mg_id(disp, &got, id);
+        const bool known = !strcmp(g_cfg_exclusive_ok, id);
+        if (!known && !from_menu && g_cfg_exclusive_ok[0]) {   /* kept on another monitor (or signal): not tried here */
+            fprintf(stderr, "[HOST] exclusive %dx%d was not kept on this monitor (%s, kept: %s): borderless full screen\n", got.w, got.h, id, g_cfg_exclusive_ok);
+            g_cfg_winmode = 1;
+            SDL_SetWindowFullscreen(win, SDL_WINDOW_FULLSCREEN_DESKTOP);
+            SDL_ShowCursor(SDL_DISABLE);
+            return;
+        }
         SDL_SetWindowFullscreen(win, 0);
         SDL_SetWindowDisplayMode(win, &got);
         if (SDL_SetWindowFullscreen(win, SDL_WINDOW_FULLSCREEN) != 0) {
             fprintf(stderr, "[HOST] exclusive %dx%d failed (%s), using desktop fullscreen\n", got.w, got.h, SDL_GetError());
             g_cfg_winmode = 1;
             SDL_SetWindowFullscreen(win, SDL_WINDOW_FULLSCREEN_DESKTOP);
-        } else fprintf(stderr, "[HOST] exclusive fullscreen %dx%d @ %d Hz\n", got.w, got.h, got.refresh_rate);
+        } else {
+            fprintf(stderr, "[HOST] exclusive fullscreen %dx%d @ %d Hz%s\n", got.w, got.h, got.refresh_rate, known ? "" : ": Y keeps it");
+            if (!known) eng_mg_ask(from_menu);
+        }
     } else SDL_SetWindowFullscreen(win, g_cfg_winmode ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
     SDL_ShowCursor(g_cfg_fullscreen ? SDL_DISABLE : SDL_ENABLE);
     if (!g_cfg_fullscreen) {                           /* back to the chosen window size, centred */
@@ -393,10 +435,11 @@ bool rr_host_open(int scale)
 
     tex_w = 640; tex_h = 480;
     { extern int g_rr_draw_extra; g_rr_draw_extra = draw_extra[g_cfg_draw < 0 ? 0 : g_cfg_draw > 3 ? 3 : g_cfg_draw]; }
+    eng_one_pc_start();
     if (!rr_ui_init(win)) fprintf(stderr, "[HOST] menu: Nuklear init failed\n");
     else if (eng_pad_present()) rr_ui_set_hint(ENG_PAD_MENU_HINT, 60 * 8);      /* a pad has no Esc: say how to reach the menu */
     SDL_SetWindowMinimumSize(win, 320, 240);
-    if (g_cfg_winmode == 2) apply_fullscreen();                                /* exclusive: set the mode */
+    if (g_cfg_winmode == 2) apply_fullscreen_(0);                              /* exclusive: set the mode */
     else if (!g_cfg_fullscreen && g_cfg_scale > max_scale()) apply_fullscreen();   /* too big for this display: shrink */
     apply_render_size();
     apply_scaling();
@@ -742,6 +785,8 @@ static void present_picture(void)
 void rr_host_message(const char *const *lines, int n)
 {
     if (!win) return;
+    const char *guard = mode_guard(), *more[16];
+    if (guard && n < 16) { memcpy(more, lines, sizeof *lines * (size_t)n); more[n++] = guard; lines = more; }
     int ow, oh; out_size(&ow, &oh);
     glViewport(0, 0, ow, oh);
     glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT);
@@ -752,6 +797,7 @@ void rr_host_message(const char *const *lines, int n)
 bool rr_host_frame(void)
 {
     if (!win) return true;
+    { const char *g = mode_guard(); if (g) { if (rr_ui_is_open()) rr_ui_set_open(false); rr_ui_set_hint(g, 2); } }
     { static long at = -2; extern uint32_t rr_frame;          /* RR_CAPTURE_AT=<frame>: a glitch capture at that frame (tests F9) */
       if (at == -2) { const char *e = getenv("RR_CAPTURE_AT"); at = e ? atol(e) : -1; }
       if (at >= 0 && rr_frame == (uint32_t)at) { capture_pending = true; at = -1; } }

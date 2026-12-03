@@ -49,6 +49,7 @@
     GLF(glEnableClientState) \
     GLF(glEnd) \
     GLF(glFinish) \
+    GLF(glFlush) \
     GLF(glFrustum) \
     GLF(glGenTextures) \
     GLF(glGetError) \

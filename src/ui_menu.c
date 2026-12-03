@@ -24,6 +24,7 @@
 #define NK_IMPLEMENTATION
 #define NK_SDL_GL2_IMPLEMENTATION
 #include "../engine/eng_args.h"
+#include "../engine/eng_modeguard.h"
 #include "../third_party/nuklear.h"
 #include "../third_party/nuklear_sdl_gl2.h"
 #include "../engine/eng_nk_style.h"
@@ -81,6 +82,9 @@ void ui_controls_defaults(void) {
 #include "eng_vsync.h"
 int g_ui_fps = ENG_VSYNC_DEFAULT;          /* Display > Frame rate: pictures a second, 0 = Auto, the default (engine/eng_vsync.h; main.c applies it) */
 
+static char exclusive_ok[ENG_MG_IDLEN];          /* the monitor and signal exclusive full screen was kept on (engine/eng_modeguard.h) */
+static int win_mode_saved;                       /* the file's window_mode while the one in use is not to be saved: */
+static bool mode_unsaved;                        /* a saved exclusive mode given up at start-up (this monitor only) */
 int ui_controls_save(void) {
     FILE *f = fopen(CFG_PATH, "w");
     if (!f) return 0;
@@ -92,7 +96,8 @@ int ui_controls_save(void) {
     fprintf(f, "widescreen=%d\n", widescreen ? 1 : 0);
     fprintf(f, "wide_hud=%d\n", wide_hud_edges ? 1 : 0);
     fprintf(f, "aspect=%d\n", cur_aspect);
-    fprintf(f, "window_mode=%d\n", win_mode);
+    fprintf(f, "window_mode=%d\n", eng_mg_until || mode_unsaved ? win_mode_saved : win_mode);
+    if (exclusive_ok[0]) fprintf(f, "exclusive_ok=%s\n", exclusive_ok);
     fprintf(f, "resolution=%dx%d\n", want_w, want_h);
     fprintf(f, "frame_rate=%d\n", g_ui_fps);
     { extern void input_joy_cfg_save(FILE *); input_joy_cfg_save(f); }
@@ -112,6 +117,7 @@ static void load_setting(char *line, char *eq) {
                                    display_cfg = 1; return; }
     if (!strcmp(line, "frame_rate")) { g_ui_fps = eng_vsync_rate_valid(atoi(eq + 1)); return; }
     if (!strcmp(line, "fullscreen")) { int on = atoi(eq + 1) != 0; if (on && win_mode == 0) win_mode = 1; else if (!on) win_mode = 0; display_cfg = 1; return; }   /* the other games' key (--set fullscreen=1) */
+    if (!strcmp(line, "exclusive_ok")) { snprintf(exclusive_ok, sizeof exclusive_ok, "%s", eq + 1); exclusive_ok[strcspn(exclusive_ok, "\r\n")] = 0; return; }
     if (!strcmp(line, "window_mode")) { int m = atoi(eq + 1); if (m >= 0 && m <= 2) win_mode = m; display_cfg = 1; return; }
     if (!strcmp(line, "resolution")) { int w, h; if (sscanf(eq + 1, "%dx%d", &w, &h) == 2 &&
                                                       ((w >= 320 && h >= 240) || (w == 0 && h == 0))) { want_w = w; want_h = h; }
@@ -344,8 +350,10 @@ void ui_render_res(int *w, int *h) {
     *w = ((int)((double)want_h * dw / dh + 0.5) + 1) & ~1;
 }
 
-static void apply_display(void) {
+static void apply_display_(int from_menu) {
     if (!g_win) return;
+    eng_mg_cancel();
+    if (from_menu) mode_unsaved = false;
     /* The window's SIZE is the player's (drag it, maximise it); only the
      * mode is set here. The resolution is applied by the renderer. */
     if (win_mode == 0) {
@@ -357,6 +365,16 @@ static void apply_display(void) {
         SDL_DisplayMode want = { 0, want_w, want_h, 0, 0 }, got;
         if (want_w <= 0 || want_h <= 0 || !SDL_GetClosestDisplayMode(disp, &want, &got))
             SDL_GetDesktopDisplayMode(disp, &got);     /* native: the desktop's own mode */
+        char id[ENG_MG_IDLEN]; eng_mg_id(disp, &got, id);
+        const bool known = !strcmp(exclusive_ok, id);
+        if (!known && !from_menu && exclusive_ok[0]) {   /* kept on another monitor (or signal): not tried here */
+            fprintf(stderr, "[DISPLAY] exclusive %dx%d was not kept on this monitor (%s, kept: %s): borderless full screen\n",
+                    got.w, got.h, id, exclusive_ok);
+            win_mode_saved = 2; mode_unsaved = true; win_mode = 1;
+            SDL_SetWindowFullscreen(g_win, SDL_WINDOW_FULLSCREEN_DESKTOP);
+            build_modes();
+            return;
+        }
         SDL_SetWindowFullscreen(g_win, 0);
         SDL_SetWindowDisplayMode(g_win, &got);
         if (SDL_SetWindowFullscreen(g_win, SDL_WINDOW_FULLSCREEN) != 0) {
@@ -364,12 +382,35 @@ static void apply_display(void) {
                     got.w, got.h, SDL_GetError());
             win_mode = 1;
             SDL_SetWindowFullscreen(g_win, SDL_WINDOW_FULLSCREEN_DESKTOP);
-        } else { want_w = got.w; want_h = got.h; }
+        } else {
+            want_w = got.w; want_h = got.h;
+            if (!known) { if (!from_menu) win_mode_saved = 2; eng_mg_ask(from_menu); }
+        }
     }
     build_modes();
     { int w, h; SDL_GetWindowSize(g_win, &w, &h);
       fprintf(stderr, "[DISPLAY] mode %d want %dx%d -> window %dx%d%s\n", win_mode, want_w, want_h, w, h,
               (SDL_GetWindowFlags(g_win) & SDL_WINDOW_MAXIMIZED) ? " (maximized)" : ""); }
+}
+
+static void apply_display(void) { apply_display_(1); }
+
+/* every window frame: a new exclusive mode is kept or given up (engine/eng_modeguard.h) */
+static void mode_guard(void) {
+    const int st = eng_mg_poll();
+    if (st == ENG_MG_WAIT) { menu_open = false; ui_set_hint(eng_mg_text, 2); }
+    else if (st == ENG_MG_KEEP) {
+        SDL_DisplayMode m;
+        if (g_win && SDL_GetWindowDisplayMode(g_win, &m) == 0) eng_mg_id(SDL_GetWindowDisplayIndex(g_win), &m, exclusive_ok);
+        fprintf(stderr, "[DISPLAY] kept: %s\n", exclusive_ok);
+        ui_controls_save();
+    } else if (st == ENG_MG_REVERT) {
+        const int menu = eng_mg_menu;
+        fprintf(stderr, "[DISPLAY] not kept: borderless full screen\n");
+        win_mode = 1;
+        apply_display();
+        if (menu) ui_controls_save(); else { win_mode_saved = 2; mode_unsaved = true; }
+    }
 }
 
 /* ---- lifecycle ---------------------------------------------------------- */
@@ -387,7 +428,7 @@ void ui_init(SDL_Window *win) {
     { const char *e = getenv("PROPCYCL_MENU_OPEN"); if (e && *e != '0') menu_open = true; }
     /* The saved display choice (Escape -> Display). Only a SHOWN window: a
      * headless run keeps its fixed 640x480 offscreen frame. */
-    if (display_cfg && g_win && !(SDL_GetWindowFlags(g_win) & SDL_WINDOW_HIDDEN)) apply_display();
+    if (display_cfg && g_win && !(SDL_GetWindowFlags(g_win) & SDL_WINDOW_HIDDEN)) apply_display_(0);
     /* PROPCYCL_FULLSCREEN=1: start in desktop fullscreen (the Steam Deck launcher) */
     { const char *e = getenv("PROPCYCL_FULLSCREEN");
       if (e && *e != '0' && g_win && !(SDL_GetWindowFlags(g_win) & SDL_WINDOW_HIDDEN)) { win_mode = 1; apply_display(); } }
@@ -406,7 +447,7 @@ void ui_toggle(void) {
     SDL_SetRelativeMouseMode(SDL_FALSE);
 }
 
-void ui_input_begin(void) { if (ctx) nk_input_begin(ctx); }
+void ui_input_begin(void) { mode_guard(); if (ctx) nk_input_begin(ctx); }
 void ui_input_end(void)   { if (ctx) nk_input_end(ctx); }
 
 bool ui_handle_event(SDL_Event *e) {
@@ -516,6 +557,7 @@ void ui_draw(SDL_Window *win, bool *quit) {
             nk_layout_row_dynamic(ctx, 20, 1);
             nk_label(ctx, "Window mode", NK_TEXT_LEFT);
             int prev_wm = win_mode;
+            if (!eng_mg_until && !mode_unsaved) win_mode_saved = win_mode;
             if (nk_option_label(ctx, "Windowed", win_mode == 0)) win_mode = 0;
             if (nk_option_label(ctx, "Fullscreen (desktop)", win_mode == 1)) win_mode = 1;
             if (nk_option_label(ctx, "Fullscreen (exclusive)", win_mode == 2)) win_mode = 2;

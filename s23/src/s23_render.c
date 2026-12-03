@@ -66,7 +66,8 @@ void s23_render_init(const char *dir)
     if (s23_game.gorgon) memcpy(tmlrom + 0x100000, tmlrom, 0x200000);   /* half-size map: mirror it, as MAME's tileid mask wraps */
     ok &= load(dir, s23_game.ccrh, tmhrom, 0x200000);
     const uint32_t cgsz = s23_game.cg_chip ? s23_game.cg_chip : 0x800000;
-    for (int c = 0; c < 4; c++) ok &= load(dir, s23_game.cg[c], texrom + c * cgsz, cgsz);
+    for (int c = 0; c < 4; c++)                       /* a NULL chip (Motocross Go! has three) reads 0xFF: MAME's ROMREGION_ERASEFF */
+        if (s23_game.cg[c]) ok &= load(dir, s23_game.cg[c], texrom + c * cgsz, cgsz); else memset(texrom + c * cgsz, 0xFF, cgsz);
     for (uint32_t o = 4 * cgsz; o < 0x2000000; o += 4 * cgsz) memcpy(texrom + o, texrom, 4 * cgsz);   /* a smaller set wraps */
     if (s23_game.spr[0] && (sprrom = malloc(0x1000000)))   /* GORgON's sprite tiles (MAME region "sprites") */
         for (int c = 0; c < 4; c++) ok &= load(dir, s23_game.spr[c], sprrom + c * 0x400000, 0x400000);

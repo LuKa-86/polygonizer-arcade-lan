@@ -108,7 +108,7 @@ find_package(ZLIB REQUIRED)                            # the first-run ROM unpac
 if(EXISTS ${CS}/src/video/s21_video.c)
   add_subdirectory(${CS}/src/video ${CMAKE_CURRENT_BINARY_DIR}/video)
 endif()
-set(HOST_ENG ${ENG}/ss22_host.c ${ENG}/eng_ffb.c ${ENG}/render_target.c ${ENG}/audio_out.c ${ENG}/eng_cfg.c ${ENG}/eng_display.c ${ENG}/eng_ui.c ${ENG}/eng_crosshair.c
+set(HOST_ENG ${ENG}/ss22_host.c ${ENG}/eng_ffb.c ${ENG}/render_target.c ${ENG}/post_gl.c ${ENG}/audio_out.c ${ENG}/eng_cfg.c ${ENG}/eng_display.c ${ENG}/eng_ui.c ${ENG}/eng_crosshair.c
              ${ENG}/quad_gl.c ${ENG}/tex_bake.c ${ENG}/geo_hw.c ${ENG}/eng.c
              ${ENG}/lan139.c ${ENG}/link_net.c ${ENG}/link_host.c)    # (our fork: the menu's link lights live in link_host.c) the shared GL rasteriser: the 3D of the GL picture (src/video/s21_video_gl.c)
 set_source_files_properties(${HOST_ENG} PROPERTIES COMPILE_OPTIONS "-Wno-unused-variable;-Wno-unused-function;-Wno-misleading-indentation")

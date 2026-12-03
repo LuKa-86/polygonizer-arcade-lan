@@ -25,6 +25,7 @@
 #include "eng/eng_ui.h"
 #include "eng/eng_net_ui.h"
 #include "eng/eng_vsync.h"
+#include "../../engine/eng_one_pc.h"
 #include "eng/eng_cfg.h"
 #include "eng/eng_crosshair.h"
 #include "eng/eng_pace.h"
@@ -139,6 +140,7 @@ int s23_window_open(int scale, int fullscreen)
       fprintf(stderr, "[HOST] power: asked out of power throttling, 1 ms timers, above-normal priority\n"); }
 #endif
 
+    SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");      /* real pixels on a scaled Windows desktop, as engine/win_startup.c */
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMECONTROLLER) != 0) { fprintf(stderr, "[HOST] SDL: %s\n", SDL_GetError()); return 0; }
     { void s23_audio_open(void); s23_audio_open(); }                  /* the C352 (src/s23_audio.c) */
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
@@ -171,6 +173,7 @@ int s23_window_open(int scale, int fullscreen)
     glc = SDL_GL_CreateContext(win);
     if (!glc) { fprintf(stderr, "[HOST] OpenGL: %s\n", SDL_GetError()); return 0; }
     SDL_GL_MakeCurrent(win, glc);
+    eng_one_pc_start();
     eng_disp_attach(win);
     { void s23_guns_init(SDL_Window *); s23_guns_init(win); }    /* one gun a screen ($S23_OWN_GUN, src/s23_guns.c, our fork) */
     { const char *wp = getenv("S23_WINPOS");       /* our fork, the link's "try both on this PC": left / right = that half of the screen (no dragging:
@@ -381,6 +384,7 @@ static int pass(int new_frame)
 {
     bool quit = false;
     SDL_Event e;
+    { const char *g = eng_disp_guard(); if (g) { if (eng_ui_is_open()) eng_ui_set_open(false); eng_ui_set_hint(g, 2); } }
     if (new_frame) smooth_frozen = 1;                            /* s23_render_frame_end has just run (see smooth_draw) */
     eng_ui_input_begin();
     while (SDL_PollEvent(&e)) {
@@ -414,7 +418,11 @@ static int pass(int new_frame)
       if (new_frame && at > 0 && ++n == at) { eng_ui_goto(mp, mr); eng_ui_set_open(true); ss22_input_neutral();
           for (const char *k = getenv("S23_MENU_KEYS"); k && *k; k++) eng_ui_nav(*k); }
     }
-    if (eng_ui_is_open() || paused) ss22_input_neutral(); else if (new_frame) ss22_input_update();
+    if (eng_ui_is_open() || paused) ss22_input_neutral();
+    else if (new_frame) {
+        ss22_input_update();
+        if (s23_game.rom_amc) { double s23_amc_force(void); ss22_input_motor_force(s23_amc_force()); }   /* Motocross Go!'s handlebar motor */
+    }
     eng_vsync_want(&vs, g_eng_disp.fps);
     /* A FIXED PICTURE RATE (Display > Frame rate other than 60, Auto on a 60+ Hz display), the game running: POLLED PRESENTATION -- the
      * frame on screen keeps its ticks to the end of its period, then this one's pictures are prepared and served on their ticks, also
@@ -482,8 +490,10 @@ int s23_window_wait_pump(const char *l1, const char *l2)
     eng_ui_input_end();
     int dw, dh; SDL_GL_GetDrawableSize(win, &dw, &dh);
     glViewport(0, 0, dw, dh); glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT);
-    const char *lines[4] = { s23_game.link && s23_game.link->title ? s23_game.link->title : "TIME CRISIS II  -  TWIN CABINET LINK", "", l1, l2 };
-    eng_ui_draw_message(lines, 4);
+    const char *guard = eng_disp_guard();
+    const char *lines[5] = { s23_game.link && s23_game.link->title ? s23_game.link->title : "TIME CRISIS II  -  TWIN CABINET LINK", "", l1, l2 };
+    lines[4] = guard;
+    eng_ui_draw_message(lines, guard ? 5 : 4);
     { static int n; const char *ws = getenv("S23_WAITSHOT");   /* tests: the wait screen to a PPM (its 30th pass) */
       if (ws && ++n == 30) { unsigned char *buf = malloc((size_t)dw * dh * 3); glReadBuffer(GL_BACK); glPixelStorei(GL_PACK_ALIGNMENT, 1);
           glReadPixels(0, 0, dw, dh, GL_RGB, GL_UNSIGNED_BYTE, buf); FILE *f = fopen(ws, "wb");
@@ -506,7 +516,7 @@ void s23_window_frame(void)
         eng_ui_shutdown(); SDL_Quit();
         if (restart) { static wchar_t exe[32768], cl[32768]; STARTUPINFOW si; PROCESS_INFORMATION pi; memset(&si, 0, sizeof si); si.cb = sizeof si;   /* (it only quit before) */
             const DWORD n = GetModuleFileNameW(NULL, exe, 32768); wcsncpy(cl, GetCommandLineW(), 32767); fflush(NULL);
-            if (n > 0 && n < 32768 && CreateProcessW(exe, cl, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
+            if (n > 0 && n < 32768 && CreateProcessW(exe, cl, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); eng_one_pc_restarting(); }
             else fprintf(stderr, "[HOST] the restart failed (error %lu)\n", (unsigned long)GetLastError()); }
         exit(0); }
 }

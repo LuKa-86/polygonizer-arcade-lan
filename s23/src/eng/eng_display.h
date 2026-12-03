@@ -39,6 +39,7 @@ extern bool g_eng_disp_light_gun;          /* the host: this game aims a light g
  * fullscreen forces fullscreen (desktop). */
 void eng_disp_load(const char *cfg_path, int scale, bool fullscreen);
 /* After the window exists: the exclusive mode, a size too big for this display. */
+const char *eng_disp_guard(void);           /* every window frame: keeps or gives up a new exclusive mode; the line to show, or NULL */
 void eng_disp_attach(SDL_Window *win);
 /* The window's size for scale k (a 16:9 window with widescreen on). */
 int  eng_disp_win_w(int k);

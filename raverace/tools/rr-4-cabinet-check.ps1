@@ -15,7 +15,7 @@ Write-Host ""
 
 1..4 | ForEach-Object { Remove-Item "raveracer_cab$_.log" -ErrorAction SilentlyContinue }
 $procs = 1..4 | ForEach-Object {
-    Start-Process -FilePath ".\RaveRacer-ArcadeLAN.exe" -WindowStyle Hidden -PassThru -ArgumentList @(
+    Start-Process -FilePath ".\RaveRacer-LAN.exe" -WindowStyle Hidden -PassThru -ArgumentList @(
         'roms', '--frames', $frames, '--replay', '..\..\tools\rr_race.rep', '--link', $_, '--link-cabinets', '4', '--mute')
 }
 $start = Get-Date

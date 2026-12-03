@@ -397,6 +397,20 @@ static int bb_n, bb_valid;
 static struct bbstate { GLuint tex; int env, alpha, blend, prio, tex_on, sc_on, fog; int sc[4]; float frgb[3]; int depth; } bb_run;
 static int depth_applied;                /* GL_DEPTH_TEST as this file last set it (only depth-tested runs ever turn it on) */
 
+/* THE VERTEX POINTER: 2 floats a vertex (bb_xy), or 3 in a depth run (bb_xyz: System 21). It changes only when a run needs the other
+ * one, with a glFlush first. Intel's Windows driver (Iris Xe, 30.0.101.1960) holds a small glDrawArrays back and then draws it with
+ * the pointer set AFTER the call: putting the 2-float pointer back behind every depth run lost each run of up to about 30 quads.
+ * That is what is left when a car is against a barrier, so all the 3D went (Driver's Eyes). Without the glFlush the small run
+ * BEFORE a switch is lost the same way (measured: 2D run, then depth run). */
+static int vp_size;                                     /* 0 = not set yet */
+static void vertex_pointer(int size)
+{
+    if (vp_size == size) return;
+    if (vp_size) glFlush();
+    if (size == 3) glVertexPointer(3, GL_FLOAT, 0, bb_xyz); else glVertexPointer(2, GL_FLOAT, 0, bb_xy);
+    vp_size = size;
+}
+
 static void bb_flush(void)
 {
     if (!bb_n) return;
@@ -405,11 +419,7 @@ static void bb_flush(void)
      * behind our back, and commit() below binds only when the page is dirty --
      * a clean page would draw against whatever texture was last bound */
     if (bb_run.tex_on) { qs_bind(bb_run.tex); tex_bake_commit(bb_run.tex); }   /* the page's dirty bands upload once, here, not per bake */
-    if (bb_run.depth) {
-        glVertexPointer(3, GL_FLOAT, 0, bb_xyz);
-        glDrawArrays(GL_TRIANGLES, 0, bb_n);
-        glVertexPointer(2, GL_FLOAT, 0, bb_xy);
-    } else
+    vertex_pointer(bb_run.depth ? 3 : 2);
     glDrawArrays(GL_TRIANGLES, 0, bb_n);
     g_bb_draws++;
     bb_n = 0;
@@ -543,7 +553,8 @@ void eng_draw_resume(void)
     glEnableClientState(GL_VERTEX_ARRAY);
     glEnableClientState(GL_COLOR_ARRAY);
     glEnableClientState(GL_TEXTURE_COORD_ARRAY);
-    glVertexPointer(2, GL_FLOAT, 0, bb_xy);
+    if (vp_size == 3) glFlush();                        /* set anew whatever it was: the menu and the games set their own in between */
+    vp_size = 0; vertex_pointer(2);
     glColorPointer(4, GL_FLOAT, 0, bb_rgba);
     glTexCoordPointer(4, GL_FLOAT, 0, bb_st);
     if (mt_xbar) {                          /* unit 1's coordinates: the mode-3 fog factor (ignored while unit 1 is off) */

@@ -46,6 +46,9 @@ typedef struct {
     struct { uint32_t addr; int parts; unsigned centre; int limit; } torque;
     bool mounted_gun;                        /* a mounted gun, not a light gun: the Controls page leaves out Gun shot flash, Gun border, Stick steering */
     bool aim_right_stick;                    /* a light gun aimed with the RIGHT stick only (the left one is the game's own: Gunmen Wars moves with it) */
+    /* a pad's TRIGGERS steer instead of working the pedals (Motocross Go!'s lean: LT one way, RT the other, as far as each is pulled); the
+     * pedals then come from the actions' pad buttons (an action with an axis and a pad mask: held = that pedal or that wheel direction) */
+    bool triggers_steer;
 } ss22_input_game;
 
 void ss22_input_init(const ss22_input_game *g);         /* after the settings file is loaded: the key bindings, the pads */
@@ -57,6 +60,7 @@ void ss22_input_neutral(void);                          /* release everything (t
  * higher A-D side), bits 2-7 = 63 - the strength with the bit order reversed; 0xFF = no force. The 68K sends one a frame, its
  * steering torque (work RAM 0xE00148) / 8, clamped to 62 -- what the FFB plugin reads out of MAME, here from the real link. */
 void ss22_input_motor(uint8_t b);
+void ss22_input_motor_force(double f);              /* the motor's force from the board directly, -1..1 (Motocross Go!'s AMC) */
 /* the crosshair: where the gun is aimed in the 4:3 game picture, 0..1 each way; false = off-screen (nothing to draw) */
 bool ss22_input_aim(float *nx, float *ny);
 void ss22_input_rumble(uint16_t low, uint16_t high, uint32_t ms);

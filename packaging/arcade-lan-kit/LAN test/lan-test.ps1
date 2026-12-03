@@ -14,17 +14,17 @@ $LocalResults = Join-Path $Here 'results'
 
 # the LAN games: folder, program, arguments (as the launcher's "Full screen"), settings kind, most cabinets
 $Games = @(
-    @{ Name = 'Tokyo Wars';             Exe = 'TokyoWars-ArcadeLAN.exe';       Args = 'roms --fullscreen';       Kind = 'link'; Max = 4 },
-    @{ Name = 'Rave Racer';             Exe = 'RaveRacer-ArcadeLAN.exe';       Args = 'roms --fullscreen';       Kind = 'link'; Max = 4 },
-    @{ Name = 'Ace Driver';             Exe = 'AceDriver-ArcadeLAN.exe';       Args = 'roms --fullscreen';       Kind = 'link'; Max = 4 },
-    @{ Name = 'Ace Driver Victory Lap'; Exe = 'VictoryLap-ArcadeLAN.exe';      Args = 'roms --fullscreen';       Kind = 'link'; Max = 4 },
-    @{ Name = 'Cyber Commando';         Exe = 'CyberCommando-ArcadeLAN.exe';   Args = 'roms --fullscreen';       Kind = 'link'; Max = 2 },
-    @{ Name = 'Cyber Cycles';           Exe = 'CyberCycles-ArcadeLAN.exe';     Args = 'roms --fullscreen';       Kind = 'link'; Max = 4 },
-    @{ Name = 'Armadillo Racing';       Exe = 'ArmadilloRacing-ArcadeLAN.exe'; Args = 'roms --fullscreen';       Kind = 'link'; Max = 4 },
-    @{ Name = 'Alpine Racer 2';         Exe = 'AlpineRacer2-ArcadeLAN.exe';    Args = 'roms --fullscreen';       Kind = 'link'; Max = 4 },
-    @{ Name = 'Cyber Sled';             Exe = 'CyberSled-ArcadeLAN.exe';       Args = 'extracted --fullscreen';  Kind = 'link'; Max = 2 },
-    @{ Name = 'Gunmen Wars';            Exe = 'GunmenWars-ArcadeLAN.exe';      Args = '--window --fullscreen';   Kind = 'gw';   Max = 4 },
-    @{ Name = 'Time Crisis II';         Exe = 'TimeCrisis2-ArcadeLAN.exe';     Args = '--window --fullscreen';   Kind = 'tc2';  Max = 2 }
+    @{ Name = 'Tokyo Wars';             Exe = 'TokyoWars-LAN.exe';       Args = 'roms --fullscreen';       Kind = 'link'; Max = 4 },
+    @{ Name = 'Rave Racer';             Exe = 'RaveRacer-LAN.exe';       Args = 'roms --fullscreen';       Kind = 'link'; Max = 4 },
+    @{ Name = 'Ace Driver';             Exe = 'AceDriver-LAN.exe';       Args = 'roms --fullscreen';       Kind = 'link'; Max = 4 },
+    @{ Name = 'Ace Driver Victory Lap'; Exe = 'VictoryLap-LAN.exe';      Args = 'roms --fullscreen';       Kind = 'link'; Max = 4 },
+    @{ Name = 'Cyber Commando';         Exe = 'CyberCommando-LAN.exe';   Args = 'roms --fullscreen';       Kind = 'link'; Max = 2 },
+    @{ Name = 'Cyber Cycles';           Exe = 'CyberCycles-LAN.exe';     Args = 'roms --fullscreen';       Kind = 'link'; Max = 4 },
+    @{ Name = 'Armadillo Racing';       Exe = 'ArmadilloRacing-LAN.exe'; Args = 'roms --fullscreen';       Kind = 'link'; Max = 4 },
+    @{ Name = 'Alpine Racer 2';         Exe = 'AlpineRacer2-LAN.exe';    Args = 'roms --fullscreen';       Kind = 'link'; Max = 4 },
+    @{ Name = 'Cyber Sled';             Exe = 'CyberSled-LAN.exe';       Args = 'extracted --fullscreen';  Kind = 'link'; Max = 2 },
+    @{ Name = 'Gunmen Wars';            Exe = 'GunmenWars-LAN.exe';      Args = '--window --fullscreen';   Kind = 'gw';   Max = 4 },
+    @{ Name = 'Time Crisis II';         Exe = 'TimeCrisis2-LAN.exe';     Args = '--window --fullscreen';   Kind = 'tc2';  Max = 2 }
 )
 
 function Read-Saved {
@@ -76,7 +76,7 @@ if ($Share) {
 if ($Run) {
     $s = Read-Saved
     Write-Host ""
-    Write-Host "POLYGONIZER ARCADE LAN - LAN TEST" -ForegroundColor Cyan
+    Write-Host "POLYGONIZER - LAN TEST" -ForegroundColor Cyan
     Write-Host "Run this on every PC of the test. Each PC needs its own cabinet number (1, 2, 3 ...)."
     Write-Host ""
     for ($i = 0; $i -lt $Games.Count; $i++) { Write-Host ("  {0,2}. {1}" -f ($i + 1), $Games[$i].Name) }

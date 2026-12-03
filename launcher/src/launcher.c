@@ -1,11 +1,11 @@
 /*
- * launcher.c -- "Polygonizer Arcade LAN.exe": the package's front end (Windows).
+ * launcher.c -- "Polygonizer.exe": the package's front end (Windows).
  *
  * Full screen, like a cabinet's own menu: the games down the left, the chosen one's picture and how to play it on the right.
  * Keyboard (arrows, Enter, Esc), a game controller (D-pad / stick, A, B) or the mouse. The package beside it:
  *
- *   Polygonizer Arcade LAN.exe       this program, and its settings: launcher.cfg
- *   games\<Game>\                  each game's program (<Name>-ArcadeLAN.exe), its own roms\ folder and settings (link.cfg)
+ *   Polygonizer.exe       this program, and its settings: launcher.cfg
+ *   games\<Game>\                  each game's program (<Name>.exe, or <Name>-LAN.exe with LAN play), its own roms\ folder and settings (link.cfg)
  *   advanced\                      one .bat per way to play (written by --write-advanced): the same as this menu's buttons
  *
  * SET UP AND FORGET: Settings > "Start a game when Windows starts" picks a game and a way to play it. Windows then starts this
@@ -44,9 +44,10 @@
 #include "../../third_party/nuklear.h"
 #include "../../third_party/nuklear_sdl_gl2.h"
 
-#define APP_NAME   "Polygonizer Arcade LAN"
-#define RUN_VALUE  L"Polygonizer Arcade LAN"         /* the HKCU Run value's name */
-#define RUN_VALUE_OLD L"Namco 22 Arcade LAN"      /* (its name before the rename: removed when auto start is set or cleared) */
+#define APP_NAME   "Polygonizer"
+#define RUN_VALUE  L"Polygonizer"         /* the HKCU Run value's name */
+/* (its names before the renames: removed when auto start is set or cleared) */
+static const wchar_t *const run_value_old[] = { L"Polygonizer Arcade LAN", L"Namco 22 Arcade LAN" };
 
 /* ---- THE GAMES AND THE WAYS TO PLAY THEM ------------------------------------------------------------------------------
  * A way to play starts one or more copies of the game (copies on one PC: "try" and party modes), in the game's folder.
@@ -57,6 +58,7 @@ typedef struct {
     const char *label, *hint;
     bool auto_ok;                       /* offered for the automatic start (a cabinet's normal way to run) */
     int n; copy_t c[MAXCOPY];
+    bool link;                          /* a "Link: " way (add_link_ways) */
 } way_t;
 typedef struct {
     const char *id, *name, *year, *folder, *exe, *line1, *line2, *cfg;   /* cfg: its link settings file (NULL = none) */
@@ -66,7 +68,7 @@ typedef struct {
 /* THE WAYS TO PLAY. One wording for every game: a linked cabinet (full screen / window), the tests that run linked copies on this PC,
  * and the split-screen Party modes. Index 0 (and Time Crisis II's first three) are the ones offered for the automatic start: the
  * automatic start is saved as game id + way number, so a new way goes after the others or keeps the numbers of those before it. */
-#define M_NET_FULL(roms) { "Full screen", "The normal choice for a cabinet. With Link play on (Settings) it joins the other cabinets.", true, 1, \
+#define M_NET_FULL(roms) { "Full screen", "The normal choice for a cabinet. It plays on its own.", true, 1, \
         { { roms " --fullscreen", NULL } } }
 #define M_NET_WIN(roms)  { "Window", "The same in a window, for setting up and testing.", false, 1, \
         { { roms " --window", NULL } } }
@@ -91,8 +93,8 @@ typedef struct {
 #define M_SOLO_WIN(roms, w) { "Window", "The same in a window.", false, 1, { { roms " --window" w, NULL } } }
 #define NET_MODES(roms) M_NET_FULL(roms), M_NET_WIN(roms), M_TRY2(roms), M_TRY4(roms), M_PARTY2K(roms), M_PARTY2P(roms), M_PARTY4K(roms), M_PARTY4P(roms)
 
-static const game_t games[] = {
-    { "acedrive", "Ace Driver", "1994", "Ace Driver", "AceDriver-ArcadeLAN.exe",
+static game_t games[] = {                 /* (add_link_ways adds to it at start-up) */
+    { "acedrive", "Ace Driver", "1994", "Ace Driver", "AceDriver-LAN.exe",
       "Formula racing for linked cabinets (more than 4 is experimental). Linked play is new in this package.",
       "Keys: 5 coin (2 per credit)  \xC2\xB7  arrows steer  \xC2\xB7  X accelerate  \xC2\xB7  Z brake  \xC2\xB7  A / S shift  \xC2\xB7  V view  \xC2\xB7  Esc menu", "link.cfg",
       9, { M_NET_FULL("roms"), M_NET_WIN("roms"), M_TRY2("roms"), M_TRY4("roms"),
@@ -102,36 +104,36 @@ static const game_t games[] = {
             { "roms --window 1 --link 5 --link-cabinets 8 --mute", NULL }, { "roms --window 1 --link 6 --link-cabinets 8 --mute", NULL },
             { "roms --window 1 --link 7 --link-cabinets 8 --mute", NULL }, { "roms --window 1 --link 8 --link-cabinets 8 --mute", NULL } } },
         M_PARTY2K("roms"), M_PARTY2P("roms"), M_PARTY4K("roms"), M_PARTY4P("roms") } },
-    { "victlap", "Ace Driver: Victory Lap", "1996", "Ace Driver Victory Lap", "VictoryLap-ArcadeLAN.exe",
+    { "victlap", "Ace Driver: Victory Lap", "1996", "Ace Driver Victory Lap", "VictoryLap-LAN.exe",
       "Ace Driver's 1996 sequel: a three-round championship for up to 4 linked cabinets. New in this package.",
       "Keys: 5 coin (2 per credit)  \xC2\xB7  arrows steer  \xC2\xB7  X accelerate  \xC2\xB7  Z brake  \xC2\xB7  A / S shift  \xC2\xB7  V view  \xC2\xB7  Esc menu", "link.cfg",
       8, { NET_MODES("roms") } },   /* (8 cabinets link, but 8 windows on one PC did not keep up: left out) */
-    { "airco22", "Air Combat 22", "1995", "Air Combat 22", "AirCombat22-ArcadeLAN.exe",
+    { "airco22", "Air Combat 22", "1995", "Air Combat 22", "AirCombat22.exe",
       "Jet-fighter missions for a single cabinet. New in this package.",
       "Keys: 5 coin  \xC2\xB7  Enter start / view  \xC2\xB7  arrows fly  \xC2\xB7  W boost  \xC2\xB7  S brake  \xC2\xB7  Space gun  \xC2\xB7  Alt missile  \xC2\xB7  Esc menu", NULL,
       2, { M_SOLO_FULL("roms"), M_SOLO_WIN("roms", " 2") } },
-    { "alpiner", "Alpine Racer", "1995", "Alpine Racer", "AlpineRacer-ArcadeLAN.exe",
+    { "alpiner", "Alpine Racer", "1995", "Alpine Racer", "AlpineRacer.exe",
       "Downhill skiing for a single cabinet. New in this package.",
       "Keys: 5 coin  \xC2\xB7  Enter decide / change view  \xC2\xB7  Z, X select  \xC2\xB7  arrows ski  \xC2\xB7  Esc menu", NULL,
       2, { M_SOLO_FULL("roms"), M_SOLO_WIN("roms", " 2") } },
-    { "alpinr2", "Alpine Racer 2", "1996", "Alpine Racer 2", "AlpineRacer2-ArcadeLAN.exe",
+    { "alpinr2", "Alpine Racer 2", "1996", "Alpine Racer 2", "AlpineRacer2-LAN.exe",
       "Downhill skiing: racing, gate racing, free skiing and moguls; 2 linked cabinets race head to head. New in this package.",
       "Keys: 5 coin  \xC2\xB7  Enter decide / change view  \xC2\xB7  Z, X select  \xC2\xB7  arrows ski  \xC2\xB7  Esc menu", "link.cfg",
       5, { M_NET_FULL("roms"), M_NET_WIN("roms"), M_TRY2("roms"), M_PARTY2K("roms"), M_PARTY2P("roms") } },
-    { "alpines", "Alpine Surfer", "1996", "Alpine Surfer", "AlpineSurfer-ArcadeLAN.exe",
+    { "alpines", "Alpine Surfer", "1996", "Alpine Surfer", "AlpineSurfer.exe",
       "Snowboarding for a single cabinet: freeriding and gate racing. New in this package.",
       "Keys: 5 coin  \xC2\xB7  Enter decide / change view  \xC2\xB7  Z, X select  \xC2\xB7  arrows ride  \xC2\xB7  Esc menu", NULL,
       2, { M_SOLO_FULL("roms"), M_SOLO_WIN("roms", " 2") } },
-    { "aking", "Angler King", "1998", "Angler King", "AnglerKing-ArcadeLAN.exe",
+    { "aking", "Angler King", "1998", "Angler King", "AnglerKing.exe",
       "Sea fishing with a rod and reel, for a single cabinet, its captions redrawn in English. The original project's game, on this package's System 23 engine.",
       "Controls: mouse / arrows / stick aim the rod  \xC2\xB7  left button or Space casts and selects  \xC2\xB7  hold R to reel  \xC2\xB7  5 coin  \xC2\xB7  Esc menu", NULL,
       2, { { "Full screen", "The normal choice for a cabinet.", true, 1, { { "--window --fullscreen", NULL } } },
            { "Window", "The same in a window.", false, 1, { { "--window", NULL } } } } },
-    { "aquajet", "Aqua Jet", "1996", "Aqua Jet", "AquaJet-ArcadeLAN.exe",
+    { "aquajet", "Aqua Jet", "1996", "Aqua Jet", "AquaJet.exe",
       "Jet-ski racing for a single cabinet: the novice and expert courses. New in this package.",
       "Keys: 5 coin  \xC2\xB7  Enter start / view  \xC2\xB7  arrows lean  \xC2\xB7  Up throttle  \xC2\xB7  Z / X lean forward / back  \xC2\xB7  Esc menu", NULL,
       2, { M_SOLO_FULL("roms"), M_SOLO_WIN("roms", " 2") } },
-    { "adillor", "Armadillo Racing", "1997", "Armadillo Racing", "ArmadilloRacing-ArcadeLAN.exe",
+    { "adillor", "Armadillo Racing", "1997", "Armadillo Racing", "ArmadilloRacing-LAN.exe",
       "Trackball racing for up to 4 linked cabinets: red, blue, yellow and green. New in this package.",
       "Controls: mouse, trackball or arrows roll  \xC2\xB7  touchpad: two-finger scroll  \xC2\xB7  5 coin  \xC2\xB7  1 start  \xC2\xB7  Esc menu", "link.cfg",
       8, { NET_MODES("roms") } },
@@ -140,15 +142,15 @@ static const game_t games[] = {
       "Controls: mouse or light gun aims and shoots  \xC2\xB7  the pedal takes cover  \xC2\xB7  Esc menu", NULL,
       2, { { "Full screen", "The normal choice for a cabinet.", true, 1, { { "--window --fullscreen", NULL } } },
            { "Window", "The same in a window.", false, 1, { { "--window", NULL } } } } },
-    { "cybrcomm", "Cyber Commando", "1994", "Cyber Commando", "CyberCommando-ArcadeLAN.exe",
+    { "cybrcomm", "Cyber Commando", "1994", "Cyber Commando", "CyberCommando-LAN.exe",
       "Robot battles: 2 linked cabinets fight each other. Linked play is new in this package.",
       "Keys: 5 coin (2 per credit)  \xC2\xB7  arrows move  \xC2\xB7  Z fire  \xC2\xB7  X missile  \xC2\xB7  C view  \xC2\xB7  Esc menu", "link.cfg",
       5, { M_NET_FULL("roms"), M_NET_WIN("roms"), M_TRY2("roms"), M_PARTY2K("roms"), M_PARTY2P("roms") } },
-    { "cybrcycc", "Cyber Cycles", "1995", "Cyber Cycles", "CyberCycles-ArcadeLAN.exe",
+    { "cybrcycc", "Cyber Cycles", "1995", "Cyber Cycles", "CyberCycles-LAN.exe",
       "Motorbike racing for up to 4 linked cabinets. New in this package.",
       "Keys: 5 coin  \xC2\xB7  Enter start / view  \xC2\xB7  arrows lean  \xC2\xB7  Up throttle  \xC2\xB7  Down brake  \xC2\xB7  Esc menu", "link.cfg",
       8, { NET_MODES("roms") } },
-    { "cybsled", "Cyber Sled", "1993", "Cyber Sled", "CyberSled-ArcadeLAN.exe",
+    { "cybsled", "Cyber Sled", "1993", "Cyber Sled", "CyberSled-LAN.exe",
       "Twin-stick hover-tank battles: 2 linked cabinets, left and right, fight each other. Linked play is new in this package.",
       "Keys: 5 coin  \xC2\xB7  1 start  \xC2\xB7  arrows drive (Shift strafes)  \xC2\xB7  Ctrl fire  \xC2\xB7  Esc menu", "link.cfg",
       5, { M_NET_FULL("extracted"), M_NET_WIN("extracted"), M_TRY2("extracted"), M_PARTY2K("extracted"), M_PARTY2P("extracted") } },
@@ -156,7 +158,7 @@ static const game_t games[] = {
       "Off-road rally racing for a single cabinet. The original project's build.",
       "Keys: 5 coin (2 per credit)  \xC2\xB7  arrows steer  \xC2\xB7  X gas  \xC2\xB7  Z brake  \xC2\xB7  Q / E shift  \xC2\xB7  C view  \xC2\xB7  Esc menu", NULL,
       2, { M_SOLO_FULL("roms"), M_SOLO_WIN("roms", "") } },
-    { "driveyes", "Driver's Eyes", "1990", "Driver's Eyes", "DriversEyes-ArcadeLAN.exe",
+    { "driveyes", "Driver's Eyes", "1990", "Driver's Eyes", "DriversEyes.exe",
       "Formula racing on three screens side by side, from one PC. New in this package.",
       "Keys: 5 coin (3 per credit)  \xC2\xB7  arrows steer, gas and brake  \xC2\xB7  A / Q gear up / down  \xC2\xB7  Ctrl green button  \xC2\xB7  Esc menu", NULL,
       4, { { "Three screens", "One copy of the game on each of three monitors (left, centre, right by where they sit). Sound from the centre.", true, 3,
@@ -169,18 +171,18 @@ static const game_t games[] = {
              { { "extracted --window --screen left --link 2 --link-cabinets 3 --mute", "DE_SPLIT=L" },
                { "extracted --window --screen right --link 3 --link-cabinets 3 --mute", "DE_SPLIT=R" },
                { "extracted --window --screen centre --link 1 --link-cabinets 3", "DE_SPLIT=C" } } } } },
-    { "finfurl", "Final Furlong", "1997", "Final Furlong", "FinalFurlong-ArcadeLAN.exe",
+    { "finfurl", "Final Furlong", "1997", "Final Furlong", "FinalFurlong-LAN.exe",
       "Horse racing on a rocking horse, for up to 4 linked cabinets (set up in the game's Esc menu, Network page). New in this package.",
       "Keys: 5 coin (2 per credit)  \xC2\xB7  tap Up in rhythm to ride  \xC2\xB7  Left / Right reins  \xC2\xB7  Z / X whips (Z starts)  \xC2\xB7  Esc menu", NULL,
-      3, { { "Full screen", "The normal choice for a cabinet. With Link play on (Settings) it joins the other cabinets.", true, 1, { { "--window --fullscreen", NULL } } },
+      3, { { "Full screen", "The normal choice for a cabinet. It plays on its own.", true, 1, { { "--window --fullscreen", NULL } } },
            { "Window", "The same in a window.", false, 1, { { "--window", NULL } } },
            { "Test: 2 cabinets", "Opens 2 linked windows side by side. Controller 1 plays the left, controller 2 the right; the keyboard plays the window you click.", false, 2, {
                { "--window", "FF_LINK=1:2:23280;S23_CABINET_DIR=try-1;S23_WINPOS=1/2;S23_PAD=0" },
                { "--window", "FF_LINK=2:2:23280;S23_CABINET_DIR=try-2;S23_WINPOS=2/2;S23_PAD=1;S23_MUTE=1" } } } } },
-    { "gunwars", "Gunmen Wars", "1998", "Gunmen Wars", "GunmenWars-ArcadeLAN.exe",
+    { "gunwars", "Gunmen Wars", "1998", "Gunmen Wars", "GunmenWars-LAN.exe",
       "Team shoot-outs for up to 3 linked cabinets (set up in the game's Esc menu, Network page). New in this package.",
       "Controls: mouse turns  \xC2\xB7  left button fires  \xC2\xB7  right button decide  \xC2\xB7  W A S D move  \xC2\xB7  5 coin  \xC2\xB7  Esc menu (Options: NamCam webcam / photo)", NULL,
-      5, { { "Full screen", "The normal choice for a cabinet. With Link play on (Settings) it joins the other cabinets.", true, 1,
+      5, { { "Full screen", "The normal choice for a cabinet. It plays on its own.", true, 1,
                { { "--window --fullscreen", NULL } } },
            { "Window", "The same, in a window. Useful while setting up or testing.", false, 1, { { "--window", NULL } } },
            { "Test: 2 cabinets", "Opens 2 linked windows side by side. Controller 1 plays the left, controller 2 the right; the keyboard and mouse play the window you click.", false, 2, {
@@ -192,20 +194,25 @@ static const game_t games[] = {
            { "Party: 2 players, 2 controllers", "Split screen on this PC, one controller each (controller 1 left, controller 2 right). Connect the controllers first.", false, 2, {
                { "--window", "GW_LINK=1:2:23180;S23_CABINET_DIR=try-1;S23_WINPOS=1/2;S23_PARTY=1;S23_PAD=0" },
                { "--window", "GW_LINK=2:2:23180;S23_CABINET_DIR=try-2;S23_WINPOS=2/2;S23_PARTY=1;S23_PAD=1;S23_MUTE=1" } } } } },
+    { "motoxgo", "Motocross Go!", "1997", "Motocross Go", "MotocrossGo.exe",
+      "Motocross racing for a single cabinet: three courses and two bikes. The original project's game, on this package's System 23 engine.",
+      "Keys: 5 coin (two a game)  \xC2\xB7  Enter start  \xC2\xB7  arrows lean  \xC2\xB7  X throttle  \xC2\xB7  Z brake  \xC2\xB7  V view  \xC2\xB7  Esc menu", NULL,
+      2, { { "Full screen", "The normal choice for a cabinet.", true, 1, { { "--window --fullscreen", NULL } } },
+           { "Window", "The same in a window.", false, 1, { { "--window", NULL } } } } },
     { "propcycl", "Prop Cycle", "1996", "Prop Cycle", "PropCycle.exe",
       "Pedal-powered flying for a single cabinet. The original project's build.",
       "Keys: 5 coin  \xC2\xB7  Enter start  \xC2\xB7  arrows steer and lean  \xC2\xB7  Esc menu", NULL,
       1, { { "Play", "Opens the game. Choose full screen or a window in its Esc menu or with F11: it remembers.", true, 1, { { "", NULL } } } } },
-    { "rapidrvr", "Rapid River", "1997", "Rapid River", "RapidRiver-ArcadeLAN.exe",
+    { "rapidrvr", "Rapid River", "1997", "Rapid River", "RapidRiver.exe",
       "White-water rafting for a single cabinet. New in this package.",
       "Keys: 5 coin (2 per credit)  \xC2\xB7  1 start  \xC2\xB7  Up paddle  \xC2\xB7  Left / Right steer  \xC2\xB7  Esc menu", NULL,
       2, { { "Full screen", "The normal choice for a cabinet.", true, 1, { { "--window --fullscreen", NULL } } },
            { "Window", "The same in a window.", false, 1, { { "--window", NULL } } } } },
-    { "raverace", "Rave Racer", "1995", "Rave Racer", "RaveRacer-ArcadeLAN.exe",
+    { "raverace", "Rave Racer", "1995", "Rave Racer", "RaveRacer-LAN.exe",
       "Racing for up to 4 linked cabinets.",
       "Keys: 5 coin  \xC2\xB7  1 start  \xC2\xB7  arrows steer  \xC2\xB7  X accelerate  \xC2\xB7  Z brake  \xC2\xB7  Esc menu", "link.cfg",
       8, { NET_MODES("roms") } },
-    { "starblad", "Starblade", "1991", "Starblade", "Starblade-ArcadeLAN.exe",
+    { "starblad", "Starblade", "1991", "Starblade", "Starblade.exe",
       "Space-battle gun shooting for one cabinet, set to free play. Esc > Cabinet: lamps, vibration, screen effects. New in this package.",
       "Controls: mouse, stick or arrows aim  \xC2\xB7  left / right button (or Ctrl / Alt) fire  \xC2\xB7  middle button or 1 start  \xC2\xB7  F2 test menu (wheel moves)  \xC2\xB7  Esc menu", NULL,
       2, { M_SOLO_FULL("extracted"), M_SOLO_WIN("extracted", "") } },
@@ -213,7 +220,7 @@ static const game_t games[] = {
       "Light-gun shooting for a single cabinet. The original project's build.",
       "Controls: mouse or light gun aims and shoots  \xC2\xB7  right button or Z is the pedal  \xC2\xB7  5 coin (3 per credit)  \xC2\xB7  Esc menu", NULL,
       2, { M_SOLO_FULL("roms"), M_SOLO_WIN("roms", "") } },
-    { "timecrs2", "Time Crisis II", "1997", "Time Crisis II", "TimeCrisis2-ArcadeLAN.exe",
+    { "timecrs2", "Time Crisis II", "1997", "Time Crisis II", "TimeCrisis2-LAN.exe",
       "The twin light-gun cabinet: the left and right sides link for 2 players.",
       "Controls: mouse or light gun aims and shoots  \xC2\xB7  the pedal takes cover  \xC2\xB7  Esc menu", "tc2_link.cfg",
       8, {
@@ -235,19 +242,19 @@ static const game_t games[] = {
         { "Party: 2 players, 2 controllers", "Split screen on this PC, one controller each: controller 1 the red player (left), controller 2 the blue (right). Connect the controllers first.", false, 2, {
             { "--window", "TC2_LINK=L:23031:127.0.0.1:23032;TC2_CABINET_DIR=party-left;S23_WINPOS=1/2;S23_PARTY=1;S23_PAD=0" },
             { "--window", "TC2_LINK=R:23032:127.0.0.1:23031;TC2_CABINET_DIR=party-right;S23_WINPOS=2/2;S23_PARTY=1;S23_PAD=1;S23_MUTE=1" } } } } },
-    { "tokyowar", "Tokyo Wars", "1996", "Tokyo Wars", "TokyoWars-ArcadeLAN.exe",
+    { "tokyowar", "Tokyo Wars", "1996", "Tokyo Wars", "TokyoWars-LAN.exe",
       "Team tank battles for up to 4 linked cabinets.",
       "Keys: 5 coin  \xC2\xB7  1 start  \xC2\xB7  arrows drive  \xC2\xB7  Ctrl fire  \xC2\xB7  Esc menu", "link.cfg",
       8, { NET_MODES("roms") } },
-    { "winrun", "Winning Run", "1988", "Winning Run", "WinningRun-ArcadeLAN.exe",
+    { "winrun", "Winning Run", "1988", "Winning Run", "WinningRun.exe",
       "Formula racing, Namco's first polygon racer. New in this package.",
       "Keys: 5 coin  \xC2\xB7  1 start  \xC2\xB7  arrows steer, gas and brake  \xC2\xB7  A / Q shift up / down  \xC2\xB7  Esc menu", NULL,
       2, { M_SOLO_FULL("extracted"), M_SOLO_WIN("extracted", "") } },
-    { "winrungp", "Winning Run Suzuka Grand Prix", "1989", "Winning Run Suzuka GP", "WinningRunSuzukaGP-ArcadeLAN.exe",
+    { "winrungp", "Winning Run Suzuka Grand Prix", "1989", "Winning Run Suzuka GP", "WinningRunSuzukaGP-LAN.exe",
       "Formula racing at Suzuka, for linked cabinets (set up in the game's Esc menu, Network page). New in this package.",
       "Keys: 5 coin  \xC2\xB7  1 start  \xC2\xB7  arrows steer, gas and brake  \xC2\xB7  A / Q shift up / down  \xC2\xB7  Esc menu", "link.cfg",
       4, { M_NET_FULL("extracted"), M_NET_WIN("extracted"), M_TRY2("extracted"), M_TRY4("extracted") } },
-    { "winrun91", "Winning Run '91", "1991", "Winning Run 91", "WinningRun91-ArcadeLAN.exe",
+    { "winrun91", "Winning Run '91", "1991", "Winning Run 91", "WinningRun91-LAN.exe",
       "Formula racing for linked cabinets (set up in the game's Esc menu, Network page). New in this package.",
       "Keys: 5 coin  \xC2\xB7  1 start  \xC2\xB7  arrows steer, gas and brake  \xC2\xB7  A / Q shift up / down  \xC2\xB7  Esc menu", "link.cfg",
       4, { M_NET_FULL("extracted"), M_NET_WIN("extracted"), M_TRY2("extracted"), M_TRY4("extracted") } },
@@ -270,7 +277,7 @@ static const char *board_text(const game_t *g)
 {
     static const struct { const char *id, *text; } t[] = {
         { "cybsled", "System 21" }, { "starblad", "System 21" }, { "driveyes", "System 21" }, { "winrun", "System 21" }, { "winrungp", "System 21" }, { "winrun91", "System 21" }, { "acedrive", "System 22" }, { "victlap", "System 22" }, { "cybrcomm", "System 22" }, { "cybrcycc", "System 22" },
-        { "raverace", "System 22" }, { "rapidrvr", "Gorgon" }, { "finfurl", "Gorgon" }, { "timecrs2", "System 23" }, { "crszone", "System 23" }, { "aking", "Super System 23" },
+        { "raverace", "System 22" }, { "rapidrvr", "Gorgon" }, { "finfurl", "Gorgon" }, { "timecrs2", "System 23" }, { "crszone", "System 23" }, { "motoxgo", "System 23" }, { "aking", "Super System 23" },
         { "gunwars", "System 23 + GMEN" } };
     for (size_t i = 0; i < sizeof t / sizeof *t; i++) if (!strcmp(g->id, t[i].id)) return t[i].text;
     return "Super 22";
@@ -289,10 +296,29 @@ static void game_dir(const game_t *g, char *out, size_t n) { snprintf(out, n, "%
 static void game_exe(const game_t *g, char *out, size_t n) { snprintf(out, n, "%sgames\\%s\\%s", base, g->folder, g->exe); }
 
 static struct { int auto_game, auto_mode, delay, restart, windowed, tests, link; } S = { -1, 0, 10, 1, 0, 0, 0 };
-/* LINK PLAY (Settings, off by default): one switch for this PC. A game started on its own (Full screen / Window / a TC2 side) gets
- * link=on|off written into its link settings just before it starts, so off = it plays at once, on = it looks for the other cabinets.
- * The Test / Party ways link by their own command line and are not touched. */
+/* LINK PLAY: a game started on its own (Full screen / Window / a TC2 side) is never linked; its "Link: " ways look for the other
+ * cabinets. link=on|off is written into the game's link settings just before it starts. The Test / Party ways link by their own
+ * command line and are not touched. */
 static const char *link_file(const game_t *g) { return g->cfg ? g->cfg : !strcmp(g->id, "gunwars") ? "gunwars.cfg" : !strcmp(g->id, "finfurl") ? "finfurl.cfg" : NULL; }
+/* THE LINK WAYS: every one-copy way of a game that links, again as "Link: ...". They go after the others, so the way numbers saved for
+ * the automatic start stay as they were. */
+static void add_link_ways(void)
+{
+    static char label[128][64]; int nl = 0;
+    for (int gi = 0; gi < NGAMES; gi++) {
+        game_t *g = &games[gi];
+        if (!link_file(g)) continue;
+        const int n = g->nmodes, cap = (int)(sizeof g->m / sizeof *g->m);
+        for (int i = 0; i < n; i++) {
+            if (g->m[i].n != 1 || g->nmodes >= cap || nl >= 128) continue;
+            way_t w = g->m[i];
+            snprintf(label[nl], sizeof label[nl], "Link: %s", w.label);
+            w.label = label[nl++]; w.link = true;
+            w.hint = "Looks for the other cabinets on the network, then plays linked (Start or S plays alone). Set up in Esc > Network.";
+            g->m[g->nmodes++] = w;
+        }
+    }
+}
 /* a way to play the menu shows: the "Test: ..." ways (several linked windows on this PC) only with Settings > Test modes on */
 static bool way_shown(const way_t *m) { return S.tests || strncmp(m->label, "Test: ", 6) != 0; }
 static const int delays[] = { 5, 10, 20, 30, 60 };
@@ -319,6 +345,12 @@ static void cfg_load(void)
     }
     fclose(f);
     if (S.delay < 1) S.delay = 10;
+    /* link_play=on, the one switch older versions had (no longer saved): an automatic start that linked goes on linking */
+    if (S.link && S.auto_game >= 0) {
+        const game_t *g = &games[S.auto_game]; const way_t *w = &g->m[S.auto_mode];
+        if (w->n == 1 && !w->link)
+            for (int i = 0; i < g->nmodes; i++) if (g->m[i].link && !strcmp(g->m[i].label + 6, w->label)) { S.auto_mode = i; break; }
+    }
 }
 static void cfg_save(void)
 {
@@ -332,7 +364,6 @@ static void cfg_save(void)
             S.restart ? "restart" : "menu");
     fprintf(f, "screen=%s\n", S.windowed ? "window" : "fullscreen");
     fprintf(f, "# test_modes: show the Test ways (several linked windows on this PC) in the menu\ntest_modes=%s\n", S.tests ? "on" : "off");
-    fprintf(f, "# link_play: on = the games link with the other cabinets, off = each game plays on its own\nlink_play=%s\n", S.link ? "on" : "off");
     fclose(f);
 }
 
@@ -347,11 +378,11 @@ static bool run_key_set(bool on)
         GetModuleFileNameW(NULL, exe, MAX_PATH);
         swprintf(cmd, MAX_PATH + 32, L"\"%ls\" --auto", exe);
         r = RegSetValueExW(k, RUN_VALUE, 0, REG_SZ, (const BYTE *)cmd, (DWORD)((wcslen(cmd) + 1) * sizeof(wchar_t)));
-        RegDeleteValueW(k, RUN_VALUE_OLD);
     } else {
-        r = RegDeleteValueW(k, RUN_VALUE); RegDeleteValueW(k, RUN_VALUE_OLD);
+        r = RegDeleteValueW(k, RUN_VALUE);
         if (r == ERROR_FILE_NOT_FOUND) r = ERROR_SUCCESS;
     }
+    if (r == ERROR_SUCCESS) for (int i = 0; i < 2; i++) RegDeleteValueW(k, run_value_old[i]);
     RegCloseKey(k);
     logm("Windows start-up entry %s: %s", on ? "set" : "removed", r == ERROR_SUCCESS ? "ok" : "FAILED");
     return r == ERROR_SUCCESS;
@@ -434,7 +465,7 @@ static bool launch(int gi, int mi)
     nprocs = 0;
     if (m->n == 1 && link_file(g)) {
         char p[MAX_PATH]; snprintf(p, sizeof p, "%sgames\\%s\\%s", base, g->folder, link_file(g));
-        cfg_set(p, "link", S.link ? "on" : "off");
+        cfg_set(p, "link", m->link ? "on" : "off");
     }
     if (m->n > 1) SetEnvironmentVariableA("N22_ONE_PC", "1");   /* copies on one PC: the games pace by timer, not vsync (engine/eng_vsync.h) */
     for (int c = 0; c < m->n; c++) {
@@ -490,6 +521,52 @@ static BOOL CALLBACK find_game_win(HWND h, LPARAM lp)
 }
 /* back in front when the game closes: the game had the focus and is gone, so Windows refuses SetForegroundWindow (the launcher
  * stayed behind) -- unless this process sent the last input: a tap of Alt, the usual way round the lock */
+/* THE SCREEN. Full screen = a borderless window ONE PIXEL TALLER than the monitor: the monitor's signal is never changed, and a graphics
+ * driver cannot take the screen over for itself (an OpenGL window of exactly the monitor's size can be shown past Windows' own
+ * desktop, which made one monitor lose its picture). */
+static SDL_Rect screen_at;                                                  /* the monitor the window was last fitted to */
+static void screen_apply(SDL_Window *w)
+{
+    const int d = SDL_GetWindowDisplayIndex(w) > 0 ? SDL_GetWindowDisplayIndex(w) : 0;
+    if (SDL_GetDisplayBounds(d, &screen_at) != 0) return;
+    if (S.windowed) {
+        SDL_SetWindowBordered(w, SDL_TRUE);
+        SDL_SetWindowSize(w, screen_at.w * 3 / 4, screen_at.h * 3 / 4);
+        SDL_SetWindowPosition(w, SDL_WINDOWPOS_CENTERED_DISPLAY(d), SDL_WINDOWPOS_CENTERED_DISPLAY(d));
+    } else {
+        SDL_RestoreWindow(w);
+        SDL_SetWindowBordered(w, SDL_FALSE);
+        SDL_SetWindowSize(w, screen_at.w, screen_at.h + 1);
+        SDL_SetWindowPosition(w, screen_at.x, screen_at.y);
+    }
+}
+/* full screen: fitted again when the monitor or its resolution has changed */
+static void screen_follow(SDL_Window *w)
+{
+    SDL_Rect b;
+    const int d = SDL_GetWindowDisplayIndex(w);
+    if (S.windowed || d < 0 || SDL_GetDisplayBounds(d, &b) != 0 || !memcmp(&b, &screen_at, sizeof b)) return;
+    logm("the screen is now %d x %d at %d,%d", b.w, b.h, b.x, b.y);
+    screen_apply(w);
+}
+/* into launcher.log: what a report of a display problem needs. "saved" = the mode Windows goes back to after a program changed it */
+static void screen_log(void)
+{
+    DISPLAY_DEVICEA dev;
+    for (DWORD i = 0; memset(&dev, 0, sizeof dev), dev.cb = sizeof dev, EnumDisplayDevicesA(NULL, i, &dev, 0); i++) {
+        if (!(dev.StateFlags & DISPLAY_DEVICE_ATTACHED_TO_DESKTOP)) continue;
+        DEVMODEA now, saved; DISPLAY_DEVICEA mon;
+        memset(&now, 0, sizeof now); now.dmSize = sizeof now; memset(&saved, 0, sizeof saved); saved.dmSize = sizeof saved;
+        memset(&mon, 0, sizeof mon); mon.cb = sizeof mon;
+        EnumDisplaySettingsA(dev.DeviceName, ENUM_CURRENT_SETTINGS, &now);
+        EnumDisplaySettingsA(dev.DeviceName, ENUM_REGISTRY_SETTINGS, &saved);
+        EnumDisplayDevicesA(dev.DeviceName, 0, &mon, 0);
+        logm("screen %s: %s (%.24s) on %s, %lux%lu at %lu Hz (saved: %lux%lu at %lu Hz)%s", dev.DeviceName, mon.DeviceString, mon.DeviceID, dev.DeviceString,
+             now.dmPelsWidth, now.dmPelsHeight, now.dmDisplayFrequency, saved.dmPelsWidth, saved.dmPelsHeight, saved.dmDisplayFrequency,
+             dev.StateFlags & DISPLAY_DEVICE_PRIMARY_DEVICE ? ", the main screen" : "");
+    }
+}
+
 static void take_focus(SDL_Window *w)
 {
     SDL_ShowWindow(w); SDL_RaiseWindow(w);
@@ -511,6 +588,7 @@ static void write_advanced(const char *dir)
         const game_t *g = &games[gi];
         for (int mi = 0; mi < g->nmodes; mi++) {
             const way_t *m = &g->m[mi];
+            if (m->link) continue;                        /* (a .bat file cannot write the game's link setting) */
             char lab[128]; int n = 0;                     /* a file name: "PARTY: 2 players" -> "PARTY - 2 players" */
             for (const char *c = m->label; *c && n < (int)sizeof lab - 3; c++) {
                 if (*c == ':') { lab[n++] = ' '; lab[n++] = '-'; }
@@ -664,7 +742,7 @@ static int screen = SC_MENU, sel_game, sel_mode, focus;     /* focus 0: the game
 static int sel_set; static Uint64 count_until; static char message[160]; static Uint64 message_until;
 static bool auto_session;                                   /* started by Windows (--auto): the watchdog's restart applies */
 static bool want_quit;
-enum { SET_LINK, SET_AUTO, SET_DELAY, SET_CLOSED, SET_SCREEN, SET_TESTS, SET_LIGHTS, SET_RECORD, SET_ADDR, SET_N };
+enum { SET_AUTO, SET_DELAY, SET_CLOSED, SET_SCREEN, SET_TESTS, SET_LIGHTS, SET_RECORD, SET_ADDR, SET_N };
 
 static void say(const char *m) { snprintf(message, sizeof message, "%s", m); message_until = SDL_GetTicks64() + 4000; }
 
@@ -719,13 +797,11 @@ static void act(int key, SDL_Window *win)        /* key: SDLK_UP/DOWN/LEFT/RIGHT
         else if (key == SDLK_ESCAPE) screen = SC_MENU;
         else if (key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_RETURN) {
             switch (sel_set) {
-            case SET_LINK: S.link = !S.link; cfg_save(); break;
             case SET_AUTO: auto_next(d); cfg_save(); run_key_set(S.auto_game >= 0); break;
             case SET_DELAY: { int i = 0; while (i < 4 && delays[i] != S.delay) i++; i = (i + d + 5) % 5; S.delay = delays[i]; cfg_save(); break; }
             case SET_CLOSED: S.restart = !S.restart; cfg_save(); break;
             case SET_TESTS: S.tests = !S.tests; cfg_save(); if (!way_shown(&games[sel_game].m[sel_mode])) sel_mode = 0; break;
-            case SET_SCREEN: S.windowed = !S.windowed; cfg_save();
-                SDL_SetWindowFullscreen(win, S.windowed ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP); break;
+            case SET_SCREEN: S.windowed = !S.windowed; cfg_save(); screen_apply(win); break;
             case SET_LIGHTS: all_set("lights", !all_on("lights", "bottom-left")); break;
             case SET_RECORD: all_set("record", !all_on("record", "on")); break;
             }
@@ -744,8 +820,8 @@ static void draw(int W, int H, SDL_Window *win)
     /* the title bar */
     nk_fill_rect(cb, nk_rect(0, 0, (float)W, 112 * k), 0, C_DARK);
     nk_fill_rect(cb, nk_rect(0, 112 * k, (float)W, 1), 0, C_LINE);
-    text(cb, f_title, pad, 28 * k, "Polygonizer Arcade LAN", C_TEXT);     /* (Quit, bottom right, closes it: no second close button) */
-    text(cb, f_small, pad + tw(f_title, "Polygonizer Arcade LAN") + 24 * k, 48 * k, "Namco System 21, 22, Super 22, Gorgon and System 23 games, one PC in each cabinet, linked over a wired network", C_SEC);
+    text(cb, f_title, pad, 28 * k, "Polygonizer", C_TEXT);     /* (Quit, bottom right, closes it: no second close button) */
+    text(cb, f_small, pad + tw(f_title, "Polygonizer") + 24 * k, 48 * k, "Namco System 21, 22, Super 22, Gorgon and System 23 games, with LAN play for arcade cabinets", C_SEC);
     const float top = 144 * k, bottom = H - 96 * k;
 
     if (screen == SC_MENU) {
@@ -790,7 +866,25 @@ static void draw(int W, int H, SDL_Window *win)
         /* the chosen game: picture, lines, the ways to play */
         const game_t *g = &games[sel_game];
         const float rx = lw + pad, rw = W - rx - pad;
+        /* which group and column each way is in, and how tall the taller column is: the picture gives up the height it needs, so every
+         * button is on the screen (108 = the lines between the picture and the buttons, 40 = the hint under them) */
+        int kind[12], has_party = 0, has_test = 0, has_link = 0;
+        for (int i = 0; i < g->nmodes; i++) {
+            if (!way_shown(&g->m[i])) { kind[i] = -1; continue; }
+            kind[i] = g->m[i].link ? 3 : !strncmp(g->m[i].label, "Party: ", 7) ? 2 : !strncmp(g->m[i].label, "Test: ", 6) ? 1 : 0;
+            has_party |= kind[i] == 2; has_test |= kind[i] == 1; has_link |= kind[i] == 3;
+        }
+        const int two = has_party || has_test || has_link;
+        const float mh = 48 * k, gap = 8 * k, headh = 32 * k;
+        int col_of[12], last[2] = { -1, -1 }; float tall[2] = { 0, 0 };
+        for (int i = 0; i < g->nmodes; i++) {
+            if (kind[i] < 0) continue;
+            const int c = col_of[i] = !two ? 0 : kind[i] >= 2 ? 1 : kind[i] == 1 ? (has_party ? 0 : 1) : 0;
+            if (kind[i] != last[c]) { tall[c] += headh + (last[c] >= 0 ? 16 * k : 0); last[c] = kind[i]; }
+            tall[c] += mh + gap;
+        }
         float ph = rw * 0.58f * 9 / 16; if (ph > (bottom - top) * 0.46f) ph = (bottom - top) * 0.46f;
+        { const float room = bottom - top - 148 * k - (tall[0] > tall[1] ? tall[0] : tall[1]); if (ph > room) ph = room; }
         const float pw = ph * 16 / 9, px = rx;                              /* the picture (16:9, an action shot): the screen's one bright thing */
         nk_fill_rect(cb, nk_rect(px - 1, top - 1, pw + 2, ph + 2), 8 * k, C_LINE);   /* a hairline round it */
         nk_fill_rect(cb, nk_rect(px, top, pw, ph), 8 * k, C_DARK);
@@ -812,28 +906,19 @@ static void draw(int W, int H, SDL_Window *win)
         float y = top + ph + 20 * k;
         text(cb, f_mid, rx, y, g->line1, C_TEXT); y += 36 * k;
         text(cb, f_small, rx, y, g->line2, C_DIM); y += 52 * k;
-        /* the ways to play, in groups under a heading each: PLAY (a cabinet), TEST ON THIS PC, PARTY. The left column has PLAY (and the
+        /* the ways to play, in groups under a heading each: PLAY (a cabinet), TEST ON THIS PC, PARTY, LINK (always last, right). The left column has PLAY (and the
          * tests when there are Party ways), the right one the Party ways (or the tests); a button shows its label without the group's
          * prefix ("Test: ", "Party: "). The arrows go through them in their own order: down the left column, then the right. */
-        int kind[12], has_party = 0, has_test = 0;
-        for (int i = 0; i < g->nmodes; i++) {
-            if (!way_shown(&g->m[i])) { kind[i] = -1; continue; }
-            kind[i] = !strncmp(g->m[i].label, "Party: ", 7) ? 2 : !strncmp(g->m[i].label, "Test: ", 6) ? 1 : 0;
-            has_party |= kind[i] == 2; has_test |= kind[i] == 1;
-        }
-        const int two = has_party || has_test;
-        const float mh = 48 * k, gap = 8 * k, headh = 32 * k, cgap = 24 * k,
+        const float cgap = 24 * k,
                     mw = two ? (rw - cgap) / 2 : pw;                         /* one column: as wide as the picture above it */
-        static const char *heads[3] = { "Play", "Test on this PC", "Party  \xC2\xB7  split screen on this PC" };
+        static const char *heads[4] = { "Play", "Test on this PC", "Party  \xC2\xB7  split screen on this PC", "Link  \xC2\xB7  with the other cabinets" };
         float cy[2] = { y, y }; int last_kind[2] = { -1, -1 }; float lowest = y;
         for (int i = 0; i < g->nmodes; i++) {
             if (kind[i] < 0) continue;                                       /* a Test way, Test modes off */
-            const int col = !two ? 0 : kind[i] == 2 ? 1 : kind[i] == 1 ? (has_party ? 0 : 1) : 0;
+            const int col = col_of[i];
             if (kind[i] != last_kind[col]) {                                 /* a new group: its heading (closer to its buttons than to the group above) */
                 if (last_kind[col] >= 0) cy[col] += 16 * k;
-                const char *hd = heads[kind[i]];
-                if (kind[i] == 0 && link_file(g)) hd = S.link ? "Play  \xC2\xB7  link play on" : "Play  \xC2\xB7  link play off (Settings)";
-                text(cb, f_small, rx + col * (mw + cgap), cy[col], hd, kind[i] == 0 && link_file(g) && S.link ? C_AMBER : C_SEC);
+                text(cb, f_small, rx + col * (mw + cgap), cy[col], heads[kind[i]], C_SEC);
                 cy[col] += headh; last_kind[col] = kind[i];
             }
             struct nk_rect r = nk_rect(rx + col * (mw + cgap), cy[col], mw, mh);
@@ -846,7 +931,7 @@ static void draw(int W, int H, SDL_Window *win)
             nk_fill_rect(cb, r, 8 * k, s ? C_AMBER : C_PANEL);                /* the chosen way: the amber, nothing else is */
             char lab[96];                                                    /* the label under its heading: no "Test: " / "Party: ", no
                                                                               * " on this PC" (the heading says it), a capital first */
-            snprintf(lab, sizeof lab, "%s", g->m[i].label + (kind[i] == 2 ? 7 : kind[i] == 1 ? 6 : 0));
+            snprintf(lab, sizeof lab, "%s", g->m[i].label + (kind[i] == 2 ? 7 : kind[i] == 1 || kind[i] == 3 ? 6 : 0));
             { char *t = strstr(lab, " on this PC"); if (t && kind[i] == 1 && !t[11]) *t = 0; }
             if (lab[0] >= 'a' && lab[0] <= 'z') lab[0] = (char)(lab[0] - 32);
             text(cb, f_mid, r.x + 20 * k, r.y + 9 * k, lab, s ? C_DARK : C_TEXT);
@@ -857,11 +942,10 @@ static void draw(int W, int H, SDL_Window *win)
             text(cb, f_small, rx, hy, no_stop(g->m[sel_mode].hint), C_SEC);
         }
     } else if (screen == SC_SETTINGS) {
-        static const char *names[SET_N] = { "Link play", "Start a game when Windows starts", "Countdown before the game starts", "When the game closes",
+        static const char *names[SET_N] = { "Start a game when Windows starts", "Countdown before the game starts", "When the game closes",
                                              "Launcher display", "Test modes", "Link status lights (all games)", "Session recordings (all games)",
                                              "This PC's network address" };
         static const char *hints[SET_N] = {
-            "On: each game looks for the other cabinets when it starts (Start or S plays alone). Off: games play on their own straight away.",
             "When Windows signs in, the launcher opens, counts down and starts this game. On a cabinet PC, set Windows to sign in automatically.",
             "How long the countdown waits before the game starts. Any key or button during the countdown opens the menu instead.",
             "After an automatic start: restart the game whenever it closes, so the cabinet always returns to attract mode.",
@@ -884,7 +968,6 @@ static void draw(int W, int H, SDL_Window *win)
             text(cb, f_mid, r.x + 24 * k, r.y + 14 * k, names[i], s ? C_TEXT : C_SEC);
             char v[200] = "";
             switch (i) {
-            case SET_LINK: snprintf(v, sizeof v, "%s", S.link ? "On" : "Off"); break;
             case SET_AUTO: if (S.auto_game < 0) snprintf(v, sizeof v, "Off"); else snprintf(v, sizeof v, "%s: %s", games[S.auto_game].name, games[S.auto_game].m[S.auto_mode].label); break;
             case SET_DELAY: snprintf(v, sizeof v, "%d seconds", S.delay); break;
             case SET_CLOSED: snprintf(v, sizeof v, "%s", S.restart ? "Restart the game" : "Return to this menu"); break;
@@ -955,6 +1038,7 @@ int main(int argc, char **argv)
 {
     GetModuleFileNameA(NULL, base, MAX_PATH);
     { char *s = strrchr(base, '\\'); if (s) s[1] = 0; }
+    add_link_ways();                                                     /* before anything reads the ways (the settings, --list) */
     bool want_auto = false;
     const char *shot = NULL; int shot_screen = SC_MENU, shot_game = 0, shot_focus = 0;   /* --shot FILE.bmp [menu|ways|settings] [game]: a picture of one screen */
     for (int i = 1; i < argc; i++) {
@@ -980,12 +1064,14 @@ int main(int argc, char **argv)
     if (S.auto_game >= 0 && !shot) run_key_set(true);   /* auto start on: the Windows entry points at this program (a renamed or moved package) */
 
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0");
+    SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");    /* real pixels on a scaled Windows desktop, as the games */
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) { MessageBoxA(NULL, SDL_GetError(), APP_NAME, MB_ICONERROR); return 1; }
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     SDL_DisplayMode dm; SDL_GetDesktopDisplayMode(0, &dm);
     SDL_Window *win = SDL_CreateWindow(APP_NAME, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, shot ? 1600 : dm.w * 3 / 4, shot ? 900 : dm.h * 3 / 4,
-                                       SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | (S.windowed ? 0 : SDL_WINDOW_FULLSCREEN_DESKTOP));
+                                       SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
     if (!win) { MessageBoxA(NULL, SDL_GetError(), APP_NAME, MB_ICONERROR); return 1; }
+    if (!shot) { if (!S.windowed) screen_apply(win); screen_log(); }
     SDL_GLContext gl = SDL_GL_CreateContext(win); SDL_GL_MakeCurrent(win, gl); SDL_GL_SetSwapInterval(1);
     ctx = nk_sdl_init(win);
     ctx->style.window.border = 0; ctx->style.window.padding = nk_vec2(0, 0);      /* the screen is drawn by hand: no window frame */
@@ -1011,6 +1097,7 @@ int main(int argc, char **argv)
                 key = e.key.keysym.sym;
                 if (key == SDLK_KP_ENTER || key == SDLK_SPACE) key = SDLK_RETURN;
                 if (key == SDLK_BACKSPACE) key = SDLK_ESCAPE;
+                if (key == SDLK_F11 && !e.key.repeat) { S.windowed = !S.windowed; cfg_save(); screen_apply(win); key = 0; }   /* as in the games */
                 if ((key == SDLK_s || key == SDLK_F1) && (screen == SC_MENU || screen == SC_SETTINGS)) { screen = screen == SC_MENU ? SC_SETTINGS : SC_MENU; key = 0; }
             } else if (e.type == SDL_CONTROLLERBUTTONDOWN) {
                 switch (e.cbutton.button) {
@@ -1056,6 +1143,7 @@ int main(int argc, char **argv)
             SDL_Delay(100);
             continue;
         }
+        if (!shot) screen_follow(win);
         SDL_GetWindowSize(win, &W, &H);
         if (H != fonts_h && H > 100) { fonts((float)H); fonts_h = H; }
         draw(W, H, win);

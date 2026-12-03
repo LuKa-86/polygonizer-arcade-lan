@@ -1,8 +1,10 @@
 <p align="center">
-  <img src="docs/images/arcade-lan-header.jpg" alt="Polygonizer Arcade LAN - four linked Tokyo Wars cabinets" width="100%">
+  <img src="docs/images/arcade-lan-header.jpg" alt="Polygonizer - four linked Tokyo Wars cabinets" width="100%">
 </p>
 
-# Polygonizer Arcade LAN
+# Polygonizer
+
+**An unofficial fan project, not affiliated with Bandai Namco.**
 
 *Named after "Polygonizer", Namco's own name for System 21, its first 3D polygon board: every game here comes
 from that 1990s line of boards (System 21, 22, Super 22, Gorgon and System 23).*
@@ -63,6 +65,7 @@ Sorted by board, oldest first (System 21, System 22, Super 22, Gorgon, System 23
 | **Final Furlong** | 1997 | Gorgon (System 23 family) | up to 4, linked | **New** port; horse racing on a rocking horse |
 | **Rapid River** | 1997 | Gorgon (System 23 family) | 1 | **New** port; white-water rafting |
 | **Angler King** | 1998 | Super System 23 | 1 | Sea fishing with rod and reel; its captions are redrawn in English in the game's own style; the original project's game on this fork's System 23 engine |
+| **Motocross Go!** | 1997 | System 23 | 1 | Motocross racing, three courses and two bikes; the original project's game on this fork's System 23 engine |
 | **Crisis Zone** | 1999 | System 23 | 1 | Built by this fork, with widescreen and graphics fixes |
 | **Gunmen Wars** | 1998 | System 23 + GMEN | up to 3, linked | **New** port; team shoot-outs, NamCam photo from a webcam, party mode |
 | **Time Crisis II** | 1997 | System 23 | 2, the twin cabinet | Left and right sides linked for two players; party mode |
@@ -97,10 +100,10 @@ Time Crisis II and Gunmen Wars have also been tested linking across three real P
 
 ### Running in a cabinet
 
-- **A full-screen launcher** (`Polygonizer Arcade LAN.exe`) for every game, driven by keyboard, controller or mouse.
-- **One Link play switch** in the launcher's Settings, **off** out of the box: every game simply starts and plays. Turn
-  it on for a PC that is part of a linked set and its games look for the other cabinets first (Start or S skips the
-  wait). The launcher sets each game's own Link play setting to match whenever it starts one.
+- **A full-screen launcher** (`Polygonizer.exe`) for every game, driven by keyboard, controller or mouse.
+- **Link play only when you ask for it**: **Full screen** and **Window** always play on their own. A game's **Link**
+  buttons look for the other cabinets first (Start or S skips the wait). The launcher sets each game's own Link play
+  setting to match whenever it starts one. Closing one window of a Test or Party set closes them all.
 - **Starts a game when Windows starts**, and **starts it again if it ever closes**, so the cabinet always comes back to
   its attract mode.
 - **Arcade mode:** the original project's online pages are hidden. Coins and Start work as on the original machines;
@@ -145,7 +148,7 @@ Time Crisis II and Gunmen Wars have also been tested linking across three real P
    `tools/make_arcade_kit.sh <package folder> <folder with your MAME zips>`. Each game's zips go into its own `roms`
    folder, and each game unpacks them on its first start.
 2. Copy the package folder to every cabinet PC.
-3. On every PC, turn on **Link play** in the launcher's Settings, then start the game with **Full screen**. Press
+3. On every PC, start the game with **Full screen** under **Link** in the launcher. Press
    **Esc**, open **Network**, give each PC its own **This cabinet** number and set **Cabinets in set**. The cabinets
    find each other by themselves; **Find cabinets** lists them. Time Crisis II: cabinet 1 = left side, 2 = right.
 4. Close the game on every PC and start them all again. They wait up to a minute for each other, then link.
@@ -158,11 +161,11 @@ The package's `READ ME.txt` walks through all of it, and its `LAN test` folder c
 
 Each game's link settings are in `link.cfg` in its folder (Time Crisis II: `tc2_link.cfg`; Gunmen Wars: the `link` lines
 of `gunwars.cfg`); the game's **Network** page in its Esc menu edits them. The launcher's are in `launcher.cfg` beside it
-(`link_play`, `auto_start`, `auto_delay`, `if_closed`, `screen`, `test_modes`).
+(`auto_start`, `auto_delay`, `if_closed`, `screen`, `test_modes`).
 
 | Setting | |
 |---|---|
-| `link` | `on` or `off` (default `off`; the launcher's Link play switch sets it each time it starts a game) |
+| `link` | `on` or `off` (default `off`; the launcher sets it each time it starts a game: `on` for a Link way) |
 | `cabinet` | `auto` (its place in the address list) or a number |
 | `cabinets`, `address1` ... `address8` | how many cabinets, and each one's address |
 | `wait` | seconds to wait at power-on for a missing cabinet (default 60) |

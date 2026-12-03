@@ -40,6 +40,7 @@ int g_cfg_fullscreen = 0, g_cfg_scale = 2, g_cfg_scaling = 0;
 int g_cfg_draw = 0;          /* draw distance level 0..3 (rr_host_set_draw) */
 int g_cfg_wide_169;                  /* widescreen's shape: 0 the window's (default), 1 16:9 (saved as wide_aspect) */
 int g_cfg_fps;                       /* Display > Frame rate: pictures a second, 0 = Auto, the default (engine/eng_vsync.h) */
+char g_cfg_exclusive_ok[96];
 int g_cfg_winmode = -1, g_cfg_res_w = 640, g_cfg_res_h = 480, g_cfg_wide = 0, g_cfg_aspect = 1;   /* scaling: 0 smooth, 1 sharp, 2 integer */            /* free_play = 0|1 in rr_controls.cfg; -1 = not set */
 /* Stick steering (GitHub #42): a GAMEPAD stick's travel past the deadzone, t in 0..1, steers t^curve of the lock -- a curve keeps
  * small corrections fine and still reaches full lock. The Super 22 games' row of the same name (engine/ss22_input.c). Level 0, Linear,
@@ -126,6 +127,7 @@ static void load_kv(const char *path, char *k, char *v)
     if (!strcmp(k, "ffb_log")) { eng_ffb_set_log(atoi(v) != 0); return; }
     if (!strcmp(k, "volume")) { int x = atoi(v); g_cfg_volume = x < 0 ? 0 : x > 100 ? 100 : x; return; }
     if (!strcmp(k, "fullscreen")) { g_cfg_fullscreen = atoi(v) ? 1 : 0; return; }
+    if (!strcmp(k, "exclusive_ok")) { snprintf(g_cfg_exclusive_ok, sizeof g_cfg_exclusive_ok, "%s", v); return; }
     if (!strcmp(k, "window_mode")) { int x = atoi(v); if (x >= 0 && x <= 2) g_cfg_winmode = x; return; }
     if (!strcmp(k, "resolution")) { int w, h;
         if (!strcmp(v, "native")) { g_cfg_res_w = g_cfg_res_h = 0; }
