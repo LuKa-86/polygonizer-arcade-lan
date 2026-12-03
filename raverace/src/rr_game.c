@@ -11,6 +11,7 @@ static const rr_game_t rave = {
              { "rv1potm0.5c", "rv1potm1.4c", "rv1potm2.3c", "rv1potm3.2c" },
              { "rv1potu0.5d", "rv1potu1.4d", "rv1potu2.3d", "rv1potu3.2d" } },
     .pot_chips = 4,
+    .join_corners = 2,
     .snd_data = "rv1data.6r",
     .wav = { { "rv1wav0.10r", 0x000000 }, { "rv1wav2.10n", 0x100000 }, { "rv1wav1.10p", 0x200000 }, { "rv1wav3.10l", 0x300000 } },
     .gamma = { "rr1gam.2d", "rr1gam.3d", "rr1gam.4d" },

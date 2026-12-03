@@ -67,6 +67,9 @@ typedef struct {
     /* WIDESCREEN HUD: text cells {row, col, tile} that hold that tile only while the race HUD is up (any one showing = up); the HUD
      * then moves to the picture's sides (engine/hud_edges.h). NULL = Rave Racer's gear-ladder marks (rr_gl.c). */
     const uint16_t (*hud_marks)[3]; int n_hud_marks;
+    /* JOINED CORNERS (rr_gl.c): how far apart, in sixteenths of a pixel, two objects' shared corner may be and still be drawn as one.
+     * 0 = off. Rave Racer only (its road showed rows of dots); it changed Ace Driver's title screen for no gain. */
+    int join_corners;
     /* FORCE FEEDBACK FOR A CABINET WITHOUT A WHEEL MOTOR (Ridge Racer 1/2: MAME copies no drive byte for them): the force, -1..1
      * (negative pushes toward the wheel's higher A-D side, eng_ffb.h's sign), built from the game's state once per host frame.
      * NULL = play the motor byte the game leaves for the I/O board (every other game). */

@@ -110,6 +110,55 @@ static void push_quad(const geo_quad *q, void *user)
     qn++;
 }
 
+/* JOINED CORNERS. The DSP places each object on its own, rounded, so a corner two objects share can land 1 or 2 sixteenths of a pixel
+ * apart (Rave Racer's road, objects 101 and 100: 883.31,247.19 and 883.44,247.25). The gap along that edge is about 0.07 pixel wide:
+ * every pixel centre that falls in it showed what is behind the road, as a row of bright dots across it. A corner moves onto an
+ * earlier one of ANOTHER quad when it is within `reach` sixteenths of a pixel, at nearly the same depth, in the same clip window (the
+ * mirror has its own) and the same priority band; never onto one its own quad already uses.
+ * The reach is each game's own (rr_game_t.join_corners, 0 = off); RR_WELD=<reach> overrides it for tests. */
+static void join_corners(void)
+{
+    static int reach = -1;
+    static struct corner { int32_t x, y, z; int quad, next; } *c;
+    static int cap, head[8192];
+    if (reach < 0) { const char *e = getenv("RR_WELD"); reach = e ? atoi(e) : g_rr_game->join_corners; if (reach < 0) reach = 0; if (reach > 8) reach = 8; }
+    if (!reach) return;
+    if (cap < qn * 10) {
+        struct corner *nc = realloc(c, (size_t)qn * 10 * sizeof *c);
+        if (!nc) return;
+        c = nc; cap = qn * 10;
+    }
+    memset(head, -1, sizeof head);
+    int n = 0;
+#define CORNER_CELL(cx, cy) (((uint32_t)(cx) * 73856093u ^ (uint32_t)(cy) * 19349663u) >> 7 & 8191)
+    for (int i = 0; i < qn; i++) {
+        geo_quad *q = &qbuf[i];
+        if (q->direct || q->nrv < 3) continue;
+        for (int k = 0; k < q->nrv; k++) {
+            geo_vert *v = &q->rv[k];
+            if (v->sx16 < -(1 << 20) || v->sx16 > 1 << 20 || v->sy16 < -(1 << 20) || v->sy16 > 1 << 20) continue;   /* (cut by the near plane) */
+            int best = -1, best_d = 1 << 30;
+            for (int cy = (v->sy16 - reach) >> 4; cy <= (v->sy16 + reach) >> 4; cy++)
+                for (int cx = (v->sx16 - reach) >> 4; cx <= (v->sx16 + reach) >> 4; cx++)
+                    for (int j = head[CORNER_CELL(cx, cy)]; j >= 0; j = c[j].next) {
+                        const int dx = abs(c[j].x - v->sx16), dy = abs(c[j].y - v->sy16);
+                        if (dx > reach || dy > reach || dx + dy >= best_d || c[j].quad == i) continue;
+                        if (llabs((long long)c[j].z - v->z) > (v->z >> 6) + 4) continue;
+                        const geo_quad *o = &qbuf[c[j].quad];
+                        if (memcmp(o->clip, q->clip, sizeof q->clip) || (o->zsort >> 21 & 7) != (q->zsort >> 21 & 7)) continue;
+                        bool used = false;
+                        for (int m = 0; m < q->nrv; m++) if (m != k && q->rv[m].sx16 == c[j].x && q->rv[m].sy16 == c[j].y) used = true;
+                        if (!used) { best = j; best_d = dx + dy; }
+                    }
+            if (best >= 0) { v->sx16 = c[best].x; v->sy16 = c[best].y; continue; }
+            const int h = CORNER_CELL(v->sx16 >> 4, v->sy16 >> 4);
+            c[n] = (struct corner){ v->sx16, v->sy16, v->z, i, head[h] };
+            head[h] = n++;
+        }
+    }
+#undef CORNER_CELL
+}
+
 static uint32_t poly_word(int i) { return g_rr.poly[i & 0x7fff]; }
 
 /* Widescreen: the game's full-screen effects (Cyber Commando's hit flash) reach the picture's edges. The flash is a quad facing the
@@ -363,6 +412,7 @@ void rr_gl_prepare(bool slave_active)
         eng_walk_list(poly_word, &cfg, push_quad, NULL);
     }
     eng_quad_sort(qbuf, qn, 0);
+    join_corners();
     { static int want = -1, n;                          /* RR_CLIPLOG=<n>: the distinct viewport clip windows of screen update n */
       if (want < 0) { const char *e = getenv("RR_CLIPLOG"); want = e ? atoi(e) : 0; }
       if (want && n + 1 == want) {                       /* per priority band: how many quads and where (the HUD's polygons are the small bands) */
