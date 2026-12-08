@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/header.png" alt="Polygonizer: Namco's 1990s 3D arcade games, native on a PC" width="100%">
+  <img src="docs/images/header.jpg" alt="Polygonizer: Namco's 1990s 3D arcade games, native on a PC" width="100%">
 </p>
 
 <p align="center">
@@ -106,48 +106,57 @@ grown into a way to **keep other Namco machines of that era running** with a mod
 
 ## The games
 
-**Linked** means cabinets on the network play together, as the original boards did over their link cable.
-**New** means the game is not in the original project: this fork ported it.
-**PantaRei** means the port comes from [PantaRei1983's fork](https://github.com/PantaRei1983/namco2x-decompile-custom), merged in.
-Sorted by board, oldest first (System 21, System 22, Super 22, Gorgon, System 23, Super System 23), then by name.
+Every game is grouped by its board, oldest board first, then sorted by name.
 
-| Game | Year | Board | Cabinets | |
-|---|---|---|---|---|
-| **Air Combat** | 1992 | System 21 | 1 | **New** port; the original jet-fighter game, before Air Combat 22 |
-| **Cyber Sled** | 1993 | System 21 | 2, linked | Hover-tank battles; **cabinet link** is new (the original links only online) |
-| **Driver's Eyes** | 1990 | System 21 | 1, three screens | **New** port; formula racing across three monitors from one PC |
-| **Solvalou** | 1991 | System 21 | 1 | **New** port; Xevious in 3D, with the deluxe cabinet's overhead panel and light bar |
-| **Starblade** | 1991 | System 21 | 1 | **New** port; space-battle gun game, with cabinet lamps and vibration |
-| **Winning Run** | 1988 | System 21 | 1 | **New** port; Namco's first polygon racer |
-| **Winning Run Suzuka Grand Prix** | 1989 | System 21 | linked | **New** port |
-| **Winning Run '91** | 1991 | System 21 | linked | **New** port |
-| **Ace Driver** | 1994 | System 22 | linked | Linked races; the link is **new** (the original project's build plays solo). More than 4 cabinets is experimental |
-| **Ace Driver: Victory Lap** | 1996 | System 22 | up to 4, linked | **New** port. Up to 8 is in the code but not yet reliable |
-| **Cyber Commando** | 1994 | System 22 | 2, linked | Robot battles; the link is **new** |
-| **Cyber Cycles** | 1995 | System 22 | up to 4, linked | **New** port |
-| **Rave Racer** | 1995 | System 22 | up to 4, linked | Linked races |
-| **Ridge Racer** | 1993 | System 22 | 1 | **PantaRei** port; the first Ridge Racer |
-| **Ridge Racer 2** | 1994 | System 22 | up to 4, linked | **New** port |
-| **Air Combat 22** | 1995 | Super 22 | 1 | **New** port; jet-fighter missions |
-| **Alpine Racer** | 1995 | Super 22 | 1 | **New** port |
-| **Alpine Racer 2** | 1996 | Super 22 | 2, linked | **New** port; head-to-head races, party mode |
-| **Alpine Surfer** | 1996 | Super 22 | 1 | **New** port |
-| **Aqua Jet** | 1996 | Super 22 | 1 | **New** port |
-| **Armadillo Racing** | 1997 | Super 22 | up to 4, linked | Trackball racing; the link is **new** |
-| **Dirt Dash** | 1995 | Super 22 | 1 | The original project's game, built here from its 0.10.3 source |
-| **Prop Cycle** | 1996 | Super 22 | 1 | The original project's game, built here from its 0.10.3 source |
-| **Time Crisis** | 1995 | Super 22 | 1 | The original project's game, built here from its 0.10.3 source |
-| **Tokyo Wars** | 1996 | Super 22 | up to 4, linked | Team tank battles |
-| **Final Furlong** | 1997 | Gorgon (System 23 family) | up to 4, linked | **New** port; horse racing on a rocking horse |
-| **Rapid River** | 1997 | Gorgon (System 23 family) | 1 | **New** port; white-water rafting |
-| **Crisis Zone** | 1999 | System 23 | 1 | Built by this fork, with widescreen and graphics fixes |
-| **Downhill Bikers** | 1997 | System 23 | 1 | **PantaRei** port; mountain-bike racing |
-| **Gunmen Wars** | 1998 | System 23 + GMEN | up to 3, linked | **New** port; team shoot-outs, NamCam photo from a webcam, party mode |
-| **Motocross Go!** | 1997 | System 23 | 1 | Motocross racing, three courses and two bikes; the original project's game on this fork's System 23 engine |
-| **Panic Park** | 1998 | System 23 | 1, two players | **PantaRei** port; party mini-games |
-| **Time Crisis II** | 1997 | System 23 | 2, the twin cabinet | Left and right sides linked for two players; party mode |
-| **500 GP** | 1998 | Super System 23 | up to 4, linked | **PantaRei** port; motorbike Grand Prix racing |
-| **Angler King** | 1998 | Super System 23 | 1 | Sea fishing with rod and reel; its captions are redrawn in English in the game's own style; the original project's game on this fork's System 23 engine |
+<p>
+  <img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"> ported in Polygonizer &nbsp; <img src="https://img.shields.io/badge/PantaRei1983-8957e5?style=flat-square" alt="From PantaRei1983's fork"> from <a href="https://github.com/PantaRei1983/namco2x-decompile-custom">PantaRei1983's fork</a>, merged in &nbsp; <img src="https://img.shields.io/badge/original_project-6e7681?style=flat-square" alt="From the original project"> from spacestate1's original project
+  <br><img src="https://img.shields.io/badge/link-up_to_4-1f6feb?style=flat-square" alt="Link: up to 4"> cabinets on the network play together, as the original boards did over their link cable
+</p>
+
+<table>
+  <tr><th align="left">Game</th><th>Year</th><th align="left">Play</th><th align="left">From</th><th align="left">Notes</th></tr>
+  <tr><th colspan="5" align="left"><br>System 21 <sub>· Namco's first polygon board, 1988 to 1993 · 8 games</sub></th></tr>
+  <tr><td><b>Air Combat</b></td><td>1992</td><td><sub>1 cabinet</sub></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>The original jet-fighter game, before Air Combat 22</td></tr>
+  <tr><td><b>Cyber Sled</b></td><td>1993</td><td><img src="https://img.shields.io/badge/link-2-1f6feb?style=flat-square" alt="Link: 2"></td><td><img src="https://img.shields.io/badge/original_project-6e7681?style=flat-square" alt="From the original project"></td><td>Hover-tank battles; the cabinet link is new (the original links only online)</td></tr>
+  <tr><td><b>Driver's Eyes</b></td><td>1990</td><td><sub>1 cabinet, 3 screens</sub></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>Formula racing across three monitors from one PC</td></tr>
+  <tr><td><b>Solvalou</b></td><td>1991</td><td><sub>1 cabinet</sub></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>Xevious in 3D, with the deluxe cabinet's overhead panel and light bar</td></tr>
+  <tr><td><b>Starblade</b></td><td>1991</td><td><sub>1 cabinet</sub></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>Space-battle gun game, with cabinet lamps and vibration</td></tr>
+  <tr><td><b>Winning Run</b></td><td>1988</td><td><sub>1 cabinet</sub></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>Namco's first polygon racer</td></tr>
+  <tr><td><b>Winning Run '91</b></td><td>1991</td><td><img src="https://img.shields.io/badge/link-linked-1f6feb?style=flat-square" alt="Link: linked"></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>Formula racing</td></tr>
+  <tr><td><b>Winning Run Suzuka Grand Prix</b></td><td>1989</td><td><img src="https://img.shields.io/badge/link-linked-1f6feb?style=flat-square" alt="Link: linked"></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>Formula racing at Suzuka</td></tr>
+  <tr><th colspan="5" align="left"><br>System 22 <sub>· 1993 to 1996 · 7 games</sub></th></tr>
+  <tr><td><b>Ace Driver</b></td><td>1994</td><td><img src="https://img.shields.io/badge/link-up_to_4-1f6feb?style=flat-square" alt="Link: up to 4"></td><td><img src="https://img.shields.io/badge/original_project-6e7681?style=flat-square" alt="From the original project"></td><td>The link is new (the original's build plays solo); more than 4 is experimental</td></tr>
+  <tr><td><b>Ace Driver: Victory Lap</b></td><td>1996</td><td><img src="https://img.shields.io/badge/link-up_to_4-1f6feb?style=flat-square" alt="Link: up to 4"></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>Up to 8 is in the code but not yet reliable</td></tr>
+  <tr><td><b>Cyber Commando</b></td><td>1994</td><td><img src="https://img.shields.io/badge/link-2-1f6feb?style=flat-square" alt="Link: 2"></td><td><img src="https://img.shields.io/badge/original_project-6e7681?style=flat-square" alt="From the original project"></td><td>Robot battles; the link is new</td></tr>
+  <tr><td><b>Cyber Cycles</b></td><td>1995</td><td><img src="https://img.shields.io/badge/link-up_to_4-1f6feb?style=flat-square" alt="Link: up to 4"></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>Motorbike racing</td></tr>
+  <tr><td><b>Rave Racer</b></td><td>1995</td><td><img src="https://img.shields.io/badge/link-up_to_4-1f6feb?style=flat-square" alt="Link: up to 4"></td><td><img src="https://img.shields.io/badge/original_project-6e7681?style=flat-square" alt="From the original project"></td><td>Linked races</td></tr>
+  <tr><td><b>Ridge Racer</b></td><td>1993</td><td><sub>1 cabinet</sub></td><td><img src="https://img.shields.io/badge/PantaRei1983-8957e5?style=flat-square" alt="From PantaRei1983's fork"></td><td>The first Ridge Racer</td></tr>
+  <tr><td><b>Ridge Racer 2</b></td><td>1994</td><td><img src="https://img.shields.io/badge/link-up_to_4-1f6feb?style=flat-square" alt="Link: up to 4"></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>Two extra camera views</td></tr>
+  <tr><th colspan="5" align="left"><br>Super System 22 <sub>· 1995 to 1997 · 10 games</sub></th></tr>
+  <tr><td><b>Air Combat 22</b></td><td>1995</td><td><sub>1 cabinet</sub></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>Jet-fighter missions</td></tr>
+  <tr><td><b>Alpine Racer</b></td><td>1995</td><td><sub>1 cabinet</sub></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>Skiing; builds from any of MAME's sets</td></tr>
+  <tr><td><b>Alpine Racer 2</b></td><td>1996</td><td><img src="https://img.shields.io/badge/link-2-1f6feb?style=flat-square" alt="Link: 2"></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>Head-to-head races, party mode</td></tr>
+  <tr><td><b>Alpine Surfer</b></td><td>1996</td><td><sub>1 cabinet</sub></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>Snowboarding</td></tr>
+  <tr><td><b>Aqua Jet</b></td><td>1996</td><td><sub>1 cabinet</sub></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>Jet-ski racing</td></tr>
+  <tr><td><b>Armadillo Racing</b></td><td>1997</td><td><img src="https://img.shields.io/badge/link-up_to_4-1f6feb?style=flat-square" alt="Link: up to 4"></td><td><img src="https://img.shields.io/badge/original_project-6e7681?style=flat-square" alt="From the original project"></td><td>Trackball racing; the link is new</td></tr>
+  <tr><td><b>Dirt Dash</b></td><td>1995</td><td><sub>1 cabinet</sub></td><td><img src="https://img.shields.io/badge/original_project-6e7681?style=flat-square" alt="From the original project"></td><td>Off-road racing</td></tr>
+  <tr><td><b>Prop Cycle</b></td><td>1996</td><td><sub>1 cabinet</sub></td><td><img src="https://img.shields.io/badge/original_project-6e7681?style=flat-square" alt="From the original project"></td><td>Pedal-powered flight; full attract mode and working replays</td></tr>
+  <tr><td><b>Time Crisis</b></td><td>1995</td><td><sub>1 cabinet</sub></td><td><img src="https://img.shields.io/badge/original_project-6e7681?style=flat-square" alt="From the original project"></td><td>Gun game</td></tr>
+  <tr><td><b>Tokyo Wars</b></td><td>1996</td><td><img src="https://img.shields.io/badge/link-up_to_4-1f6feb?style=flat-square" alt="Link: up to 4"></td><td><img src="https://img.shields.io/badge/original_project-6e7681?style=flat-square" alt="From the original project"></td><td>Team tank battles; where this project started</td></tr>
+  <tr><th colspan="5" align="left"><br>Gorgon <sub>· the early System 23 family, 1997 · 2 games</sub></th></tr>
+  <tr><td><b>Final Furlong</b></td><td>1997</td><td><img src="https://img.shields.io/badge/link-up_to_4-1f6feb?style=flat-square" alt="Link: up to 4"></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>Horse racing on a rocking horse</td></tr>
+  <tr><td><b>Rapid River</b></td><td>1997</td><td><sub>1 cabinet</sub></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>White-water rafting</td></tr>
+  <tr><th colspan="5" align="left"><br>System 23 <sub>· 1997 to 1999 · 6 games</sub></th></tr>
+  <tr><td><b>Crisis Zone</b></td><td>1999</td><td><sub>1 cabinet</sub></td><td><img src="https://img.shields.io/badge/original_project-6e7681?style=flat-square" alt="From the original project"></td><td>Gun game; widescreen and graphics fixes</td></tr>
+  <tr><td><b>Downhill Bikers</b></td><td>1997</td><td><sub>1 cabinet</sub></td><td><img src="https://img.shields.io/badge/PantaRei1983-8957e5?style=flat-square" alt="From PantaRei1983's fork"></td><td>Mountain-bike racing</td></tr>
+  <tr><td><b>Gunmen Wars</b></td><td>1998</td><td><img src="https://img.shields.io/badge/link-up_to_3-1f6feb?style=flat-square" alt="Link: up to 3"></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>Team shoot-outs (System 23 + GMEN), NamCam photo from a webcam, party mode</td></tr>
+  <tr><td><b>Motocross Go!</b></td><td>1997</td><td><sub>1 cabinet</sub></td><td><img src="https://img.shields.io/badge/original_project-6e7681?style=flat-square" alt="From the original project"></td><td>Three courses and two bikes, on this project's System 23 engine</td></tr>
+  <tr><td><b>Panic Park</b></td><td>1998</td><td><sub>1 cabinet, 2 players</sub></td><td><img src="https://img.shields.io/badge/PantaRei1983-8957e5?style=flat-square" alt="From PantaRei1983's fork"></td><td>Party mini-games</td></tr>
+  <tr><td><b>Time Crisis II</b></td><td>1997</td><td><img src="https://img.shields.io/badge/link-twin_cabinet-1f6feb?style=flat-square" alt="Link: twin cabinet"></td><td><img src="https://img.shields.io/badge/original_project-6e7681?style=flat-square" alt="From the original project"></td><td>Left and right sides linked for two players; party mode</td></tr>
+  <tr><th colspan="5" align="left"><br>Super System 23 <sub>· 1998 · 2 games</sub></th></tr>
+  <tr><td><b>500 GP</b></td><td>1998</td><td><img src="https://img.shields.io/badge/link-up_to_4-1f6feb?style=flat-square" alt="Link: up to 4"></td><td><img src="https://img.shields.io/badge/PantaRei1983-8957e5?style=flat-square" alt="From PantaRei1983's fork"></td><td>Motorbike Grand Prix racing</td></tr>
+  <tr><td><b>Angler King</b></td><td>1998</td><td><sub>1 cabinet</sub></td><td><img src="https://img.shields.io/badge/original_project-6e7681?style=flat-square" alt="From the original project"></td><td>Sea fishing with rod and reel; captions redrawn in English in the game's own style</td></tr>
+</table>
 
 Every linked game has been tested linking several copies on one PC. Tokyo Wars, Rave Racer, Cyber Cycles,
 Time Crisis II and Gunmen Wars have also been tested linking across three real PCs.
