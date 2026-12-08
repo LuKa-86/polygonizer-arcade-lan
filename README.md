@@ -155,6 +155,9 @@ Time Crisis II and Gunmen Wars have also been tested linking across three real P
 
 ### The cabinet link (all new in this fork)
 
+<details>
+<summary><b>Show the cabinet link features</b> (12 games, finds the other cabinets by itself, link lights, LAN test kit)</summary>
+
 - **A local-network link** for 12 games, modelled on Namco's own link chips (the C139 on System 21/22, the C422 on
   System 23 and on Final Furlong's Gorgon board, where it makes a ring of up to 4 cabinets, the GMEN board's FireWire
   link for Gunmen Wars). The games run their original link code unchanged.
@@ -172,11 +175,16 @@ Time Crisis II and Gunmen Wars have also been tested linking across three real P
 - **LAN test kit:** three .bat files that run a test on every PC, collect the logs on one PC and print a plain report
   (linked or not, one-way links, lost links, link quality, a PC running too slow).
 
+</details>
+
 <p align="center">
   <img src="docs/images/tokyowar-link-4cab.jpg" alt="Tokyo Wars: the four cabinets' screens during one linked battle" width="80%">
 </p>
 
 ### Running in a cabinet
+
+<details>
+<summary><b>Show what makes it cabinet-ready</b> (launcher, start at power-on, arcade mode, party modes)</summary>
 
 - **A full-screen launcher** (`Polygonizer.exe`) for every game, driven by keyboard, controller or mouse.
 - **Link play only when you ask for it**: **Full screen** and **Window** always play on their own. A game's **Link**
@@ -191,7 +199,12 @@ Time Crisis II and Gunmen Wars have also been tested linking across three real P
   picture and a replayable capture of a glitch. A crash keeps its recording and log.
 - **Party modes:** 2 or 4 players on one PC, split screen, a controller each.
 
+</details>
+
 ### Game fixes
+
+<details>
+<summary><b>Show the game fixes</b> (Victory Lap, Air Combat 22, Crisis Zone, Gunmen Wars, Angler King, engines)</summary>
 
 - **Victory Lap:** collision tables and race crashes fixed; test mode works; the rev needle is no longer dimmed.
 - **Air Combat 22:** crashes in attract, at mission end and after the mission 2 refuel fixed; stuck sprites fixed; pitch
@@ -206,7 +219,12 @@ Time Crisis II and Gunmen Wars have also been tested linking across three real P
   polygons drawn.
 - **Menus:** quick clicks and touchpad taps are no longer lost; a controller's D-pad moves one row, not two.
 
+</details>
+
 ### New games, texture filters and fixes from PantaRei1983's fork
+
+<details>
+<summary><b>Ridge Racer</b>: new port, fully playable</summary>
 
 - **Ridge Racer (new port, System 22) -- fully playable:** MAME's `ridgerac` set (World, RR2 Ver.B), on the Ridge Racer 2 / Rave Racer runtime, with the
   master DSP and sound MCU interpreted (as Victory Lap). Two fixes it needed, shared by every 68020 port:
@@ -230,6 +248,11 @@ Time Crisis II and Gunmen Wars have also been tested linking across three real P
   <img width="80%" alt="Ridge Racer Start" src="docs/images/ridgeracer-start-race-widescreen.png" />
   <img width="80%" alt="Ridge Racer Ingame" src="docs/images/ridgeracer-ingame-race-widescreen.png" />
   </p>
+
+</details>
+<details>
+<summary><b>Panic Park</b>: new port, fully playable</summary>
+
 - **Panic Park (new port, System 23) -- fully playable:** every mini-game runs to the end with the arcade's picture and sound;
   only a few very minor graphics glitches remain. In widescreen, UFO Panic's night sky (a flat picture painted for 4:3)
   is stretched to fill the wide screen instead of leaving black bars at the sides, and the stone frame of the Panic King
@@ -256,6 +279,11 @@ Time Crisis II and Gunmen Wars have also been tested linking across three real P
   <img width="80%" alt="Balloon Panic Stage" src="docs/images/panicpark_balloon_panic_stage_widescreen.png" />
   <img width="80%" alt="Ring Panic Stage" src="docs/images/panicpark_ring_panic_stage_widescreen.png" />
   </p>
+
+</details>
+<details>
+<summary><b>Downhill Bikers</b>: new port, fully playable</summary>
+
 - **Downhill Bikers (new port, System 23) -- fully playable:** boots, runs the whole attract mode (title, How to
   Play, the Course Preview with its full HUD and messages, the rankings) and a race from coin to finish, with the in-race HUD
   (rest time, position, speed, the course bar, the section messages). Decompiled from MAME's `downhillu` set (US, DH3 Ver. A
@@ -285,6 +313,11 @@ Time Crisis II and Gunmen Wars have also been tested linking across three real P
   <img width="80%" alt="Downhill Bikers Title" src="docs/images/downhill_title.png" />
   <img width="80%" alt="Downhill Bikers Ingame" src="docs/images/downhill_ingame.png" />
   </p>
+
+</details>
+<details>
+<summary><b>3D texture filter</b>: bilinear, trilinear and anisotropic filtering</summary>
+
 - **3D texture filter (Display > 3D texture filter)** for every textured game: **Off, Bilinear, Sharp bilinear, Trilinear,
   Sharp trilinear**, with **anisotropic filtering 2x / 4x / 8x / 16x** in the trilinear modes. Only the 3D polygons are
   filtered: the HUD, the text layer and the 2D sprites stay sharp. It replaces the Texture smoothing switch: Alpine
@@ -299,6 +332,11 @@ Time Crisis II and Gunmen Wars have also been tested linking across three real P
     (corners at different depths: Final Furlong's horses and saddle-cloth numbers); flat screen panels stay sharp. Environment: `S23_TEX_FILTER`,
     `S23_TEX_ANISO`.
   - Rave Racer has its own Display rows for the same filters. Cyber Sled has no textures, so no filter rows.
+
+</details>
+<details>
+<summary><b>Effects</b>: smoothing for 2D effect sprites</summary>
+
 - **Effects (Display > Effects):** smoothing for the 2D effect sprites of Air Combat 22 (smoke and explosions), Cyber Commando
   (smoke and explosions), Dirt Dash (dust, mud, spray and a softer headlight glow on the car select screen), Prop Cycle, Time Crisis,
   Tokyo Wars (smoke, fire, sparks), Armadillo Racing (dust), Alpine Racer 2 (the snow spray, ice chips and clumps of earth
@@ -316,6 +354,11 @@ Time Crisis II and Gunmen Wars have also been tested linking across three real P
   <img width="80%" alt="Rapid River with no filter (Original Arcade)" src="docs/images/rapidriver-no-filter.png" />
   <img width="80%" alt="Rapid River with trilinear + 16x anisotropic filtering" src="docs/images/rapidriver-with-filter.png" />
   </p>
+
+</details>
+<details>
+<summary><b>Crisis Zone and Prop Cycle</b>: fixes</summary>
+
 - **Crisis Zone:**
   - The zone select's beam counter is read in System 23 Evolution 2's format (a line count from the start of vblank),
     so the game's own wait puts the ticker's scroll on the ticker rows only. This replaces the fixed row cut-off.
@@ -337,6 +380,11 @@ Time Crisis II and Gunmen Wars have also been tested linking across three real P
 - **Prop Cycle: no more flickering fountain spray and black river in the attract's ranking flight over the town** (before the
   Savior of Solitar plate): the water surface's animation frame was read wrongly (a 68020 memory-indirect address), so it
   cycled through other water models -- spray, flow, nothing -- instead of its eight still-water frames.
+
+</details>
+<details>
+<summary><b>Ridge Racer 2</b>: fixes and two extra camera views</summary>
+
 - **Ridge Racer 2:** the lap time no longer gains a minute (the 68000 X flag in the lifted code).
 - **Ridge Racer 2:** the test menu's GAME OPTIONS and COIN OPTIONS change again (gas held, wheel left / right) and are saved when the
   Test switch goes off: the four `cmp2.b` of the lifted code read their bounds from a wrong address, so every step "wrapped" and the
@@ -358,6 +406,11 @@ Time Crisis II and Gunmen Wars have also been tested linking across three real P
 - **Ridge Racer 2 / Rave Racer (and every System 22 / Super System 22 sub-window): the rear-view mirror stays inside its
   frame.** The picture spilled one pixel past the frame on the left and top: the window's edges kept their half pixel
   (`engine/slave_list.c`), where MAME holds them as whole pixels. Now the same as MAME at every resolution and in 4:3 or 16:9.
+
+</details>
+<details>
+<summary><b>More fixes</b>: Motocross Go!, Alpine Racer and Alpine Surfer, Super 22 sprites and widescreen, Air Combat 22, Victory Lap, Gunmen Wars, Linux builds</summary>
+
 - **Motocross Go! improvements**: 
    - **The attract film plays**: The film is in the data ROM (0x08D00000-0x08FC5490, 266 compressed frames); the game decodes it into the C361 character RAM "while the beam counter < 485" from just after vblank. On this board the counter is a plain line count from vblank (as on System 23 Evolution 2), not MAME's line * 2 | vblank, where it already read 960 and nothing was ever decoded (black in MAME too): beam_plain. The letter masks are colour-mode-1 polygons that stay over the text layer (MAME's direct-polygon rule): cmode1_over_text. Both flags are off for every other game.
    - **Bank and Steering on separate axes, with the whole range**.
@@ -402,6 +455,8 @@ Time Crisis II and Gunmen Wars have also been tested linking across three real P
   and `gunwarsa` (Japan, GM1 Ver. A); the program is translated from the one you have (`GW_SET=gunwarsj gunwars/build.sh ...` picks
   one when you have several).
 
+</details>
+
 ## Setting up
 
 1. Build the games and the launcher (below), then put the package together:
@@ -437,6 +492,9 @@ of `gunwars.cfg`); the game's **Network** page in its Esc menu edits them. The l
 
 ## Version history
 
+<details>
+<summary><b>Show the version history</b></summary>
+
 - **0.10.3, later** (November 2026): **Rapid River** and **Final Furlong** (Namco Gorgon) ports. The launcher's **Link play** switch (off by
   default), controller fixes in every game (triggers can be bound and stay analogue on pedals; the left stick moves
   through menus; pad Start skips the link wait), the launcher opens games in front and in a real window, sharper logos.
@@ -459,6 +517,8 @@ of `gunwars.cfg`); the game's **Network** page in its Esc menu edits them. The l
 - **0.5.4**: the frame timing choice.
 - **0.4.0**: the first Arcade LAN: Tokyo Wars and Rave Racer, the Network page, Find cabinets, the safety net.
 
+</details>
+
 ## Known issues
 
 - Rare: when a cabinet is switched off without warning, the others may show a link blip of about a third of a second
@@ -470,6 +530,9 @@ of `gunwars.cfg`); the game's **Network** page in its Esc menu edits them. The l
   demo shows in 4:3.
 
 ## Building
+<details>
+<summary><b>Show how to build</b> (Windows with MSYS2, Linux)</summary>
+
 
 On Windows, in an MSYS2 *MINGW64* shell with `mingw-w64-x86_64-toolchain`, `-cmake`, `-ninja`, `-pkgconf`, `-SDL2`,
 `-zlib`, `-python` and `-python-numpy` installed. Each game's ROM files must be unpacked in its `extracted/` folder first:
@@ -500,6 +563,8 @@ The new 68020 ports are translated from each game's own program with Ghidra and 
 `gunwars/tools/regen.sh`); their `tools/import.sh` / `regen.sh` need `N22TOOLS` set to the folder with Ghidra and a JDK.
 The link tests run four copies on one PC over 127.0.0.1, with network faults injected:
 `tokyowar/tools/link_tests.sh` and `raverace/tools/link_tests.sh` (`gather`, `missing`, `bad`, `skew`, `crash`).
+
+</details>
 
 ## Licence and legal
 
