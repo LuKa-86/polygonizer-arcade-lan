@@ -1,13 +1,13 @@
 <p align="center">
-  <img src="docs/images/arcade-lan-header.jpg" alt="Polygonizer - four linked Tokyo Wars cabinets" width="100%">
+  <img src="docs/images/header.png" alt="Polygonizer: Namco's 1990s 3D arcade games, native on a PC" width="100%">
 </p>
 
-<h1 align="center">Polygonizer</h1>
-
 <p align="center">
-  <b>Namco's 1990s 3D arcade games, running natively on a PC.</b><br>
-  Built to put a modern PC in place of a failing board inside a real cabinet, with linked cabinets racing and
-  fighting each other over a network the way the original boards did over their link cable.
+  <b>Polygonizer brings the work of several projects together in one place:</b> spacestate1's rebuilt games, the
+  ports from this project and from PantaRei1983's fork, all behind one launcher, plus linked cabinets, widescreen,
+  texture filters and cabinet extras. It is built to put a modern PC in place of a failing board inside a real cabinet,
+  with linked cabinets racing and fighting each other over a network the way the original boards did over their
+  link cable.
 </p>
 
 <p align="center">
@@ -79,8 +79,9 @@ repository contains no ROMs or game data.
 natively on a PC, and all of that groundwork is spacestate1's. Huge respect and thanks: please star and support
 [the original project](https://github.com/spacestate1/namco22-decompile), and use it for playing at home or online.
 
-- **This fork** puts the games into real cabinets: a PC in place of the boards, linked cabinets over a wired network,
-  and the cabinet starting by itself at power-on. It adds the System 21 games (Starblade, Solvalou, Air Combat,
+- **This project** began as a LAN fork of namco22-decompile, made to link real cabinets: a PC in place of the boards,
+  linked cabinets over a wired network, and the cabinet starting by itself at power-on. That was the start; it has
+  since grown into Polygonizer, which gathers every game into one launcher and adds the System 21 games (Starblade, Solvalou, Air Combat,
   Driver's Eyes, the three Winning Runs), the Gorgon games (Rapid River, Final Furlong), Gunmen Wars, every Super System
   22 game (Air Combat 22, Alpine Racer, Alpine Racer 2, Alpine Surfer, Aqua Jet, Cyber Cycles), Ace Driver: Victory Lap
   and Ridge Racer 2.
@@ -515,7 +516,7 @@ of `gunwars.cfg`); the game's **Network** page in its Esc menu edits them. The l
 - **0.9.0**: Time Crisis II twin-cabinet link, link lights for every game.
 - **0.7.0**: party mode, *Arcade mode*.
 - **0.5.4**: the frame timing choice.
-- **0.4.0**: the first Arcade LAN: Tokyo Wars and Rave Racer, the Network page, Find cabinets, the safety net.
+- **0.4.0**: the first version, then called Arcade LAN: Tokyo Wars and Rave Racer, the Network page, Find cabinets, the safety net.
 
 </details>
 
@@ -581,7 +582,13 @@ of Bandai Namco Entertainment Inc. You need your own legally obtained copy of ea
 - **[spacestate1](https://github.com/spacestate1)** for [namco22-decompile](https://github.com/spacestate1/namco22-decompile),
   the rebuilt games this fork is built on, and the long reverse-engineering work behind them. This fork would not exist
   without it. Their README is kept in [docs/ORIGINAL_README.md](docs/ORIGINAL_README.md).
-- **[LuKa-86](https://github.com/LuKa-86)** for [LAN VERSION](https://github.com/LuKa-86/namco22-arcade-lan) of namco22-decompile, and decompiled Ace Driver: Victory Lap, Gunmen Wars, Final Furlong, Rapid River and all other Super System 22 games.
+- **[LuKa-86](https://github.com/LuKa-86)** for Polygonizer itself. It started as a LAN fork of namco22-decompile, to
+  link real cabinets over a network, and grew into this: every game gathered behind one launcher, the cabinet link,
+  and the ports of the System 21 games, Ace Driver: Victory Lap, Gunmen Wars, Final Furlong, Rapid River, Ridge Racer 2
+  and all the other Super System 22 games.
+- **[PantaRei1983](https://github.com/PantaRei1983)** for [namco2x-decompile-custom](https://github.com/PantaRei1983/namco2x-decompile-custom),
+  merged into Polygonizer: the ports of Ridge Racer, Panic Park, Downhill Bikers and 500 GP, the 3D texture filters
+  and 2D effect smoothing, and a run of game fixes (Prop Cycle's attract mode and replays among them).
 - **Claude** (Anthropic's AI, through Claude Code) wrote the fork's changes, the new ports and the launcher.
 - [MAME](https://www.mamedev.org) served as the reference for how the boards behave, and [Ghidra](https://ghidra-sre.org)
   made the analysis of the games' programs possible.
