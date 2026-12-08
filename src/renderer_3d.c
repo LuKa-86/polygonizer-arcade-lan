@@ -1330,6 +1330,43 @@ static void geohw_draw_text(void)
 static GLuint spr_item_tex;
 static uint8_t *spr_item_buf;
 
+/* An EFFECT sprite with the smoothing option on (Display > Effects filter): its pixels were sampled bilinearly by sprite_render_item (engine/sprite_hw.c);
+ * here it goes to a LINEAR texture, premultiplied and padded by a transparent texel, and is blended premultiplied. */
+static GLuint spr_fx_tex;
+static uint8_t *spr_fx_buf;
+static void geohw_draw_effect_sprite(const sprite_item *it)
+{
+    const int TW = SPR_W + 2, TH = SPR_H + 2;
+    if (!spr_fx_buf && !(spr_fx_buf = malloc((size_t)TW * TH * 4))) return;
+    sprite_pad_premul(spr_item_buf, it->w, it->h, spr_fx_buf);
+    if (!spr_fx_tex) {
+        glGenTextures(1, &spr_fx_tex);
+        glBindTexture(GL_TEXTURE_2D, spr_fx_tex);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, TW, TH, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    } else glBindTexture(GL_TEXTURE_2D, spr_fx_tex);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, it->w + 2, it->h + 2, GL_RGBA, GL_UNSIGNED_BYTE, spr_fx_buf);
+    const float u0 = 1.0f / TW, u1 = (float)(it->w + 1) / TW, v0 = 1.0f / TH, v1 = (float)(it->h + 1) / TH;
+    glEnable(GL_TEXTURE_2D);
+    glDisable(GL_ALPHA_TEST);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+    glBegin(GL_QUADS);
+    glTexCoord2f(u0, v0); glVertex2f(it->x0,          it->y0);
+    glTexCoord2f(u1, v0); glVertex2f(it->x0 + it->w,  it->y0);
+    glTexCoord2f(u1, v1); glVertex2f(it->x0 + it->w,  it->y0 + it->h);
+    glTexCoord2f(u0, v1); glVertex2f(it->x0,          it->y0 + it->h);
+    glEnd();
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDisable(GL_BLEND);
+    glEnable(GL_ALPHA_TEST);
+    glDisable(GL_TEXTURE_2D);
+}
+
 static void geohw_draw_sprite_item(const sprite_state *st, const sprite_item *it)
 {
     if (!spr_item_buf) {
@@ -1338,6 +1375,7 @@ static void geohw_draw_sprite_item(const sprite_state *st, const sprite_item *it
     }
     sprite_render_item(st, &g_fog, it, spr_item_buf, 1);
     spr_px += it->w * it->h;
+    if (sprite_item_smooth(it)) { geohw_draw_effect_sprite(it); return; }   /* the dust / mud / spray option: a linear texture */
 
     if (!spr_item_tex) {
         glGenTextures(1, &spr_item_tex);
@@ -1996,6 +2034,21 @@ static void geohw_flush(void)
       } }
 
     int qi = 0, si = 0;
+    /* the optional 3D texture filter (Display > 3D texture filter, texture_filter in the cfg; ENG_TEX_FILTER=0..4, ENG_TEX_ANISO win for a run) */
+    { static int ef = -2, ea = -2; extern int g_eng_tex_filter, g_eng_tex_filter_setting, g_eng_tex_aniso, g_eng_tex_aniso_setting;
+      extern void tex_bake_set_filtered(int), tex_bake_set_layout(int); /* engine/tex_bake.h (not included: this file has its own texture_pen_lookup) */
+      if (ef == -2) { const char *e = getenv("ENG_TEX_FILTER"); ef = e && *e ? atoi(e) : -1; if (ef > 4) ef = 4; }
+      if (ea == -2) { const char *e = getenv("ENG_TEX_ANISO"); ea = e && *e ? atoi(e) : -1; }
+      g_eng_tex_filter = ef >= 0 ? ef : (g_eng_tex_filter_setting < 0 ? 0 : g_eng_tex_filter_setting > 4 ? 4 : g_eng_tex_filter_setting);   /* 0 off, 1 bilinear, 2 sharp bilinear, 3 trilinear, 4 sharp trilinear */
+      g_eng_tex_aniso = g_eng_tex_filter >= 3 ? (ea >= 0 ? ea : g_eng_tex_aniso_setting) : 0;
+      tex_bake_set_layout(g_eng_tex_filter >= 3);                                        /* the mip layout (a no-op while unchanged) */
+      tex_bake_set_filtered(g_eng_tex_filter); }                                         /* bakes made for filtering (a no-op while unchanged) */
+    { /* the effect sprites' smoothing (Display > Effects filter, effects_filter in the cfg; ENG_FX_FILTER=0|1 wins for a run): dust, mud and spray only,
+       * these Prop Cycle sprite tiles -- the gauges, banners, digits and titles stay as the board draws them */
+      static const int fx_tiles[][2] = { { 975, 1182 } };
+      static int ef = -2;
+      if (ef == -2) { const char *e = getenv("ENG_FX_FILTER"); ef = e && *e ? (atoi(e) != 0) : -1; sprite_set_effect_tiles(fx_tiles, 1); }
+      if (ef >= 0) g_sprite_smooth = ef; }
     eng_draw_begin();
     while (qi < geohw_nbuf || si < ni) {
         uint32_t qz = (qi < geohw_nbuf)
@@ -2185,6 +2238,9 @@ static int pc_fog_quad(const geo_quad *q, eng_fog *f)
 /* One quad through the engine's rasteriser (engine/quad_gl.c), with Prop
  * Cycle's board settings: Super 22 fog applied AFTER shading, the mixer's
  * poly fade, and the SEAMTEST coverage probe. */
+/* a polygon that is screen-space HUD, not the world: it stays NEAREST under the 3D texture filter */
+static int pc_nofilter_quad(const geo_quad *q) { return q->direct; }
+
 static void geohw_draw_one(const geo_quad *q)
 {
     if (g_seamtest) {
@@ -2207,6 +2263,7 @@ static void geohw_draw_one(const geo_quad *q)
     cfg.flat_white = g_seamtest;
     cfg.fog_quad = pc_fog_quad;
     cfg.fade_rgb = geohw_fade_rgb;
+    cfg.nofilter_quad = pc_nofilter_quad;
     { static int tc = -1; if (tc < 0) { const char *e = getenv("PROPCYCL_TEXEL_CENTRE"); tc = e ? atoi(e) : 1; }
       cfg.texel_centre = tc; }
     eng_draw_quad(q, &cfg);
@@ -2262,6 +2319,34 @@ static void geohw_view_matrix(int32_t m[3][3])
         }
 }
 
+
+/* THE SAME VIEW AT FULL PRECISION: the same Q15 sines and cosines, the products not truncated back to Q15 at each step (geo_hw.h
+ * mh -- MAME multiplies its matrices in float). Units as geohw_view_matrix's (0x7FFF = 1). */
+static void geohw_view_matrix_d(double m[3][3])
+{
+    extern intptr_t _W[];
+    int32_t sh, ch, sp, cp, sr, cr;
+    q15_sincos((int32_t)(_W[0x0CEC] & 0xFFFF), &sh, &ch);
+    q15_sincos((int32_t)(_W[0x0CE8] & 0xFFFF), &sp, &cp);
+    q15_sincos((int32_t)(_W[0x0CF0] & 0xFFFF), &sr, &cr);
+    double y[3][3] = {{ ch, 0, -sh }, { 0, 0x7FFF, 0 }, { sh, 0, ch }};
+    double p[3][3] = {{ 0x7FFF, 0, 0 }, { 0, cp, sp }, { 0, -sp, cp }};
+    double r[3][3] = {{ cr, sr, 0 }, { -sr, cr, 0 }, { 0, 0, 0x7FFF }};
+    double yp[3][3];
+    for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++)
+        yp[i][j] = (y[i][0] * p[0][j] + y[i][1] * p[1][j] + y[i][2] * p[2][j]) / 32768.0;
+    { const char *e = getenv("PROPCYCL_NO_ROLL");
+      if (e && *e != '0') { memcpy(m, yp, sizeof yp); return; } }
+    for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++)
+        m[i][j] = (yp[i][0] * r[0][j] + yp[i][1] * r[1][j] + yp[i][2] * r[2][j]) / 32768.0;
+}
+static void d_mul3(const double a[3][3], const double b[3][3], double o[3][3])   /* o = a . b / 32768 (o may not alias) */
+{
+    for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++)
+        o[i][j] = (a[i][0] * b[0][j] + a[i][1] * b[1][j] + a[i][2] * b[2][j]) / 32768.0;
+}
+static void d_ident(double m[3][3], double v) { memset(m, 0, 9 * sizeof(double)); m[0][0] = m[1][1] = m[2][2] = v; }
+static void d_from_i(double d[3][3], const int32_t m[3][3]) { for (int i = 0; i < 9; i++) d[i / 3][i % 3] = m[i / 3][i % 3]; }
 
 /* Q15 axis rotations in the oracle's m[src][dst] convention (row-vector:
  * v' = v . M, i.e. vx = x*m[0][0] + y*m[1][0] + z*m[2][0]). */
@@ -2713,6 +2798,10 @@ static void render_object_hw_rot(int code, float px, float py, float pz,
       } }
     geo_view gv;
     memset(&gv, 0, sizeof gv);
+    /* dm / dview: gv.m and gv.viewq at full precision, built step for step beside them (geo_hw.h mh). The Q15/2.14 matrix stepped a
+     * bit at a time while the camera turned and big models -- the terrain chunks -- shook; ENG_GEO_Q15=1 keeps the Q15 path alone */
+    double dm[3][3], dview[3][3];
+    static int geo_q15 = -1; if (geo_q15 < 0) { const char *e = getenv("ENG_GEO_Q15"); geo_q15 = e && *e == '1'; }
     gv.objectshift = g_no_objshift ? 0 : g_obj_shift;   /* see g_obj_shift */
     /* PROPCYCL_GEO_IDENTITY=1: bisect the camera matrix out of the picture.
      * The gate proves the cull logic is right under identity (28/28 vs the
@@ -2720,8 +2809,9 @@ static void render_object_hw_rot(int code, float px, float py, float pz,
      * camera matrix culls 80%, the matrix is the fault. */
     { const char *e = getenv("PROPCYCL_GEO_IDENTITY");
       if (e && *e != '0') { memset(gv.m, 0, sizeof gv.m);
-          gv.m[0][0] = gv.m[1][1] = gv.m[2][2] = 0x7FFF; }
-      else geohw_view_matrix(gv.m); }
+          gv.m[0][0] = gv.m[1][1] = gv.m[2][2] = 0x7FFF; d_ident(dm, 0x7FFF); }
+      else { geohw_view_matrix(gv.m); geohw_view_matrix_d(dm); } }
+    memcpy(dview, dm, sizeof dm);
 
     /* Lighting for the live path.
      *
@@ -2810,12 +2900,14 @@ static void render_object_hw_rot(int code, float px, float py, float pz,
         memset(gv.m, 0, sizeof gv.m);
         gv.m[0][0] = gv.m[1][1] = gv.m[2][2] = 0x7FFE;
         memcpy(gv.viewq, gv.m, sizeof gv.viewq);
+        d_ident(dm, 0x7FFE); d_ident(dview, 0x7FFE);
     } else if (plain_viewport()) {
         /* identity camera for a viewport the game never points a camera at
          * -- see plain_viewport(). MAME's records carry 0x7FFE / 0x7FFC. */
         memset(gv.m, 0, sizeof gv.m);
         gv.m[0][0] = gv.m[1][1] = gv.m[2][2] = 0x7FFE;
         memcpy(gv.viewq, gv.m, sizeof gv.viewq);
+        d_ident(dm, 0x7FFE); d_ident(dview, 0x7FFE);
     }
     /* object rotation first, then the view: v . (Robj . Rview) */
     if (rot || g_prebuilt_rot) {
@@ -2825,6 +2917,7 @@ static void render_object_hw_rot(int code, float px, float py, float pz,
                                   g_rot_ord_override >= 0 ? g_rot_ord_override : g_euler_8002);
         q15_mul3(ro, gv.m, comb);
         memcpy(gv.m, comb, sizeof comb);
+        { double dro[3][3], dc[3][3]; d_from_i(dro, ro); d_mul3(dro, dm, dc); memcpy(dm, dc, sizeof dc); }
         { static int md = 0; if (md < 2) { md++;
             if (propcycl_verbose()) printf("  [MATDBG] composed m=[%d %d %d | %d %d %d | %d %d %d]\n",
                    gv.m[0][0],gv.m[0][1],gv.m[0][2],
@@ -2918,6 +3011,18 @@ static void render_object_hw_rot(int code, float px, float py, float pz,
                 int64_t acc = 0;
                 for (int k = 0; k < 3; k++) acc += (int64_t)pv[k] * (gv.viewq[k][j] >> 1);
                 gv.t[j] = (int32_t)(acc >> 14);
+            }
+            /* with the vertices at full precision (geo_hw.h mh) the translation goes in at the same precision, through the exact view
+             * halved -- the very Q30 integers a terrain chunk's own matrix holds -- times 2P: a corner two chunks share is then the
+             * same exact sum from either chunk (geo_hw.h th), so no seam opens */
+            if (!geo_q15) {
+                int64_t hv[3][3];
+                for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) hv[r][c] = llround(dview[r][c] * 0.5 * 32768.0);
+                gv.th_on = 1;
+                for (int j = 0; j < 3; j++) {
+                    gv.th[j] = 2 * ((int64_t)pv[0] * hv[0][j] + (int64_t)pv[1] * hv[1][j] + (int64_t)pv[2] * hv[2][j]);
+                    gv.t[j] = (int32_t)(gv.th[j] >> 30);
+                }
             }
         }
     }
@@ -3073,6 +3178,7 @@ static void render_object_hw_rot(int code, float px, float py, float pz,
               out[r][c] = (int32_t)(acc >> 15);
           }
           for (r = 0; r < 3; r++) for (c = 0; c < 3; c++) gv.m[r][c] = out[r][c];
+          { double dn[3][3]; for (r = 0; r < 3; r++) for (c = 0; c < 3; c++) dn[r][c] = N[r][c]; d_mul3(dn, dview, dm); }
           /* MEASURED: the halving is still required. Skipping it put the
            * shadow at exactly 2x MAME's width (274 against 136) -- the same
            * Q15 -> 2.14 factor the register records for every other object.
@@ -3092,18 +3198,29 @@ static void render_object_hw_rot(int code, float px, float py, float pz,
               out[r][c] = (int32_t)(acc >> 15);
           }
           for (r = 0; r < 3; r++) for (c = 0; c < 3; c++) gv.m[r][c] = out[r][c];
+          { double dn[3][3], dc[3][3]; for (r = 0; r < 3; r++) for (c = 0; c < 3; c++) dn[r][c] = N[r][c];
+            if (g_nmat_order & 1) d_mul3(dm, dn, dc); else d_mul3(dn, dm, dc);
+            memcpy(dm, dc, sizeof dc); }
       }
-      else if (g_obj_scale != 0x7FFF)
+      else if (g_obj_scale != 0x7FFF) {
           for (r = 0; r < 3; r++) for (c = 0; c < 3; c++)
               gv.m[r][c] = (int32_t)(((int64_t)gv.m[r][c] * g_obj_scale) >> 15);
-      if (!nmat_done)
+          for (r = 0; r < 3; r++) for (c = 0; c < 3; c++) dm[r][c] = dm[r][c] * g_obj_scale / 32768.0;
+      }
+      if (!nmat_done) {
           for (r = 0; r < 3; r++) for (c = 0; c < 3; c++)
               gv.m[r][c] >>= 1;                  /* Q15 -> 2.14 */
+          for (r = 0; r < 3; r++) for (c = 0; c < 3; c++) dm[r][c] *= 0.5;
+      }
       { static int msdone; static double ms; static int mshave;
         if (!msdone) { msdone = 1; const char *e = getenv("PROPCYCL_LIVE_MSCALE");
                        if (e) { ms = atof(e); mshave = 1; } }
-        if (mshave) for (r = 0; r < 3; r++) for (c = 0; c < 3; c++)
-            gv.m[r][c] = (int32_t)(gv.m[r][c] * 2.0 * ms); } }
+        if (mshave) for (r = 0; r < 3; r++) for (c = 0; c < 3; c++) {
+            gv.m[r][c] = (int32_t)(gv.m[r][c] * 2.0 * ms); dm[r][c] *= 2.0 * ms; } }
+      if (!geo_q15) {                            /* the vertices through the full-precision matrix (geo_hw.h mh, Q30) */
+          gv.mh_on = 1;
+          for (r = 0; r < 3; r++) for (c = 0; c < 3; c++) gv.mh[r][c] = llround(dm[r][c] * 32768.0);
+      } }
     /* THE FOCAL LENGTH COMES FROM THE VIEWPORT'S OWN BLOCK. The CPU keeps one
      * 0x80-byte block per viewport below each command list (dsp_w32 in
      * propcycl.h) whose zoom word at +0x38 is the HALF FIELD OF VIEW in 1/64

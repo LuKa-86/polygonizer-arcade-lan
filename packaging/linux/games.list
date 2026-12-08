@@ -1,0 +1,43 @@
+# THE GAMES OF THE LINUX PACKAGES -- one line each, read by every script in packaging/linux/ and by the installed launcher
+# (namco-2x-launch, beside the binaries). Fields, separated by "|":
+#   keys     the launcher's names for it, comma-separated (the first is the main one: "namco-2x-launch KEY")
+#   folder   the game's folder in the source tree ("." = the top: Prop Cycle)
+#   target   its CMake target (the built file: FOLDER/build-linux/TARGET)
+#   bin      the installed file's name (/usr/lib/namco-2x-systems/BIN): a target's name unless two games share it
+#   app      the AppImage's name (APP-x86_64.AppImage) and the Windows-style name
+#   icon     the .desktop / .png / /usr/bin command name (packaging/linux/pkg/ICON.png)
+#   data     its folder under ~/.local/share/namco-2x-systems/ (roms/, settings, scores)
+#   title    the name players see
+#   zips     the MAME ROM zips it needs, space-separated; "a/b" = either one (a set and its clones)
+#   extra    optional zips, copied when present, never asked for
+#   style    how it is started: x = "BIN extracted [--window N]" (System 21 / 22 / Super 22 engines), w = "BIN --window [N]" (the System 23
+#            host and its ports: they find roms/ and extracted/ themselves), p = Prop Cycle (its own options)
+#   desc     the menu entry's comment
+prop,propcycle|.|propcycl|propcycl|PropCycle|propcycle|propcycle|Prop Cycle|propcycl.zip||p|Namco's 1996 arcade flying-bicycle game
+rave,raverace,rr|raverace|rr|rr|RaveRacer|raveracer|raverace|Rave Racer|raverace.zip namcoc74.zip||x|Namco's 1995 arcade racing game
+tokyo,tokyowar,tokyowars,tw|tokyowar|tw|tw|TokyoWars|tokyowars|tokyowar|Tokyo Wars|tokyowar.zip||x|Namco's 1996 arcade tank battle game
+dirt,dirtdash,dd|dirtdash|dd|dd|DirtDash|dirtdash|dirtdash|Dirt Dash|dirtdash.zip|dirtdasha.zip|x|Namco's 1995 arcade off-road racing game
+am,adillor,armadillo,armadilloracing|adillor|am|am|ArmadilloRacing|armadilloracing|adillor|Armadillo Racing|adillor.zip||x|Namco's 1997 arcade trackball racing game
+tc,timecris,timecrisis,crisis|timecris|tc|tc|TimeCrisis|timecrisis|timecris|Time Crisis|timecris.zip||x|Namco's 1995 arcade light-gun game
+ace,acedriver,ad|acedriver|ad|ad|AceDriver|acedriver|acedriver|Ace Driver|acedrive.zip namcoc74.zip||x|Namco's 1994 arcade racing game
+vl,victlap,victorylap|victlap|vl|vl|AceDriverVictoryLap|acedrivervictorylap|victlap|Ace Driver: Victory Lap|victlap.zip namcoc74.zip||x|Namco's 1996 arcade racing game
+rr1,ridgerac,ridgeracer|ridgerac|rg|rg|RidgeRacer|ridgeracer|ridgerac|Ridge Racer|ridgerac.zip namcoc74.zip||x|Namco's 1993 arcade racing game
+r2,ridgera2,ridgeracer2,rr2|ridgera2|r2|r2|RidgeRacer2|ridgeracer2|ridgera2|Ridge Racer 2|ridgera2.zip namcoc74.zip||x|Namco's 1994 arcade racing game
+cc,cybrcomm,cybercommando,commando|cybrcomm|cc|cc|CyberCommando|cybercommando|cybrcomm|Cyber Commando|cybrcomm.zip namcoc74.zip||x|Namco's 1994 arcade robot battle game
+cyc,cybrcycc,cybercycles|cybrcycc|cc|cybrcycc|CyberCycles|cybercycles|cybrcycc|Cyber Cycles|cybrcycc.zip||x|Namco's 1995 arcade motorcycle racing game
+ac,airco22,aircombat,aircombat22|airco22|ac|ac|AirCombat22|aircombat22|airco22|Air Combat 22|airco22b.zip||x|Namco's 1995 arcade flight combat game
+al,alpiner,alpineracer|alpiner|al|al|AlpineRacer|alpineracer|alpiner|Alpine Racer|alpinerd.zip/alpinerc.zip/alpinerjc.zip||x|Namco's 1995 arcade skiing game
+a2,alpinr2,alpineracer2|alpinr2|a2|a2|AlpineRacer2|alpineracer2|alpinr2|Alpine Racer 2|alpinr2b.zip/alpinr2a.zip||x|Namco's 1996 arcade skiing game
+af,alpines,alpinesurfer|alpines|af|af|AlpineSurfer|alpinesurfer|alpines|Alpine Surfer|alpines.zip||x|Namco's 1996 arcade snowboarding game
+aj,aquajet|aquajet|aj|aj|AquaJet|aquajet|aquajet|Aqua Jet|aquajet.zip||x|Namco's 1996 arcade jet-ski racing game
+cs,cybsled,cybersled,sled|cybsled|cs21|cs21|CyberSled|cybersled|cybsled|Cyber Sled|cybsled.zip namcoc67.zip namcoc68.zip||x|Namco's 1993 arcade hover-tank battle game
+rapid,rapidrvr,rapidriver|rapidrvr|rapidrvr|rapidrvr|RapidRiver|rapidriver|rapidrvr|Rapid River|rapidrvr.zip namco_asca1.zip||w|Namco's 1997 arcade rafting game
+ff,finfurl,finalfurlong|finfurl|finfurl|finfurl|FinalFurlong|finalfurlong|finfurl|Final Furlong|finfurl.zip namco_asca1.zip||w|Namco's 1997 arcade horse racing game
+gunmen,gunwars,gunmenwars|gunwars|gunwars|gunwars|GunmenWars|gunmenwars|gunwars|Gunmen Wars|gunwars.zip namco_asca5.zip|gunwarsj.zip gunwarsa.zip|w|Namco's 1998 arcade shooting game
+panic,panicprk,panicpark|panicprk|panicprk|panicprk|PanicPark|panicpark|panicprk|Panic Park|panicprk.zip namco_asca3a.zip||w|Namco's 1998 arcade party game
+dh,downhill,downhillbikers|downhill|downhill|downhill|DownhillBikers|downhillbikers|downhill|Downhill Bikers|downhill.zip namco_asca3.zip|downhillu.zip|w|Namco's 1997 arcade mountain bike racing game
+tc2,timecrs2,timecrisis2,crisis2|tc2|tc2|tc2|TimeCrisis2|timecrisis2|tc2|Time Crisis 2|timecrs2.zip|namco_tssio.zip|w|Namco's 1997 arcade light-gun game
+csz,crszone,crisiszone,zone|crszone|crszone|crszone|CrisisZone|crisiszone|crszone|Crisis Zone|crszone.zip|namco_csz1.zip|w|Namco's 1999 arcade light-gun game
+ak,aking,anglerking,angler|aking|aking|aking|AnglerKing|anglerking|aking|Angler King|aking.zip|namco_fca10.zip|w|Namco's 1998 arcade fishing game
+mx,motoxgo,motocrossgo,motocross|motoxgo|motoxgo|motoxgo|MotocrossGo|motocrossgo|motoxgo|Motocross Go!|motoxgo.zip namco_asca3a.zip||w|Namco's 1997 arcade motocross game
+gp,500gp,500,gp500|500gp|500gp|500gp|500GP|500gp|500gp|500 GP|500gp.zip|namco_fca10.zip|w|Namco's 1998 arcade motorcycle racing game

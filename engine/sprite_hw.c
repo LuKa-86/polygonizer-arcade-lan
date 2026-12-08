@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 #include "sprite_hw.h"
 static uint32_t spr_dbg_frame;                       /* the debug logs' frame count (VICS_LOG): its own -- Prop Cycle has no rr_frame */
 #define rr_frame spr_dbg_frame
@@ -53,6 +54,55 @@ uint8_t *g_sprite_tiles;
 size_t   g_sprite_tiles_size;
 int      g_sprite_vics_count_in_list;
 int      g_sprite_vics_linked;            /* ss22_video_cfg.vics_linked */
+
+/* ---- optional smoothing of the EFFECT sprites ---------------------------
+ * The dust, mud and spray of the Super 22 games are sprites: a 32x32 tile stretched, by nearest sampling, to ~100 px. g_sprite_smooth (the menu's
+ * choice) makes sprite_render_item sample those tiles bilinearly instead -- only the tile ranges a game registered here, never the gauges, the
+ * banners, the digits or any title. */
+int g_sprite_smooth;
+int g_ss22_vics_dma = -1;   /* the Super 22 board's VICS DMA (engine/ss22_board.c): 1 = only the sprite chip's list is drawn; -1/0 (Prop Cycle, SS22_VICS_DMA=0) = the old two VICS sets */
+int g_sprite_x_lo = 0, g_sprite_x_hi = SPR_W - 1;   /* widescreen: sprite_hw.h */
+int g_sprite_smooth_fast;      /* 1: the smooth path resolves each tile's texels once (draw_tile_smooth) instead of per tap -- same pixels, much cheaper; set by the Super 22 compositor */
+static int g_fx_tiles[16][2], g_fx_n;
+void sprite_set_effect_tiles(const int (*ranges)[2], int n)
+{
+    g_fx_n = n > 16 ? 16 : n;
+    for (int i = 0; i < g_fx_n; i++) { g_fx_tiles[i][0] = ranges[i][0]; g_fx_tiles[i][1] = ranges[i][1]; }
+}
+int sprite_effects_known(void) { return g_fx_n > 0; }
+/* The glow sprites (Dirt Dash's headlights): drawn 1:1, so bilinear sampling alone leaves their edge as the bitmap has it; the renderer softens these a little more. */
+static int g_soft_tiles[8][2], g_soft_n;
+void sprite_set_soft_tiles(const int (*ranges)[2], int n)
+{
+    g_soft_n = (!ranges || n < 0) ? 0 : (n > 8 ? 8 : n);
+    for (int i = 0; i < g_soft_n; i++) { g_soft_tiles[i][0] = ranges[i][0]; g_soft_tiles[i][1] = ranges[i][1]; }
+}
+int sprite_item_soft(const sprite_item *it)
+{
+    if (!g_sprite_smooth) return 0;
+    for (int i = 0; i < g_soft_n; i++) if (it->art >= g_soft_tiles[i][0] && it->art <= g_soft_tiles[i][1]) return 1;
+    return 0;
+}
+int sprite_item_smooth(const sprite_item *it)
+{
+    if (!g_sprite_smooth) return 0;
+    for (int i = 0; i < g_fx_n; i++) if (it->art >= g_fx_tiles[i][0] && it->art <= g_fx_tiles[i][1]) return 1;
+    return 0;
+}
+/* The item's pixels made ready for a LINEAR texture: premultiplied by alpha (no dark halo where a transparent texel meets an opaque one) in a
+ * buffer one transparent texel larger on every side (the sampler never reads what an earlier sprite left beside it). dst: (w+2)*(h+2)*4 bytes. */
+void sprite_pad_premul(const uint8_t *rgba, int w, int h, uint8_t *dst)
+{
+    const int dw = w + 2;
+    memset(dst, 0, (size_t)dw * (h + 2) * 4);
+    for (int y = 0; y < h; y++) {
+        const uint8_t *s = rgba + (size_t)y * w * 4; uint8_t *d = dst + ((size_t)(y + 1) * dw + 1) * 4;
+        for (int x = 0; x < w; x++, s += 4, d += 4) {
+            const unsigned a = s[3];
+            d[0] = (uint8_t)((s[0] * a + 127) / 255); d[1] = (uint8_t)((s[1] * a + 127) / 255); d[2] = (uint8_t)((s[2] * a + 127) / 255); d[3] = (uint8_t)a;
+        }
+    }
+}
 static uint32_t *live_spr, *live_vicsd;
 
 void sprite_free(sprite_state *st)
@@ -112,6 +162,7 @@ typedef struct {
     int fogfactor, fadefactor, alphafactor;
     int alpha_enabled, alpha_pen, prioverchar;
     int compose_alpha;
+    int smooth;                    /* bilinear instead of nearest when a tile is scaled (the effect sprites: see sprite_set_effect_tiles) */
     const uint8_t *fog_rgb, *fade_rgb;
 } tile_ctx;
 
@@ -131,6 +182,95 @@ static void draw_tile(uint8_t *rgba, uint8_t *prio, const uint8_t *pal,
     draw_tile_dst(&d, pal, pal_base, code, flipx, flipy, sx, sy, sizex, sizey, c);
 }
 
+/* The bilinear (effect sprite) draw of one tile, with the same arithmetic as the per-tap loop in draw_tile_dst below -- every pixel comes out identical -- but
+ * the work that does not depend on the pixel is done once: each of the tile's 1024 texels is looked up in the palette, fogged and faded ONCE (not four times per
+ * output pixel), the sample columns / rows and their weights are computed once per column / row, and a pixel whose four texels are all transparent (or a whole row
+ * of them) is skipped without the arithmetic. A big dust cloud is ~150 000 pixels; this is what keeps it cheap. */
+typedef struct { float a, r, g, b; uint8_t ok; } smooth_texel;
+static void draw_tile_smooth(const tile_dst *dst, const uint8_t *pal, int pal_base, const uint8_t *tilep, int flipx, int flipy,
+                             int x0, int y0, int ssw, int ssh, const tile_ctx *c)
+{
+    smooth_texel tx[32 * 32];
+    uint8_t rowany[32];
+    const float af = (float)(c->alphafactor & 0xFF) / 255.0f;
+    for (int ty = 0; ty < 32; ty++) {
+        rowany[ty] = 0;
+        for (int tcol = 0; tcol < 32; tcol++) {
+            smooth_texel *t = &tx[ty * 32 + tcol];
+            const uint8_t tp = tilep[(flipy ? 31 - ty : ty) * 32 + (flipx ? 31 - tcol : tcol)];
+            if (tp == 0xFF) { t->ok = 0; continue; }
+            const int tix = (pal_base + tp) & 0x7FFF;
+            uint8_t trgb[3] = { pal[tix], pal[0x8000 + tix], pal[0x10000 + tix] };
+            if (c->fogfactor)  blend3(trgb, c->fog_rgb,  0xFF - c->fogfactor);
+            if (c->fadefactor) blend3(trgb, c->fade_rgb, 0xFF - c->fadefactor);
+            const int tl = (c->alphafactor != 0xFF && (c->alpha_enabled || tp == c->alpha_pen));
+            t->ok = 1; t->a = tl ? af : 1.0f; t->r = trgb[0]; t->g = trgb[1]; t->b = trgb[2];
+            rowany[ty] = 1;
+        }
+    }
+    /* the sample columns and rows (clamped tile indices, weights) */
+    static int cap; static int *cu0, *cu1; static float *cwu0, *cwu1; static int *rv0, *rv1; static float *rwv0, *rwv1;
+    const int need = (ssw > ssh ? ssw : ssh) + 1;
+    if (need > cap) {
+        const int n = need + 256;
+        int *a = realloc(cu0, n * sizeof *a), *b = realloc(cu1, n * sizeof *b), *e = realloc(rv0, n * sizeof *e), *f = realloc(rv1, n * sizeof *f);
+        float *w0 = realloc(cwu0, n * sizeof *w0), *w1 = realloc(cwu1, n * sizeof *w1), *v0 = realloc(rwv0, n * sizeof *v0), *v1 = realloc(rwv1, n * sizeof *v1);
+        if (a) cu0 = a; if (b) cu1 = b; if (e) rv0 = e; if (f) rv1 = f; if (w0) cwu0 = w0; if (w1) cwu1 = w1; if (v0) rwv0 = v0; if (v1) rwv1 = v1;
+        if (!a || !b || !e || !f || !w0 || !w1 || !v0 || !v1) return;
+        cap = n;
+    }
+    for (int ox = 0; ox < ssw; ox++) {
+        const float uf = ((float)ox + 0.5f) * 32.0f / (float)ssw - 0.5f;
+        const int u0 = (int)floorf(uf); const float fu = uf - (float)u0;
+        int a = u0, b = u0 + 1; a = a < 0 ? 0 : a > 31 ? 31 : a; b = b < 0 ? 0 : b > 31 ? 31 : b;
+        cu0[ox] = a; cu1[ox] = b; cwu0[ox] = 1.0f - fu; cwu1[ox] = fu;
+    }
+    for (int oy = 0; oy < ssh; oy++) {
+        const float vf = ((float)oy + 0.5f) * 32.0f / (float)ssh - 0.5f;
+        const int v0 = (int)floorf(vf); const float fv = vf - (float)v0;
+        int a = v0, b = v0 + 1; a = a < 0 ? 0 : a > 31 ? 31 : a; b = b < 0 ? 0 : b > 31 ? 31 : b;
+        rv0[oy] = a; rv1[oy] = b; rwv0[oy] = 1.0f - fv; rwv1[oy] = fv;
+    }
+    for (int oy = 0; oy < ssh; oy++) {
+        const int py = y0 + oy;
+        if (py < 0 || py >= SPR_H || py < c->cyn || py > c->cyx) continue;
+        const int by = py - dst->oy;
+        if (by < 0 || by >= dst->h) continue;
+        const int ta = rv0[oy], tb = rv1[oy];
+        if (!rowany[ta] && !rowany[tb]) continue;                   /* four transparent texels under every pixel of the row */
+        const smooth_texel *ra = tx + ta * 32, *rb = tx + tb * 32;
+        const float wv0 = rwv0[oy], wv1 = rwv1[oy];
+        for (int ox = 0; ox < ssw; ox++) {
+            const int px = x0 + ox;
+            if (px < g_sprite_x_lo || px > g_sprite_x_hi || px < c->cxn || px > c->cxx) continue;
+            const int bx = px - dst->ox;
+            if (bx < 0 || bx >= dst->w) continue;
+            const smooth_texel *t[4] = { ra + cu0[ox], ra + cu1[ox], rb + cu0[ox], rb + cu1[ox] };
+            if (!(t[0]->ok | t[1]->ok | t[2]->ok | t[3]->ok)) continue;
+            const float wu0 = cwu0[ox], wu1 = cwu1[ox];
+            const float wg[4] = { wu0 * wv0, wu1 * wv0, wu0 * wv1, wu1 * wv1 };
+            float sa = 0.0f, sr = 0.0f, sg = 0.0f, sb = 0.0f;
+            if (t[0]->ok & t[1]->ok & t[2]->ok & t[3]->ok) {         /* the inside of a puff: all four count (a zero weight adds +0.0f, the same as skipping it) */
+                const float w0 = wg[0] * t[0]->a, w1 = wg[1] * t[1]->a, w2 = wg[2] * t[2]->a, w3 = wg[3] * t[3]->a;
+                sa = w0 + w1 + w2 + w3;
+                sr = w0 * t[0]->r + w1 * t[1]->r + w2 * t[2]->r + w3 * t[3]->r;
+                sg = w0 * t[0]->g + w1 * t[1]->g + w2 * t[2]->g + w3 * t[3]->g;
+                sb = w0 * t[0]->b + w1 * t[1]->b + w2 * t[2]->b + w3 * t[3]->b;
+            } else
+            for (int k = 0; k < 4; k++) {
+                if (!t[k]->ok || wg[k] <= 0.0f) continue;
+                const float wa = wg[k] * t[k]->a;
+                sa += wa; sr += wa * t[k]->r; sg += wa * t[k]->g; sb += wa * t[k]->b;
+            }
+            if (sa < 0.004f) continue;
+            const int so = (by * dst->w + bx) * 4;
+            dst->rgba[so]     = (uint8_t)(sr / sa + 0.5f); dst->rgba[so + 1] = (uint8_t)(sg / sa + 0.5f); dst->rgba[so + 2] = (uint8_t)(sb / sa + 0.5f);
+            dst->rgba[so + 3] = (uint8_t)((sa > 1.0f ? 1.0f : sa) * 255.0f + 0.5f);
+            if (dst->prio) dst->prio[by * dst->w + bx] = (uint8_t)(2 | c->prioverchar);
+        }
+    }
+}
+
 static void draw_tile_dst(const tile_dst *dst, const uint8_t *pal,
                           int pal_base, uint32_t code, int flipx, int flipy,
                           int sx, int sy, int sizex, int sizey, const tile_ctx *c)
@@ -146,6 +286,8 @@ static void draw_tile_dst(const tile_dst *dst, const uint8_t *pal,
     int x0 = sizex > 0 ? sx : sx + sizex + 1;
     int y0 = sizey > 0 ? sy : sy + sizey + 1;
 
+    if (c->smooth && g_sprite_smooth_fast) { draw_tile_smooth(dst, pal, pal_base, tilep, flipx, flipy, x0, y0, ssw, ssh, c); return; }
+
     for (int oy = 0; oy < ssh; oy++) {
         int py = y0 + oy;
         if (py < 0 || py >= SPR_H || py < c->cyn || py > c->cyx) continue;
@@ -160,11 +302,41 @@ static void draw_tile_dst(const tile_dst *dst, const uint8_t *pal,
         const uint8_t *rowb = tilep + tv * 32;
         for (int ox = 0; ox < ssw; ox++) {
             int px = x0 + ox;
-            if (px < 0 || px >= SPR_W || px < c->cxn || px > c->cxx) continue;
+            if (px < g_sprite_x_lo || px > g_sprite_x_hi || px < c->cxn || px > c->cxx) continue;
             int bx = px - dst->ox;
             if (bx < 0 || bx >= dst->w) continue;
             int u = (int)((ox + 0.5) * 32.0 / ssw);
             int tu = flipx ? 31 - u : u;
+            if (c->smooth) {
+                /* BILINEAR (the effect sprites): the four tile texels around the pixel centre, weighted by their share of it. A transparent
+                 * texel weighs nothing (its colour never tints the opaque ones); a translucent one weighs its blend factor; what is left
+                 * of the weights is the pixel's alpha, so an edge fades out instead of cutting off. The pixel centre is the same one the
+                 * nearest path above uses. */
+                const float uf = ((float)ox + 0.5f) * 32.0f / (float)ssw - 0.5f, vf = ((float)oy + 0.5f) * 32.0f / (float)ssh - 0.5f;
+                const int u0 = (int)floorf(uf), v0 = (int)floorf(vf);
+                const float fu = uf - (float)u0, fv = vf - (float)v0;
+                float sa = 0.0f, sr = 0.0f, sg = 0.0f, sb = 0.0f;
+                for (int k = 0; k < 4; k++) {
+                    int tx = u0 + (k & 1), ty = v0 + (k >> 1);
+                    tx = tx < 0 ? 0 : tx > 31 ? 31 : tx; ty = ty < 0 ? 0 : ty > 31 ? 31 : ty;
+                    const float wgt = ((k & 1) ? fu : 1.0f - fu) * ((k >> 1) ? fv : 1.0f - fv);
+                    const uint8_t tp = tilep[(flipy ? 31 - ty : ty) * 32 + (flipx ? 31 - tx : tx)];
+                    if (tp == 0xFF || wgt <= 0.0f) continue;
+                    const int tix = (pal_base + tp) & 0x7FFF;
+                    uint8_t trgb[3] = { pal[tix], pal[0x8000 + tix], pal[0x10000 + tix] };
+                    if (c->fogfactor)  blend3(trgb, c->fog_rgb,  0xFF - c->fogfactor);
+                    if (c->fadefactor) blend3(trgb, c->fade_rgb, 0xFF - c->fadefactor);
+                    const int tl = (c->alphafactor != 0xFF && (c->alpha_enabled || tp == c->alpha_pen));
+                    const float wa = wgt * (tl ? (float)(c->alphafactor & 0xFF) / 255.0f : 1.0f);
+                    sa += wa; sr += wa * trgb[0]; sg += wa * trgb[1]; sb += wa * trgb[2];
+                }
+                if (sa < 0.004f) continue;
+                const int so = (by * dst->w + bx) * 4;
+                dst->rgba[so]     = (uint8_t)(sr / sa + 0.5f); dst->rgba[so + 1] = (uint8_t)(sg / sa + 0.5f); dst->rgba[so + 2] = (uint8_t)(sb / sa + 0.5f);
+                dst->rgba[so + 3] = (uint8_t)((sa > 1.0f ? 1.0f : sa) * 255.0f + 0.5f);
+                if (dst->prio) dst->prio[by * dst->w + bx] = (uint8_t)(2 | c->prioverchar);
+                continue;
+            }
             uint8_t pen = rowb[tu];
             if (pen == 0xFF) continue;             /* transparent */
             int idx = (pal_base + pen) & 0x7FFF;
@@ -210,7 +382,8 @@ static spr_entry g_list[4096];
 static int       g_list_n;
 static int       g_dx, g_dy, g_ylow;
 
-/* Build the frame's sprite list: main bank then both VICS banks. They go
+/* Build the frame's sprite list. With the VICS DMA (the default) it is only the sprite chip's own list, which the VICS's copies have filled.
+ * Without it (SS22_VICS_DMA=0, the old model): main bank then both VICS banks. They go
  * into ONE list because the hardware z-sorts them together -- the score
  * digits are VICS sprites while the translucent plate over them is a
  * main-bank sprite. */
@@ -235,13 +408,14 @@ static void build_list_impl(const sprite_state *st)
     { static int lg = -1; if (lg < 0) lg = getenv("VICS_LOG") != NULL;
       if (lg) fprintf(stderr, "[SPR] f%u main on %d base %d num %d\n", rr_frame, sprites_on, base, num);
       if (lg && st->have_vics) { fprintf(stderr, "[VREG] f%u", rr_frame); for (int i = 0; i < 0x80 / 4; i++) fprintf(stderr, " %08X", st->vicsc[i]); fprintf(stderr, "\n"); } }
-    if (sprites_on && num > 0 && num < 0x400 && !(off & 1) && !g_sprite_vics_linked) {   /* (vics_linked: Air Combat 22 never sets this list; its one entry is junk) */
+    const int dma = g_ss22_vics_dma > 0;                              /* the VICS copied its blocks into this list (ss22_board.c): nothing else to draw */
+    if (sprites_on && num > 0 && num < 0x400 && !(off & 1) && (dma || !g_sprite_vics_linked)) {   /* (vics_linked: Air Combat 22 never sets this list; its one entry is junk) */
         for (int i = 0; i < num && n < 4096; i++, n++) {
             for (int k = 0; k < 4; k++) g_list[n].src[k] = W(0x4000/4 + (base+i)*4 + k);
             for (int k = 0; k < 2; k++) g_list[n].att[k] = W(0x20000/4 + (base+i)*2 + k);
         }
     }
-    if (st->have_vics && st->vicsd) {
+    if (st->have_vics && st->vicsd && !dma) {
         const uint32_t *vd = st->vicsd; int vn = st->vicsd_n;
         #define VD(i) (((i) >= 0 && (i) < vn) ? vd[i] : 0u)
         int v_on = !((st->vicsc[0x30/4] >> 24) & 1);
@@ -333,6 +507,10 @@ static void decode_sprite(const sprite_state *st, const fog_state *fog,
     d->c.cxx = -g_dx + s16(WQ(0x80 + clip) & 0xFFFF);
     d->c.cyn = -g_dy + s16(WQ(0x80 + (1 | clip)) >> 16);
     d->c.cyx = -g_dy + s16(WQ(0x80 + (1 | clip)) & 0xFFFF);
+    if (d->c.cxn <= 0 && d->c.cxx >= SPR_W - 1) {            /* the whole screen's width: in widescreen, the whole picture's (g_sprite_x_lo/hi) */
+        if (g_sprite_x_lo < d->c.cxn) d->c.cxn = g_sprite_x_lo;
+        if (g_sprite_x_hi > d->c.cxx) d->c.cxx = g_sprite_x_hi;
+    }
     if (d->rows == 0) d->rows = 8;
     if (d->cols == 0) d->cols = 8;
     if ((src[2] >> 9) & 1) d->xpos -= d->sizex * d->cols - 1;
@@ -393,9 +571,9 @@ int sprite_collect(const sprite_state *st, const fog_state *fog,
         if (maxx > d.c.cxx) maxx = d.c.cxx;
         if (miny < d.c.cyn) miny = d.c.cyn;
         if (maxy > d.c.cyx) maxy = d.c.cyx;
-        if (minx < 0) minx = 0;
+        if (minx < g_sprite_x_lo) minx = g_sprite_x_lo;
         if (miny < 0) miny = 0;
-        if (maxx > SPR_W - 1) maxx = SPR_W - 1;
+        if (maxx > g_sprite_x_hi) maxx = g_sprite_x_hi;
         if (maxy > SPR_H - 1) maxy = SPR_H - 1;
         if (minx > maxx || miny > maxy) continue;      /* offscreen */
         out[n].z = g_list[i].att[0] & 0xFFFFFF;
@@ -404,6 +582,7 @@ int sprite_collect(const sprite_state *st, const fog_state *fog,
         out[n].idx = i;
         out[n].prioverchar = d.c.prioverchar;
         out[n].tile = d.tile;
+        out[n].art  = (int)(d.linktype == 0xFF ? d.tile : d.tile + nthword(st->spr, 0x400 + d.linktype * 4));
         n++;
     }
     qsort(out, n, sizeof out[0], item_cmp);
@@ -420,6 +599,7 @@ void sprite_render_item(const sprite_state *st, const fog_state *fog,
     spr_decoded d;
     decode_sprite(st, fog, it->idx, &d, fr, fa);
     d.c.compose_alpha = compose_alpha;
+    d.c.smooth = compose_alpha && sprite_item_smooth(it);
     tile_dst dst = { rgba, NULL, it->x0, it->y0, it->w, it->h };
     const uint32_t *w = st->spr;
     int offset = 0;
@@ -504,7 +684,7 @@ void sprite_render_ex(const sprite_state *st, const fog_state *fog,
         c.alpha_enabled = (color & 0x7F) != fog->poly_alpha_color;
         c.alpha_pen = fog->poly_alpha_pen;
         c.prioverchar = prioverchar;
-        c.compose_alpha = compose_alpha;
+        c.compose_alpha = compose_alpha; c.smooth = 0;
         c.fog_rgb = fog_rgb; c.fade_rgb = fade_rgb;
 
         int pal_base = 256 * (color & 0x7F);

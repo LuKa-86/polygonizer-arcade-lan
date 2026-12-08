@@ -21,6 +21,7 @@
  *
  * Needs OpenGL 3.0 / GLSL 1.30 (in a compatibility context) and 8192-texel textures: every Intel GPU since Sandy Bridge (HD 2000 / 3000).
  */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -29,6 +30,7 @@
 #include "s23_build.h"
 #include "s23_game.h"
 #include "s23_host.h"
+#include "eng_display.h"
 
 /* the post-1.1 entry points, from the driver at run time (the same on Linux and Windows) */
 #define GLFN(T, n) static T p_##n;
@@ -44,7 +46,8 @@
     GLFN(PFNGLGENFRAMEBUFFERSPROC, glGenFramebuffers) GLFN(PFNGLBINDFRAMEBUFFERPROC, glBindFramebuffer) \
     GLFN(PFNGLFRAMEBUFFERTEXTURE2DPROC, glFramebufferTexture2D) GLFN(PFNGLCHECKFRAMEBUFFERSTATUSPROC, glCheckFramebufferStatus) \
     GLFN(PFNGLACTIVETEXTUREPROC, glActiveTexture) GLFN(PFNGLBLENDEQUATIONSEPARATEPROC, glBlendEquationSeparate) \
-    GLFN(PFNGLBLENDFUNCSEPARATEPROC, glBlendFuncSeparate) GLFN(PFNGLUNIFORM1FPROC, glUniform1f) GLFN(PFNGLBLENDEQUATIONPROC, glBlendEquation)
+    GLFN(PFNGLBLENDFUNCSEPARATEPROC, glBlendFuncSeparate) GLFN(PFNGLUNIFORM1FPROC, glUniform1f) GLFN(PFNGLBLENDEQUATIONPROC, glBlendEquation) \
+    GLFN(PFNGLUNIFORM4IVPROC, glUniform4iv) GLFN(PFNGLUNIFORM1IVPROC, glUniform1iv)
 GLFNS
 #undef GLFN
 static int load_fns(void)
@@ -61,9 +64,9 @@ void s23_render_assets(const uint8_t **texrom, const uint32_t **tm_decoded, cons
 
 static const char *vs_poly =
     "#version 130\n"
-    "in vec4 a_pos; in vec3 a_uvs; in vec4 a_par; in vec4 a_clip; in vec2 a_ext;\n"
-    "out vec3 v_uvs; flat out vec4 v_par; flat out vec4 v_clip; flat out vec2 v_ext;\n"
-    "void main() { gl_Position = a_pos; v_uvs = a_uvs; v_par = a_par; v_clip = a_clip; v_ext = a_ext; }\n";
+    "in vec4 a_pos; in vec3 a_uvs; in vec4 a_par; in vec4 a_clip; in vec2 a_ext; in vec4 a_uvb;\n"
+    "out vec3 v_uvs; flat out vec4 v_par; flat out vec4 v_clip; flat out vec2 v_ext; flat out vec4 v_uvb;\n"
+    "void main() { gl_Position = a_pos; v_uvs = a_uvs; v_par = a_par; v_clip = a_clip; v_ext = a_ext; v_uvb = a_uvb; }\n";
 static const char *fs_poly =
     "#version 130\n"
     "uniform sampler2D t_rom, t_map, t_pal, t_sten, t_near, t_nearz, t_photo;\n"
@@ -71,14 +74,46 @@ static const char *fs_poly =
     "uniform float u_keep;\n"
     "uniform ivec3 u_pcol, u_fcol, u_fogc;\n"
     "uniform sampler2D t_fog; uniform int u_fog, u_seam;\n"
-    "in vec3 v_uvs; flat in vec4 v_par; flat in vec4 v_clip; flat in vec2 v_ext;\n"
+    "in vec3 v_uvs; flat in vec4 v_par; flat in vec4 v_clip; flat in vec2 v_ext; flat in vec4 v_uvb;\n"
     "uint b8(vec4 t, int c) { return uint(t[c] * 255.0 + 0.5); }\n"
+    "uniform int u_filt, u_aniso, u_shmax, u_uvclamp;\n"                                   /* the optional 3D texture filter for polygons without the no-filter flag (1024): 1 bilinear, 2 trilinear-like (u_aniso 0) or anisotropic (u_aniso = 2..16), 3 sharp bilinear, 4 sharp trilinear */
+    "uint tex_pen(uint tx, uint ty) {\n"                               /* the pen at texel (tx, ty): tile map, its flips, the texture ROM -- ty already holds the polygon's tbase */
+    "  uint id = ((tx >> 4u) & 0xFFu) | ((ty << 4u) & 0x1FFF00u);\n"
+    "  vec4 m = texelFetch(t_map, ivec2(int(id & 2047u), int(id >> 11u)), 0);\n"
+    "  uint mb = b8(m, 2); uint tile = b8(m, 0) | (b8(m, 1) << 8u) | ((mb & 1u) << 16u); uint a = mb >> 1u;\n"
+    "  if ((a & 1u) != 0u) ty = ~ty;\n"
+    "  if ((a & 2u) != 0u) tx = ~tx;\n"
+    "  if ((a & 4u) != 0u) { uint t = tx; tx = ty; ty = t; }\n"
+    "  uint ri = ((tile << 8u) | ((ty << 4u) & 0xF0u) | (tx & 0x0Fu)) & 0x1FFFFFFu;\n"
+    "  return b8(texelFetch(t_rom, ivec2(int(ri & 8191u), int(ri >> 13u)), 0), 0);\n"
+    "}\n"
+    "vec3 pen_col(uint pen, uint pbase, uint pshift, uint pmask) {\n"
+    "  uint ci = pbase + ((pen >> pshift) & pmask);\n"
+    "  return texelFetch(t_pal, ivec2(int(ci & 255u), int((ci >> 8u) & 127u)), 0).rgb * 255.0;\n"
+    "}\n"
+    /* THE FILTERS' TEXEL FETCHES. The board shows texel floor(u): texel i covers [i, i+1), its centre is i + 0.5. Every filtered fetch
+     * keeps to THIS polygon's texels (v_uvb, its uv box: the first texel and the last one the board shows): a tap past its edge takes the
+     * edge texel, never the next texel of the tile map (another piece of art). */
+    "vec3 tap_bl(vec2 uv, vec2 sw, uint zb, uint pbase, uint pshift, uint pmask) {\n"   /* bilinear round uv - 0.5; sw > 1 narrows the blend between two texels (SHARP: sw = pixels per texel) */
+    "  vec2 p = uv - 0.5, f0 = floor(p), w = clamp((p - f0 - 0.5) * sw + 0.5, 0.0, 1.0);\n"
+    "  int x0 = clamp(int(f0.x), int(v_uvb.x), int(v_uvb.z)), x1 = clamp(int(f0.x) + 1, int(v_uvb.x), int(v_uvb.z));\n"
+    "  int y0 = clamp(int(f0.y), int(v_uvb.y), int(v_uvb.w)), y1 = clamp(int(f0.y) + 1, int(v_uvb.y), int(v_uvb.w));\n"
+    "  vec3 c00 = pen_col(tex_pen(uint(x0), uint(y0) + zb), pbase, pshift, pmask), c10 = pen_col(tex_pen(uint(x1), uint(y0) + zb), pbase, pshift, pmask);\n"
+    "  vec3 c01 = pen_col(tex_pen(uint(x0), uint(y1) + zb), pbase, pshift, pmask), c11 = pen_col(tex_pen(uint(x1), uint(y1) + zb), pbase, pshift, pmask);\n"
+    "  return mix(mix(c00, c10, w.x), mix(c01, c11, w.x), w.y);\n"
+    "}\n"
+    "vec3 tap_nn(vec2 uv, uint zb, uint pbase, uint pshift, uint pmask) {\n"   /* the texel under uv, for the wide footprints (taps spaced a texel or more apart) */
+    "  vec2 r = floor(uv);\n"
+    "  return pen_col(tex_pen(uint(clamp(int(r.x), int(v_uvb.x), int(v_uvb.z))), uint(clamp(int(r.y), int(v_uvb.y), int(v_uvb.w))) + zb), pbase, pshift, pmask);\n"
+    "}\n"
     "void main() {\n"
+    "  vec2 d_x = dFdx(v_uvs.xy), d_y = dFdy(v_uvs.xy);\n"                 /* the texel footprint of one fragment: before any discard, derivatives need the whole 2x2 quad */
     "  ivec2 fc = ivec2(gl_FragCoord.xy) * (u_prio != 0 ? u_scale : 1);\n"   /* (the priority target is at board resolution) */
     "  ivec2 px = ivec2(fc.x / u_scale - u_ex, fc.y / u_scale);\n"
     "  if (px.x < int(v_clip.x) || px.x >= int(v_clip.z) || px.y < int(v_clip.y) || px.y >= int(v_clip.w)) discard;\n"
     "  int fl = int(v_par.w);\n"
     "  uint tx = uint(int(v_uvs.x)), ty = uint(int(v_uvs.y));\n"
+    "  if (u_uvclamp != 0) { tx = uint(clamp(int(floor(v_uvs.x)), int(v_uvb.x), int(v_uvb.z))); ty = uint(clamp(int(floor(v_uvs.y)), int(v_uvb.y), int(v_uvb.w))); }\n"   /* (s23_game.uv_clamp) */
     "  if ((fl & 1) != 0) {\n"                                            /* the stencil: a 0 bit in the C412 SRAM hides the pixel */
     "    uint offs = ((ty << 6u) | (tx >> 4u)) & 0x1FFFFu;\n"
     "    vec4 s = texelFetch(t_sten, ivec2(int(offs & 511u), int(offs >> 9u)), 0);\n"
@@ -90,12 +125,12 @@ static const char *fs_poly =
     "  ty += uint(v_par.z);\n"
     "  float oz = gl_FragCoord.w;\n"                                      /* 1/z: what the software renderer interpolates */
     "  if (u_near != 0) {\n"                                              /* EXACT DEPTH pre-pass: the nearest opaque pixel, its object and band */
-    "    if ((fl & 2) != 0 || (u_alpha != 255 && (fl & 4) != 0) || (fl & 512) != 0 || (fl & 1024) != 0) discard;\n"
+    "    if ((fl & 2) != 0 || (u_alpha != 255 && (fl & 4) != 0) || (fl & 512) != 0 || (fl & 2048) != 0) discard;\n"
     "    gl_FragDepth = clamp(0.5 + log2(max(oz, 1e-30)) / 256.0, 0.0, 1.0);\n"
     "    int e = int(v_ext.x);\n"
     "    gl_FragColor = vec4(float(e & 255) / 255.0, float((e >> 8) & 255) / 255.0, v_ext.y / 255.0, (fl & 256) != 0 ? 0.75 : 1.0); return;\n"   /* alpha 0.75: s23_game.depth_role 1 */
     "  }\n"
-    "  if (u_depth != 0 && (fl & 1024) == 0) {\n"                                          /* hidden if ANOTHER object of this band is clearly nearer here */
+    "  if (u_depth != 0 && (fl & 2048) == 0) {\n"                                              /* hidden if ANOTHER object of this band is clearly nearer here (bit 11: s23_poly.nodepth stays out) */
     "    ivec2 fp = fc; vec4 nn = texelFetch(t_near, fp, 0);\n"
     "    if ((fl & 512) != 0) { if (nn.a > 0.5 && nn.a < 0.9) discard; }\n"   /* depth_role 2: under a role-1 owner wherever it is nearest */
     "    else if ((fl & 256) != 0 && nn.a > 0.9 && (int(nn.r * 255.0 + 0.5) | (int(nn.g * 255.0 + 0.5) << 8)) != int(v_ext.x)) { }\n"   /* an owner is never hidden by another model (the raft floor under the water) */
@@ -107,33 +142,60 @@ static const char *fs_poly =
     "  int cmode = int(v_par.y); uint pbase = uint(v_par.x); uint pmask = 0xFFu; uint pshift = 0u;\n"
     "  if ((cmode & 4) != 0) { pbase += 0xECu + uint((cmode & 8) << 1); pmask = 3u; pshift = uint(2 * (~cmode & 3)); }\n"
     "  else if ((cmode & 2) != 0) { pbase += 0xE0u + uint((cmode & 8) << 1); pmask = 15u; pshift = uint(4 * (~cmode & 1)); }\n"
-    "  uint id = ((tx >> 4u) & 0xFFu) | ((ty << 4u) & 0x1FFF00u);\n"   /* the tile map: tile number and its flips */
-    "  vec4 m = texelFetch(t_map, ivec2(int(id & 2047u), int(id >> 11u)), 0);\n"
-    "  uint mb = b8(m, 2); uint tile = b8(m, 0) | (b8(m, 1) << 8u) | ((mb & 1u) << 16u); uint a = mb >> 1u;\n"
-    "  if ((a & 1u) != 0u) ty = ~ty;\n"
-    "  if ((a & 2u) != 0u) tx = ~tx;\n"
-    "  if ((a & 4u) != 0u) { uint t = tx; tx = ty; ty = t; }\n"
-    "  uint ri = ((tile << 8u) | ((ty << 4u) & 0xF0u) | (tx & 0x0Fu)) & 0x1FFFFFFu;\n"
-    "  uint pen = b8(texelFetch(t_rom, ivec2(int(ri & 8191u), int(ri >> 13u)), 0), 0);\n"
+    "  uint pen = tex_pen(tx, ty);\n"
+    "  if ((fl & 8192) != 0 && pen != 0u) discard;\n"                      /* s23_poly.solid 2: only where the pen is 0 */                                      /* the tile map: tile number and its flips, then the texture ROM */
     "  if (u_prio != 0) {\n"                                               /* the priority target: R text-or-7, G any polygon, A last was 7 */
     "    int pv = (fl >> 3) & 7;\n"
     "    gl_FragColor = vec4(pv == 7 ? 1.0 : 0.0, pv != 0 ? 1.0 : 0.0, 0.0, pv == 7 ? 1.0 : 0.0); return;\n"
     "  }\n"
-    "  uint ci = pbase + ((pen >> pshift) & pmask);\n"
-    "  vec4 c = texelFetch(t_pal, ivec2(int(ci & 255u), int((ci >> 8u) & 127u)), 0);\n"
+    "  vec3 cf = pen_col(pen, pbase, pshift, pmask);\n"
     "  int prow = int(v_par.z) + int(pty) - u_photo;\n"            /* the photo page: any way a polygon reaches its rows */
-    "  if (u_photo != 0 && prow >= 0 && prow < 256 && ptx < 1024u) { c = texelFetch(t_photo, ivec2(int(ptx), prow), 0); pen = 1u; }\n"
-    "  ivec3 col = ivec3(c.rgb * 255.0 + 0.5);\n"
-    "  int sh = clamp(int(v_uvs.z), 0, (fl & 64) != 0 ? 127 : 63);\n"
+    "  if (u_photo != 0 && prow >= 0 && prow < 256 && ptx < 1024u) { cf = texelFetch(t_photo, ivec2(int(ptx), prow), 0).rgb * 255.0; pen = 1u; }\n"
+    "  if ((fl & 12288) != 0) { uint c = uint(v_par.x); cf = vec3(float((c >> 16u) & 255u), float((c >> 8u) & 255u), float(c & 255u)); }\n"   /* s23_poly.solid: its colour */
+    "  else if (u_filt != 0 && (fl & 1024) == 0) {\n"                   /* THE OPTIONAL 3D TEXTURE FILTER (Display > 3D texture filter), the same five as the System 22 games:
+                                                                           1 BILINEAR, 3 SHARP BILINEAR (the blend between two texels only across about one screen pixel at their border, so the texels
+                                                                           stay solid however big they are on screen; plain bilinear where a texel is smaller than a pixel), 2 TRILINEAR and 4 SHARP
+                                                                           TRILINEAR. The board's texture is paletted and tile-mapped, with no mip chain to sample, so the trilinear modes average the
+                                                                           footprint of the fragment directly: the texel-space derivatives give its size, and a grid of taps over it stands in for the
+                                                                           mip level (a square the size of the longer side, like an isotropic mip) or, with u_aniso, the true parallelogram (N taps along
+                                                                           the long axis, the short side kept sharp). Where the footprint is a texel or less (magnified) they are the bilinear -- the
+                                                                           sharp one for sharp trilinear. Never the camera board's photo page (Gunmen Wars): its pixels are a picture, not texels */
+    "    uint zb = uint(v_par.z);\n"
+    "    vec2 tpp = vec2(length(vec2(d_x.x, d_y.x)), length(vec2(d_x.y, d_y.y)));\n"   /* texels per screen pixel, per axis */
+    "    vec2 sw = (u_filt == 3 || u_filt == 4) ? max(1.0 / max(tpp, vec2(1e-4)), vec2(1.0)) : vec2(1.0);\n"
+    "    float l1 = length(d_x), l2 = length(d_y), lmaj = max(l1, l2), lmin = min(l1, l2);\n"
+    "    int am = 1, an = 1; vec2 ax = vec2(0.0), ay = vec2(0.0);\n"
+    "    if ((u_filt == 2 || u_filt == 4) && lmaj > 1.0) {\n"
+    "      lmaj = min(lmaj, 128.0);\n"
+    "      vec2 mj = (l1 >= l2 ? d_x : d_y) * (lmaj / max(max(l1, l2), 1e-6)), mn = l1 >= l2 ? d_y : d_x;\n"
+    "      vec2 pd = vec2(-mj.y, mj.x) / lmaj;\n"                          /* unit vector across the long axis */
+    "      float ln = lmaj;\n"
+    "      if (u_aniso >= 2) { ln = max(min(lmin, lmaj), lmaj / float(u_aniso)); mn = lmin > 1e-4 ? mn * (ln / lmin) : pd * ln; }\n"
+    "      else mn = pd * ln;\n"
+    "      ax = mj; ay = mn;\n"
+    "      am = clamp(int(ceil(lmaj)), 1, u_aniso >= 2 ? 16 : 8); an = clamp(int(ceil(ln)), 1, u_aniso >= 2 ? 4 : 8);\n"
+    "    }\n"
+    "    if (am * an == 1) cf = tap_bl(v_uvs.xy, sw, zb, pbase, pshift, pmask);\n"
+    "    else {\n"
+    "      vec3 acc = vec3(0.0); bool bl = am * an <= 4;\n"
+    "      for (int i = 0; i < am; i++) for (int j = 0; j < an; j++) {\n"
+    "        vec2 p = v_uvs.xy + ax * ((float(i) + 0.5) / float(am) - 0.5) + ay * ((float(j) + 0.5) / float(an) - 0.5);\n"
+    "        acc += bl ? tap_bl(p, vec2(1.0), zb, pbase, pshift, pmask) : tap_nn(p, zb, pbase, pshift, pmask);\n"
+    "      }\n"
+    "      cf = acc / float(am * an);\n"
+    "    }\n"
+    "  }\n"
+    "  ivec3 col = ivec3(cf + 0.5);\n"
+    "  int sh = (fl & 12288) != 0 ? 64 : clamp(int(v_uvs.z), 0, (fl & 64) != 0 ? max(127, u_shmax) : u_shmax);\n"   /* (s23_poly.solid: its colour as given) */
     "  col = min((col * sh) >> 6, ivec3(255));\n"
     "  if (u_fog != 0 && (fl & 128) != 0) {\n"                          /* the depth fog: the level at z * 64, toward the fog colour */
     "    int cz = clamp(int(64.0 / max(oz, 1e-30)), 0, 8191);\n"
     "    int ff = int(texelFetch(t_fog, ivec2(cz & 255, cz >> 8), 0).r * 255.0 + 0.5);\n"
     "    if (ff != 0) col = (col * (256 - ff) + u_fogc * ff) >> 8;\n"
     "  }\n"
-    "  if (u_pfade != 0) col = (col * u_pcol) >> 8;\n"
+    "  if (u_pfade != 0 && (fl & 32768) == 0) col = (col * u_pcol) >> 8;\n"   /* bit 15: s23_poly.nopfade */
     "  if (u_ff != 255) col = (col * u_ff + u_fcol * (256 - u_ff)) >> 8;\n"
-    "  bool ua = u_alpha != 255 && ((fl & 4) != 0 || int(pen) == u_alpha_pen);\n"
+    "  bool ua = u_alpha != 255 && (fl & 16384) == 0 && ((fl & 4) != 0 || int(pen) == u_alpha_pen);\n"
     "  float al = ua ? float(u_alpha) / 256.0 : ((fl & 2) != 0 ? 0.5 : 1.0);\n"
     "  gl_FragColor = vec4(vec3(col) / 255.0, al);\n"
     "}\n";
@@ -143,10 +205,10 @@ static const char *vs_text =
     "void main() { gl_Position = a_pos; }\n";
 static const char *fs_text =
     "#version 130\n"
-    "uniform sampler2D t_mix, t_pal, t_prio, t_band;\n"
+    "uniform sampler2D t_mix, t_pal, t_prio, t_band, t_wrap;\n"
     "uniform int u_ex, u_scale, u_h, u_pass, u_fade, u_ff, u_alpha, u_amask, u_c12, u_c13;\n"
     "uniform ivec3 u_fcol;\n"
-    "uniform int u_nts, u_td0, u_td1; uniform ivec4 u_ts0, u_ts1;\n"   /* text-layer shifts (widescreen HUD): rect x0,y0,x1,y1 moved by td */
+    "uniform int u_nts; uniform int u_td[6]; uniform ivec4 u_ts[6];\n"   /* text-layer shifts (widescreen HUD): rect x0,y0,x1,y1 moved by td (up to 6) */
     "bool in_ts(ivec2 p, ivec4 r) { return p.x >= r.x && p.x < r.z && p.y >= r.y && p.y < r.w; }\n"
     "uniform int u_nst; uniform ivec4 u_st0, u_st1;\n"   /* stretch bands (widescreen HUD): rows y0..y1, the part left of L to the left
                                                           * edge, right of R to the right edge, L..R stretched between (Crisis Zone's bars) */
@@ -157,11 +219,16 @@ static const char *fs_text =
     "  if (u_nst > 0 && px.y >= u_st0.x && px.y < u_st0.y) px.x = st_x(px.x, u_st0);\n"
     "  else if (u_nst > 1 && px.y >= u_st1.x && px.y < u_st1.y) px.x = st_x(px.x, u_st1);\n"
     "  if (u_nts > 0) {\n"
-    "    ivec2 a = ivec2(px.x - u_td0, px.y), b = ivec2(px.x - u_td1, px.y);\n"
-    "    if (in_ts(a, u_ts0)) px = a; else if (u_nts > 1 && in_ts(b, u_ts1)) px = b;\n"
-    "    else if (in_ts(px, u_ts0) || (u_nts > 1 && in_ts(px, u_ts1))) discard;\n"   /* (moved away from here) */
+    "    int hit = -1; bool away = false;\n"
+    "    for (int i = 0; i < 6; i++) if (i < u_nts) { if (hit < 0 && in_ts(ivec2(px.x - u_td[i], px.y), u_ts[i])) hit = i; if (in_ts(px, u_ts[i])) away = true; }\n"
+    "    if (hit >= 0) px.x -= u_td[hit]; else if (away) discard;\n"   /* (moved away from here) */
     "  }\n"
     "  uint mv;\n"
+    "  if (px.x < 0 || px.x >= 640) {\n"                                  /* (s23_game.wide_text_wrap) the row repeats its edge period */
+    "    vec4 w = texelFetch(t_wrap, ivec2(px.y, px.x < 0 ? 0 : 1), 0);\n"
+    "    int P = int(w.r * 255.0 + 0.5), b0 = int(w.g * 255.0 + 0.5) + 256 * int(w.b * 255.0 + 0.5);\n"
+    "    if (w.a > 0.5 && P > 0) { int d = (px.x - b0) % P; if (d < 0) d += P; px.x = b0 + d; }\n"
+    "  }\n"
     "  if (px.x < 0 || px.x >= 640) {\n"      /* widescreen: a text row opaque all the way across (the cut-scenes' letterbox) continues
                                                    into the side strips in its commonest pen (b->band); anything else stays in the 4:3 centre */
     "    vec4 a = texelFetch(t_band, ivec2(px.y, 0), 0);\n"
@@ -194,12 +261,12 @@ static const char *fs_gamma =
 static int ok, scale = 1, ex, fbw, fbh;                  /* ex: widescreen margin each side, in board pixels (0 = 4:3) */
 static GLuint prog_poly, prog_text, prog_gamma, vbo, quad_vbo, t_out, fbo_out, t_lut;
 static GLint ug[2];
-static GLuint t_fog, t_band, t_rom, t_map, t_pal, t_sten, t_mix, t_col, t_prio, fbo_col, fbo_prio;
-static GLint up[25], ut[23];
+static GLuint t_wrap, t_fog, t_band, t_rom, t_map, t_pal, t_sten, t_mix, t_col, t_prio, fbo_col, fbo_prio;
+static GLint up[32], ut[24];
 static GLuint t_near, t_nearz, fbo_near;
 static GLuint t_photo; static int photo_gen_up = -1;   /* the photo page (s23_photo_tex) and the version uploaded */          /* the exact-depth pre-pass target: nearest object / band (colour), its 1/z (depth) */
-enum { A_POS, A_UVS, A_PAR, A_CLIP, A_EXT };
-#define VFLOATS 17
+enum { A_POS, A_UVS, A_PAR, A_CLIP, A_EXT, A_UVB };
+#define VFLOATS 21
 static float *verts; static size_t vcap;
 
 static GLuint shader(GLenum kind, const char *src)
@@ -218,6 +285,7 @@ static GLuint program(const char *vs, const char *fs)
     p_glAttachShader(p, v); p_glAttachShader(p, f);
     p_glBindAttribLocation(p, A_POS, "a_pos"); p_glBindAttribLocation(p, A_UVS, "a_uvs");
     p_glBindAttribLocation(p, A_PAR, "a_par"); p_glBindAttribLocation(p, A_CLIP, "a_clip"); p_glBindAttribLocation(p, A_EXT, "a_ext");
+    p_glBindAttribLocation(p, A_UVB, "a_uvb");
     p_glLinkProgram(p);
     GLint good = 0; p_glGetProgramiv(p, GL_LINK_STATUS, &good);
     if (!good) { char log[2048]; p_glGetProgramInfoLog(p, sizeof log, NULL, log); fprintf(stderr, "[GPU] link: %s\n", log); return 0; }
@@ -303,11 +371,11 @@ int s23_gl_init(void)
     if (!(prog_poly = program(vs_poly, fs_poly)) || !(prog_text = program(vs_text, fs_text)) || !(prog_gamma = program(vs_text, fs_gamma))) return 0;
     ug[0] = p_glGetUniformLocation(prog_gamma, "t_src"); ug[1] = p_glGetUniformLocation(prog_gamma, "t_lut");
     static const char *pn[] = { "t_rom", "t_map", "t_pal", "t_sten", "u_scale", "u_h", "u_prio", "u_pfade", "u_ff", "u_alpha", "u_alpha_pen", "u_pcol", "u_fcol", "u_ex",
-                                "t_near", "t_nearz", "u_near", "u_depth", "u_keep", "t_photo", "u_photo", "t_fog", "u_fog", "u_fogc", "u_seam" };   /* (the fog: the author's 0.10, after ours) */
-    for (int i = 0; i < 25; i++) up[i] = p_glGetUniformLocation(prog_poly, pn[i]);
+                                "t_near", "t_nearz", "u_near", "u_depth", "u_keep", "t_photo", "u_photo", "t_fog", "u_fog", "u_fogc", "u_seam", "u_filt", "u_aniso", "u_shmax", "u_uvclamp" };   /* (the fog: the author's 0.10, after ours) */
+    for (int i = 0; i < 29; i++) up[i] = p_glGetUniformLocation(prog_poly, pn[i]);
     static const char *tn[] = { "t_mix", "t_pal", "t_prio", "u_scale", "u_h", "u_pass", "u_fade", "u_ff", "u_alpha", "u_amask", "u_c12", "u_c13", "u_fcol", "u_ex", "t_band",
-                                "u_nts", "u_ts0", "u_ts1", "u_td0", "u_td1", "u_nst", "u_st0", "u_st1" };
-    for (int i = 0; i < 23; i++) ut[i] = p_glGetUniformLocation(prog_text, tn[i]);
+                                "u_nts", "u_ts", "u_td", "u_unused18", "u_unused19", "u_nst", "u_st0", "u_st1", "t_wrap" };
+    for (int i = 0; i < 24; i++) ut[i] = p_glGetUniformLocation(prog_text, tn[i]);
 
     const uint8_t *texrom; const uint32_t *tm; const uint8_t *tattr;
     s23_render_assets(&texrom, &tm, &tattr);
@@ -324,6 +392,7 @@ int s23_gl_init(void)
     t_sten = texture(GL_LUMINANCE8_ALPHA8, 512, 256, GL_LUMINANCE_ALPHA, NULL);
     t_mix = texture(GL_LUMINANCE8_ALPHA8, 640, 480, GL_LUMINANCE_ALPHA, NULL);
     t_band = texture(GL_LUMINANCE8_ALPHA8, 480, 1, GL_LUMINANCE_ALPHA, NULL);
+    t_wrap = texture(GL_RGBA8, 480, 2, GL_RGBA, NULL);   /* b->wrap: row 0 the left strip, row 1 the right */
     t_lut = texture(GL_RGB8, 256, 1, GL_RGB, NULL);
     t_photo = texture(GL_RGBA8, S23_PHOTO_W, 256, GL_BGRA, NULL);
     t_fog = texture(GL_LUMINANCE8, 256, 32, GL_LUMINANCE, NULL);   /* the depth fog's level table (s23_built.fogtab; texture unit 7) */
@@ -355,11 +424,30 @@ static int fill_vertices(const s23_built *b)
         const s23_poly *p = &b->polys[b->order[i]];
         vstart[i] = (int)((o - verts) / VFLOATS);
         const int cl = (320 - p->vp_size_x) + p->vp_offset_x, cr = (320 + p->vp_size_x) + p->vp_offset_x;
-        const int ct = (240 - p->vp_size_y) - p->vp_offset_y, cb = (240 + p->vp_size_y) - p->vp_offset_y;
+        const int ct = (240 - p->vp_size_y) - p->vp_offset_y, cb = (240 + p->vp_size_y) - p->vp_offset_y + p->vp_ext_y;
         /* widescreen (Hor+): a viewport that fills the 4:3 screen fills the wide one -- same camera, more world at the sides */
         const int full = ex && cl <= 0 && cr >= 640 && !p->clip43;
+        static int wsl[16], wsn = -1; if (wsn < 0) { wsn = 0; const char *ew = getenv("S23_WIDESTRETCH"); while (ew && *ew && wsn < 16) { wsl[wsn++] = atoi(ew); ew = strchr(ew, ','); if (ew) ew++; } }   /* tests: model numbers */
+        int wst = full && p->model >= 0 && s23_game.wide_stretch && s23_game.wide_stretch(p->model);
+        for (int q = 0; q < wsn && full && !wst; q++) if (p->model == wsl[q]) wst = 1;
+        const float stretch = wst ? (320.0f + (float)ex) / 320.0f : 1.0f;   /* (s23_game.h wide_stretch) */
         const int ccl = full ? -ex : cl, ccr = full ? 640 + ex : cr;
-        const float flags = (float)(p->stencil | p->blend << 1 | p->alpha_enabled << 2 | (p->prioverchar & 7) << 3 | (p->boost != 0) << 6 | p->fog << 7 | p->role << 8 | p->nodepth << 10);   /* bits 8-9: s23_game.depth_role; bit 10: no depth (s23_poly.nodepth) */   /* bit 7: the author's depth fog (bit 6 is our boost) */
+        const float flags = (float)(p->stencil | p->blend << 1 | p->alpha_enabled << 2 | (p->prioverchar & 7) << 3 | (p->boost != 0) << 6 | p->fog << 7 | p->role << 8 | p->flat << 10 | p->nodepth << 11 | (p->solid & 3) << 12 | p->noalpha << 14 | p->nopfade << 15);   /* bits 8-9: s23_game.depth_role; bit 10: a screen-flat polygon (s23_poly.flat: direct, or an immediate at one depth): the 3D texture filter leaves it sharp; bit 11: no depth of its own (s23_poly.nodepth): out of exact depth */   /* bit 7: the author's depth fog (bit 6 is our boost) */
+        /* the polygon's uv box for the bilinear filters (fs_poly): the first texel and the last one the board shows (texel floor(u) for u
+         * inside the box: ceil(max) - 1, a hair of float slack below an exact integer) */
+        float bu0 = 1e30f, bv0 = 1e30f, bu1 = -1e30f, bv1 = -1e30f;
+        for (int k = 0; k < p->n; k++) {
+            const s23_pvert *v = &p->pv[k];
+            const float ooz = v->p[0] != 0 ? v->p[0] : 1e-30f, u = v->p[1] / ooz, vv = v->p[2] / ooz;
+            if (u < bu0) bu0 = u; if (u > bu1) bu1 = u; if (vv < bv0) bv0 = vv; if (vv > bv1) bv1 = vv;
+        }
+        const float sl = p->uvslack ? 1.0f : s23_game.uv_clamp ? 0.125f : 1e-3f;   /* (uv_clamp: a clipped corner's u a hair past the art's last texel -- 500 GP's sky dome at 0xD00) */
+        /* (uv_clamp) a model's corners carry MAME's half texel: corners on texel EDGES (500 GP's tyre: v 0xE20..0xE50 = rows 0xE20-0xE4F) read
+         * 0.5 past the far edge -- the next row of the tile map (white): the seams' white lines across the tyres. The box takes it off */
+        const float hh = s23_game.uv_clamp && !p->uvslack ? p->uvhalf : 0.f;
+        const float uvb[4] = { floorf(bu0 - hh + sl), floorf(bv0 - hh + sl), ceilf(bu1 - hh - sl) - 1.0f, ceilf(bv1 - hh - sl) - 1.0f };
+        const float ub0 = isfinite(uvb[0]) ? uvb[0] : 0, vb0 = isfinite(uvb[1]) ? uvb[1] : 0;
+        const float ub1 = !isfinite(uvb[2]) || uvb[2] < ub0 ? ub0 : uvb[2], vb1 = !isfinite(uvb[3]) || uvb[3] < vb0 ? vb0 : uvb[3];
         for (int k = 1; k + 1 < p->n; k++) {
             const int tri[3] = { 0, k, k + 1 };
             /* a triangle with a non-finite or absurd coordinate is dropped: Intel's GL driver crashed on such vertices (Gunmen Wars, in a
@@ -376,12 +464,13 @@ static int fill_vertices(const s23_built *b)
             for (int j = 0; j < 3; j++) {
                 const s23_pvert *v = &p->pv[tri[j]];
                 const float ooz = v->p[0] != 0 ? v->p[0] : 1e-30f, w = 1.0f / ooz;
-                const float sx = v->x + (float)cl, sy = v->y + (float)ct;
+                const float sx = 320.0f + (v->x + (float)cl - 320.0f) * stretch, sy = v->y + (float)ct;
                 *o++ = ((sx + (float)ex) / (320.0f + (float)ex) - 1.0f) * w; *o++ = (sy / 240.0f - 1.0f) * w; *o++ = 0; *o++ = w;
                 *o++ = v->p[1] * w; *o++ = v->p[2] * w; *o++ = v->p[3] * w;
                 *o++ = (float)p->color_base; *o++ = (float)p->cmode; *o++ = (float)p->tbase; *o++ = flags;
                 *o++ = (float)ccl; *o++ = (float)ct; *o++ = (float)ccr; *o++ = (float)cb;
                 *o++ = (float)((p->entry & 0x3FFF) + 1); *o++ = (float)(p->zkey >> 21);
+                *o++ = ub0; *o++ = vb0; *o++ = ub1; *o++ = vb1;
             }
         }
     }
@@ -420,7 +509,7 @@ static void draw_quad(void)
  * uploaded and drawn. 1280 wide: board x -320..960, so HUD sprites moved out to a widescreen picture's edges still draw. Leaves the
  * fixed-function state set; the polygon pass calls poly_state() after it */
 static int spr_next;                                     /* the first sprite not drawn yet this frame */
-static void spr_group(const s23_built *b, int i0, int i1)
+static void spr_ovl(const s23_built *b, int i0, int i1)
 {
     static uint32_t ovl[1280 * 480]; static GLuint t_spr; int bb[4];
     if (i0 >= i1) return;
@@ -473,6 +562,83 @@ static void spr_group(const s23_built *b, int i0, int i1)
     glDisable(GL_TEXTURE_2D);
     glMatrixMode(GL_PROJECTION); glPopMatrix(); glMatrixMode(GL_MODELVIEW); glPopMatrix();
 }
+/* the "Effects" option (eng_display fx_filter; Rapid River's spray and foam, s23_game.spr_fx): sprites i0..i1-1, all effect sprites, drawn
+ * as one filtered quad per tile instead of through the nearest-stretched CPU overlay -- each tile a rimmed 34 x 34 premultiplied cell
+ * (src/s23_render.c s23_spr_cell) in an atlas, so neighbouring tiles join with no seam and the sprite's edge fades out. Corners
+ * (x0, y0)..(x0 + xs, y0 + ys) with texels 0..32 across them: a negative xs / ys flips it as the board does. The text over them as spr_ovl */
+#define FXA 1024                                         /* the atlas: 30 x 30 cells */
+#define FXC (FXA / 34)
+static void spr_fx_flush(const s23_built *b, GLuint t_fx, const uint32_t *atlas, const float (*q)[8], int n)
+{
+    if (!n) return;
+    const int rows = (n + FXC - 1) / FXC;
+    bind_tex(0, t_fx); glPixelStorei(GL_UNPACK_ROW_LENGTH, FXA);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, FXC * 34, rows * 34, GL_BGRA, GL_UNSIGNED_BYTE, atlas);
+    glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
+    p_glUseProgram(0); p_glBindFramebuffer(GL_FRAMEBUFFER, fbo_col); glViewport(0, 0, fbw, fbh);
+    glEnable(GL_BLEND); p_glBlendEquation(GL_FUNC_ADD); glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);   /* premultiplied */
+    glMatrixMode(GL_PROJECTION); glPushMatrix(); glLoadIdentity(); glOrtho(-ex, 640 + ex, 0, 480, -1, 1);
+    glMatrixMode(GL_MODELVIEW); glPushMatrix(); glLoadIdentity();
+    glDisable(GL_SCISSOR_TEST); glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE); glDisable(GL_ALPHA_TEST); glDisable(GL_LIGHTING); glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE); p_glActiveTexture(GL_TEXTURE0); glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE); glMatrixMode(GL_TEXTURE); glLoadIdentity();
+    glMatrixMode(GL_MODELVIEW);
+    glEnable(GL_TEXTURE_2D); glColor4f(1, 1, 1, 1);
+    for (int pass = 0; pass < ((b->fx.layers & 4) ? 2 : 1); pass++) {
+        if (pass) {   /* the text layer goes over them: G = 1 in the priority target (spr_ovl) */
+            p_glBindFramebuffer(GL_FRAMEBUFFER, fbo_prio); glViewport(0, 0, fbw / scale, 480);
+            glDisable(GL_BLEND); glEnable(GL_ALPHA_TEST); glAlphaFunc(GL_GREATER, 0.f); glColorMask(GL_FALSE, GL_TRUE, GL_FALSE, GL_FALSE);
+            glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_COMBINE); glTexEnvi(GL_TEXTURE_ENV, GL_COMBINE_RGB, GL_REPLACE); glTexEnvi(GL_TEXTURE_ENV, GL_SOURCE0_RGB, GL_PRIMARY_COLOR);
+            glTexEnvi(GL_TEXTURE_ENV, GL_COMBINE_ALPHA, GL_REPLACE); glTexEnvi(GL_TEXTURE_ENV, GL_SOURCE0_ALPHA, GL_TEXTURE);
+            glColor4f(0, 1, 0, 1);
+        }
+        glBegin(GL_QUADS);
+        for (int k = 0; k < n; k++) { const float *t = q[k];
+            glTexCoord2f(t[4], t[5]); glVertex2f(t[0], t[1]); glTexCoord2f(t[6], t[5]); glVertex2f(t[2], t[1]);
+            glTexCoord2f(t[6], t[7]); glVertex2f(t[2], t[3]); glTexCoord2f(t[4], t[7]); glVertex2f(t[0], t[3]); }
+        glEnd();
+        if (pass) {
+            glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE); glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE); glDisable(GL_ALPHA_TEST); glColor4f(1, 1, 1, 1);
+            p_glBindFramebuffer(GL_FRAMEBUFFER, fbo_col); glViewport(0, 0, fbw, fbh);
+        }
+    }
+    glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDisable(GL_TEXTURE_2D);
+    glMatrixMode(GL_PROJECTION); glPopMatrix(); glMatrixMode(GL_MODELVIEW); glPopMatrix();
+}
+static void spr_fx_run(const s23_built *b, int i0, int i1)
+{
+    static uint32_t atlas[FXA * FXA], cell[34 * 34]; static float q[FXC * FXC][8]; static GLuint t_fx;
+    if (!t_fx) { t_fx = texture(GL_RGBA8, FXA, FXA, GL_BGRA, NULL);
+                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR); }
+    int n = 0;
+    for (int i = i0; i < i1 && i < b->fs.nspr; i++) {
+        const s23_sprite *s = &b->fs.spr[i];
+        if (!s->xs || !s->ys) continue;
+        for (int row = 0; row < s->rows; row++) for (int col = 0; col < s->cols; col++) {
+            const float x0 = (float)(s->x + col * s->xs), y0 = (float)(s->y + row * s->ys), x1 = x0 + s->xs, y1 = y0 + s->ys;
+            if ((x0 < x1 ? x1 : x0) < -ex || (x0 < x1 ? x0 : x1) > 640 + ex || (y0 < y1 ? y1 : y0) < 0 || (y0 < y1 ? y0 : y1) > 480) continue;
+            if (n == FXC * FXC) { spr_fx_flush(b, t_fx, atlas, (const float (*)[8])q, n); n = 0; }
+            const int cx = n % FXC * 34, cy = n / FXC * 34;
+            s23_spr_cell(&b->fs, s, row, col, cell);
+            for (int y = 0; y < 34; y++) memcpy(&atlas[(cy + y) * FXA + cx], &cell[y * 34], 34 * 4);
+            float *t = q[n++];
+            t[0] = x0; t[1] = y0; t[2] = x1; t[3] = y1;
+            t[4] = (cx + 1) / (float)FXA; t[5] = (cy + 1) / (float)FXA; t[6] = (cx + 33) / (float)FXA; t[7] = (cy + 33) / (float)FXA;
+        }
+    }
+    spr_fx_flush(b, t_fx, atlas, (const float (*)[8])q, n);
+}
+/* sprites i0..i1-1 in list order: runs of effect sprites filtered when "Effects" is on, the rest through the CPU overlay */
+static void spr_group(const s23_built *b, int i0, int i1)
+{
+    if (i1 > b->fs.nspr) i1 = b->fs.nspr;
+    if (!s23_fx_smooth()) { spr_ovl(b, i0, i1); return; }
+    for (int i = i0; i < i1; ) {
+        const int fx = s23_spr_is_fx(&b->fs.spr[i]); int e = i + 1;
+        while (e < i1 && s23_spr_is_fx(&b->fs.spr[e]) == fx) e++;
+        if (fx) spr_fx_run(b, i, e); else spr_ovl(b, i, e);
+        i = e;
+    }
+}
 static void text_pass(const s23_built *b, int pass)
 {
     const s23_frame_state *fs = &b->fs;
@@ -483,16 +649,16 @@ static void text_pass(const s23_built *b, int pass)
     p_glUniform1i(ut[6], (C4(0x1A) & 2) && C4(0x19)); p_glUniform1i(ut[7], 0xFF - C4(0x19));
     p_glUniform1i(ut[8], 0xFF - C4(0x15)); p_glUniform1i(ut[9], C4(0x14)); p_glUniform1i(ut[10], s23_game.text_no_range ? 0x100 : C4(0x12)); p_glUniform1i(ut[11], C4(0x13));
     p_glUniform3i(ut[12], C4(0x16), C4(0x17), C4(0x18)); p_glUniform1i(ut[13], ex); p_glUniform1i(ut[14], 3);
-    { const s23_render_list *l = &fs->list; const int n = ex > 0 ? (l->ntshift < 2 ? l->ntshift : 2) : 0;   /* the text-layer shifts */
+    { const s23_render_list *l = &fs->list; const int n = ex > 0 ? (l->ntshift < 6 ? l->ntshift : 6) : 0;   /* the text-layer shifts */
       p_glUniform1i(ut[15], n);
-      if (n > 0) { p_glUniform4i(ut[16], l->tshift[0][0], l->tshift[0][1], l->tshift[0][2], l->tshift[0][3]); p_glUniform1i(ut[18], l->tshift[0][4]); }
-      if (n > 1) { p_glUniform4i(ut[17], l->tshift[1][0], l->tshift[1][1], l->tshift[1][2], l->tshift[1][3]); p_glUniform1i(ut[19], l->tshift[1][4]); }
+      if (n > 0) { GLint r[24], d[6]; for (int i = 0; i < n; i++) { for (int j = 0; j < 4; j++) r[4 * i + j] = l->tshift[i][j]; d[i] = l->tshift[i][4]; }
+                   p_glUniform4iv(ut[16], n, r); p_glUniform1iv(ut[17], n, d); }
       const int ns = ex > 0 ? (l->ntstretch < 2 ? l->ntstretch : 2) : 0;   /* the stretch bands */
       p_glUniform1i(ut[20], ns);
       if (ns > 0) p_glUniform4i(ut[21], l->tstretch[0][0], l->tstretch[0][1], l->tstretch[0][2], l->tstretch[0][3]);
       if (ns > 1) p_glUniform4i(ut[22], l->tstretch[1][0], l->tstretch[1][1], l->tstretch[1][2], l->tstretch[1][3]); }
 #undef C4
-    bind_tex(0, t_mix); bind_tex(1, t_pal); bind_tex(2, t_prio); bind_tex(3, t_band);
+    bind_tex(0, t_mix); bind_tex(1, t_pal); bind_tex(2, t_prio); bind_tex(3, t_band); bind_tex(4, t_wrap); p_glUniform1i(ut[23], 4);
     draw_quad();
 }
 
@@ -508,7 +674,7 @@ unsigned s23_gl_draw(const s23_built *b)
     if (b->fx.fog) { glPixelStorei(GL_UNPACK_ALIGNMENT, 1); bind_tex(0, t_fog); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 256, 32, GL_LUMINANCE, GL_UNSIGNED_BYTE, b->fogtab); }
     if (f->layers & 4) {
         bind_tex(0, t_mix); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 640, 480, GL_LUMINANCE_ALPHA, GL_UNSIGNED_BYTE, b->mix);
-        bind_tex(0, t_band); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 480, 1, GL_LUMINANCE_ALPHA, GL_UNSIGNED_BYTE, b->band);
+        bind_tex(0, t_band); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 480, 1, GL_LUMINANCE_ALPHA, GL_UNSIGNED_BYTE, b->band); bind_tex(0, t_wrap); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 480, 2, GL_RGBA, GL_UNSIGNED_BYTE, b->wrap);
     }
     glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE); glDisable(GL_SCISSOR_TEST); glDisable(GL_TEXTURE_2D); glDisable(GL_ALPHA_TEST);
     glViewport(0, 0, fbw, fbh);
@@ -550,6 +716,7 @@ unsigned s23_gl_draw(const s23_built *b)
         p_glEnableVertexAttribArray(A_PAR); p_glVertexAttribPointer(A_PAR, 4, GL_FLOAT, GL_FALSE, st, (void *)(7 * sizeof(float)));
         p_glEnableVertexAttribArray(A_CLIP); p_glVertexAttribPointer(A_CLIP, 4, GL_FLOAT, GL_FALSE, st, (void *)(11 * sizeof(float)));
         p_glEnableVertexAttribArray(A_EXT); p_glVertexAttribPointer(A_EXT, 2, GL_FLOAT, GL_FALSE, st, (void *)(15 * sizeof(float)));
+        p_glEnableVertexAttribArray(A_UVB); p_glVertexAttribPointer(A_UVB, 4, GL_FLOAT, GL_FALSE, st, (void *)(17 * sizeof(float)));
         p_glUseProgram(prog_poly);
         p_glUniform1i(up[0], 0); p_glUniform1i(up[1], 1); p_glUniform1i(up[2], 2); p_glUniform1i(up[3], 3);
         p_glUniform1i(up[4], scale); p_glUniform1i(up[5], fbh);
@@ -560,7 +727,16 @@ unsigned s23_gl_draw(const s23_built *b)
         if (s23_game.photo_page && photo_gen_up != s23_photo_gen) {   /* the camera board's page, when the game changed it */
             photo_gen_up = s23_photo_gen; bind_tex(6, t_photo); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, S23_PHOTO_W, 256, GL_BGRA, GL_UNSIGNED_BYTE, s23_photo_tex); }
         bind_tex(6, t_photo); p_glUniform1i(up[19], 6); p_glUniform1i(up[20], s23_game.photo_page);
-        p_glUniform1i(up[24], seam);
+        p_glUniform1i(up[24], seam); p_glUniform1i(up[27], s23_game.shade_full ? 255 : 63);   /* (s23_game.h shade_full) */
+        p_glUniform1i(up[28], s23_game.uv_clamp);
+        { static int ef = -2, ea = -2;
+          if (ef == -2) { const char *e = getenv("S23_TEX_FILTER"); ef = e && *e ? atoi(e) : -1; if (ef > 4) ef = 4; }       /* S23_TEX_FILTER=0|1|2|3|4 (2 trilinear, 3 sharp bilinear, 4 sharp trilinear), S23_TEX_ANISO=0|2|4|8|16 win for a run */
+          if (ea == -2) { const char *e = getenv("S23_TEX_ANISO"); ea = e && *e ? atoi(e) : -1; }
+          const int tf = ef >= 0 ? ef : g_eng_disp.tex_filter;
+          const int ta = (tf == 2 || tf == 4) ? (ea >= 0 ? ea : g_eng_disp.tex_aniso) : 0;
+          static int last = -1, lasta = -1;
+          if (tf != last || ta != lasta) { last = tf; lasta = ta; fprintf(stderr, "[GPU] 3D texture filter: %s, anisotropy %dx\n", tf == 4 ? "sharp trilinear" : tf == 3 ? "sharp bilinear" : tf == 2 ? "trilinear" : tf ? "bilinear" : "off", ta ? ta : 1); }
+          p_glUniform1i(up[25], tf); p_glUniform1i(up[26], ta); }
         bind_tex(7, t_fog); p_glUniform1i(up[21], 7); p_glUniform1i(up[22], f->fog); p_glUniform3i(up[23], f->cr, f->cg, f->cb);
         p_glUniform1i(up[14], 4); p_glUniform1i(up[15], 5); p_glUniform1i(up[16], 0);
         const int depth = (s23_depth_on() || s23_game.depth_within) && fbo_near;   /* depth_within (Rapid River): one object's own polygons only */
@@ -602,7 +778,7 @@ unsigned s23_gl_draw(const s23_built *b)
             glViewport(0, 0, fbw, fbh);
             p_glBlendEquationSeparate(GL_FUNC_ADD, GL_FUNC_ADD);
         }
-        for (int a = A_POS; a <= A_EXT; a++) p_glDisableVertexAttribArray((GLuint)a);
+        for (int a = A_POS; a <= A_UVB; a++) p_glDisableVertexAttribArray((GLuint)a);
         bind_tex(4, 0); bind_tex(5, 0); bind_tex(6, 0); bind_tex(7, 0); p_glActiveTexture(GL_TEXTURE0);
     }
     spr_group(b, spr_next, b->fs.nspr);                  /* 4b. GORgON's sprites nearer than every polygon (the rest went in among them, step 4) */

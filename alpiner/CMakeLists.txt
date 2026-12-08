@@ -14,6 +14,12 @@ endif()
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_EXTENSIONS ON)
 add_compile_options(-fno-strict-aliasing -fwrapv)
+# PORTABLE (default ON): pin glibc symbol versions so a binary built here runs on older systems -- the Steam Deck included
+# (the Linux packages, ../packaging/linux/; ../include/glibc_compat.h: one copy for every game)
+option(PORTABLE "Bind glibc symbols to baseline versions (runs on glibc >= 2.34)" ON)
+if(PORTABLE AND NOT WIN32 AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+  add_compile_options(-include ${CMAKE_CURRENT_SOURCE_DIR}/../include/glibc_compat.h)
+endif()
 
 include_directories(include gen)
 include(${CMAKE_CURRENT_SOURCE_DIR}/../engine/engine.cmake)
@@ -48,5 +54,8 @@ add_executable(al src/al_game.c src/al_interp.c src/al_snd_interp.c
     ${NAMCO22_ENGINE_GL_SRC} ${NAMCO22_ENGINE_SS22_SRC} ${NAMCO22_ENGINE_SS22_HOST_SRC} ${NAMCO22_ENGINE_UI_SRC} ${NAMCO22_ENGINE_ROMZIP_SRC} ${AL_GL_SRC}
     ${AL_LIFTED})
 target_compile_options(al PRIVATE -Wall)
+if(WIN32)
+  target_link_options(al PRIVATE -Wl,--stack,67108864)   # 64 MB like Ridge Racer / Victory Lap: the lifted program nests C calls (Windows' default is 1 MB)
+endif()
 target_link_libraries(al ${SDL2_LIBRARIES} ${AL_GL_LIB} ZLIB::ZLIB m)
 

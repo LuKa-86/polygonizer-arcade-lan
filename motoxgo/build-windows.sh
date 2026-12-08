@@ -14,7 +14,7 @@ SDL_VER=2.32.10
 ZLIB_VER=1.3.1
 CC=x86_64-w64-mingw32-gcc
 TOP="$PWD"
-DEPS="$TOP/../s23/build-win/deps"          # shared with Time Crisis 2
+DEPS="$TOP/../tc2/build-win/deps"          # shared with Time Crisis 2
 command -v $CC >/dev/null || { echo "Install the MinGW-w64 cross compiler first ($CC)."; exit 1; }
 [ -f extracted/mg3vera.ic2 ] || { echo "Put the motoxgo ROM files in extracted/ first (or run the Linux build once with motoxgo.zip)."; exit 1; }
 mkdir -p "$DEPS" build-win

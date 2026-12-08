@@ -137,7 +137,7 @@ bool rr_hw_init(const char *rom_dir)
 {
     memset(&g_hw, 0, sizeof g_hw);
     g_hw.lcg = 0x2545F491u;
-    g_hw.dsw = 0xFFFFFFFFu;             /* every DIP off */
+    g_hw.dsw = 0xFFFFFFFFu & ~g_rr_game->dsw_on;   /* every DIP off, except the game's own defaults (active low) */
     { const char *e = getenv("RR_DSW"); if (e) g_hw.dsw = (uint32_t)strtoul(e, NULL, 16); }   /* test: the DIP switches (hex, active low) */
     g_hw.portbits[0] = g_hw.portbits[1] = 0xFFFF;
     g_hw.steer = 0x800; g_hw.gas = 0; g_hw.brake = 0; g_hw.adc[0] = g_hw.adc[1] = g_hw.adc[2] = g_hw.adc[3] = 0x7F; g_hw.inputs = g_rr_game->inputs_idle;   /* MAME default: active-low bits 1 (Rave Racer: cabinet field 0x2100 = 0x2000, Standard) */
@@ -286,6 +286,7 @@ bool rr_hw_eeprom_persist(const char *path)
 }
 void rr_hw_eeprom_save(void)
 {
+    { bool rr_view_follower(void); if (rr_view_follower()) return; }   /* a side screen: the centre keeps the records (src/rr_view.c) */
     if (!nv_on || !memcmp(nv_saved, g_rr.eeprom, RR_EEPROM_SIZE)) return;
     char tmp[sizeof nv_path + 8];
     snprintf(tmp, sizeof tmp, "%s.tmp", nv_path);

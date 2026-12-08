@@ -72,6 +72,7 @@ static const char *tab_name[T_N] = { "File", "Display", "Audio", "Controls", "Re
 /* the Debug page only for a game whose table lists developer screens (rr_game.h rr_debug_t) */
 static bool tab_shown(int t)
 {
+    if ((t == T_NETWORK || t == T_ONLINE) && g_rr_game->no_link) return false;   /* a game with no link play at all */
     if (t == T_ONLINE) return !link_host_arcade_mode();    /* arcade mode (link.cfg): the Arcade LAN only, no online play in the menu */
     return t != T_DEBUG || (g_rr_game->debug && g_rr_game->ndebug > 0 && !link_host_arcade_mode());   /* (developer screens: arcade mode off only) */
 }
@@ -80,7 +81,7 @@ static int row = 0;                    /* -1 = the tab strip */
 static bool kb_moved;                  /* keep the selected row in view after a key */
 
 /* ---- the rows ------------------------------------------------------------- */
-enum { D_WIDE, D_DRAW, D_MODE, D_SIZE, D_RES, D_ASPECT, D_SCALING, D_HUD, D_FPS, D_TIMING, D_N };
+enum { D_WIDE, D_DRAW, D_MODE, D_SIZE, D_RES, D_ASPECT, D_SCALING, D_HUD, D_FPS, D_TIMING, D_TEXF, D_ANISO, D_FX, D_N };   /* D_FX last: only a game with fx_tex shows it */
 enum { C_FREEPLAY, C_FFB, C_FFB_DIR, C_FFB_KEEP, C_FFB_LOG, C_STICK, C_CAR, C_FIXED = C_CAR };   /* the Controls page's rows before the bindings */
 #define C_RAW (C_FIXED + (g_rr_game->ncars > 0))               /* + Car, for a game that lists its cars (rr_game_t.cars) */
 /* the rows this game shows: no FFB rows and no Stick steering for twin sticks (Cyber Commando: no wheel); "FFB log" never (a developer's) */
@@ -117,7 +118,7 @@ static int nrows(int t)
 {
     switch (t) {
     case T_FILE: return 4;
-    case T_DISPLAY: return D_N;
+    case T_DISPLAY: return g_rr_game->n_fx_tex ? D_N : D_FX;
     case T_AUDIO: return 2;                 /* Volume, then the volume boxes (our fork: a row for the keys) */
     case T_CONTROLS: return C_N + n_acts() + n_ts();
     case T_RECORD: return 1;
@@ -139,6 +140,7 @@ static bool has_value(int t, int r)
 }
 static bool row_enabled(int t, int r)
 {
+    if (t == T_DISPLAY && r == D_ANISO) return g_cfg_texfilter >= 3;     /* anisotropy rides on the trilinear modes' mips */
     if (t == T_DISPLAY && r == D_SIZE) return g_cfg_winmode == 0;
     if (t == T_DISPLAY && r == D_HUD) return g_cfg_wide;
     return true;
@@ -170,6 +172,15 @@ static void row_text(int t, int r, char *label, size_t ln, char *value, size_t v
         case D_ASPECT:  snprintf(label, ln, "Aspect ratio");   /* widescreen on: the wide picture's shape; off: how the 4:3 picture is shown */
                         snprintf(value, vn, "%s", g_cfg_wide ? (g_cfg_wide_169 ? "16:9" : "Fill the window") : asp[g_cfg_aspect]); break;
         case D_SCALING: snprintf(label, ln, "Scaling"); snprintf(value, vn, "%s", sc[g_cfg_scaling]); break;
+        case D_TEXF:    snprintf(label, ln, "3D texture filter");
+                        { static const char *const nm[5] = { "Off (arcade)", "Bilinear (3D only)", "Sharp bilinear (3D only)", "Trilinear (3D only)", "Sharp trilinear (3D only)" };
+                          snprintf(value, vn, "%s", nm[g_cfg_texfilter < 0 || g_cfg_texfilter > 4 ? 0 : g_cfg_texfilter]); }
+                        break;
+        case D_FX:      { extern int g_cfg_fxfilter; snprintf(label, ln, "Effects (explosions)");
+                          snprintf(value, vn, "%s", g_cfg_fxfilter ? "Smooth (2D effects only)" : "Off (arcade)"); } break;
+        case D_ANISO:   snprintf(label, ln, "Anisotropic filter");
+                        if (g_cfg_texaniso) snprintf(value, vn, "%dx", g_cfg_texaniso); else snprintf(value, vn, "Off");
+                        break;
         case D_FPS:     snprintf(label, ln, "Frame rate"); snprintf(value, vn, "%s", eng_vsync_rate_name(g_cfg_fps)); break;
         case D_TIMING:  snprintf(label, ln, "Frame timing"); link_timing_text(value, vn); break;   /* (link.cfg timing=) */
         case D_HUD:     { extern int g_eng_hud_edges_on; snprintf(label, ln, "Widescreen HUD"); snprintf(value, vn, "%s", g_eng_hud_edges_on ? "at the screen edges" : "original (4:3 centre)"); break; }
@@ -309,6 +320,10 @@ static void row_change(int t, int r, int dir)
             break; }
         case D_ASPECT:  if (g_cfg_wide) rr_host_set_wide_169(!g_cfg_wide_169); else rr_host_set_aspect(cyc(g_cfg_aspect, d, 4)); break;
         case D_SCALING: rr_host_set_scaling(cyc(g_cfg_scaling, d, 3)); break;
+        case D_TEXF:    rr_host_set_texfilter(cyc(g_cfg_texfilter, d, 5)); break;
+        case D_FX:      { extern int g_cfg_fxfilter; rr_host_set_fxfilter(!g_cfg_fxfilter); break; }
+        case D_ANISO:   { static const int lv[5] = { 0, 2, 4, 8, 16 }; int i = 0; for (int k = 0; k < 5; k++) if (lv[k] == g_cfg_texaniso) i = k;
+                          rr_host_set_texaniso(lv[cyc(i, d, 5)]); break; }
         case D_HUD:     { extern int g_eng_hud_edges_on; rr_host_set_hud_edges(!g_eng_hud_edges_on); break; }
         case D_FPS:     { extern void rr_host_set_fps(int); rr_host_set_fps(eng_vsync_rate_step(g_cfg_fps, d)); break; }
         case D_TIMING:  link_timing_change(); break;
@@ -888,7 +903,7 @@ void rr_ui_draw(bool *quit)
     nk_end(ctx);
 
     /* the dropdown: sized to its page, under its title, inside the window */
-    static const float drop_w[T_N] = { 300, 440, 300, 340, 380, 560, 420, 460 };
+    static const float drop_w[T_N] = { 300, 560, 300, 340, 380, 560, 420, 460 };
     const int n0 = nrows(tab);
     const float rh0 = tab == T_CONTROLS ? 20 : 26;
     float nh = tab == T_NETWORK ? 176 : 44;                             /* the Network page: room for all its notes (they were cut) */
@@ -915,7 +930,7 @@ void rr_ui_draw(bool *quit)
             row_text(tab, i, label, sizeof label, value, sizeof value);
             const bool en = row_enabled(tab, i), val = has_value(tab, i);
             nk_layout_row_template_begin(ctx, rh);
-            nk_layout_row_template_push_static(ctx, tab == T_CONTROLS ? 120 : tab == T_FILE ? 0 : tab == T_NETWORK ? 210 : 120);
+            nk_layout_row_template_push_static(ctx, tab == T_CONTROLS ? 120 : tab == T_FILE ? 0 : tab == T_NETWORK ? 210 : 180);
             if (val) nk_layout_row_template_push_static(ctx, 24);
             nk_layout_row_template_push_dynamic(ctx);
             if (val) nk_layout_row_template_push_static(ctx, 24);

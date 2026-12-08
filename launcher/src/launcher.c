@@ -19,6 +19,7 @@
  *   --list                 print every game and way to play, and exit
  */
 #include <stdio.h>
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 #include <stdbool.h>
@@ -92,8 +93,32 @@ typedef struct {
 #define M_SOLO_FULL(roms) { "Full screen", "The normal choice for a cabinet.", true, 1, { { roms " --fullscreen", NULL } } }
 #define M_SOLO_WIN(roms, w) { "Window", "The same in a window.", false, 1, { { roms " --window" w, NULL } } }
 #define NET_MODES(roms) M_NET_FULL(roms), M_NET_WIN(roms), M_TRY2(roms), M_TRY4(roms), M_PARTY2K(roms), M_PARTY2P(roms), M_PARTY4K(roms), M_PARTY4P(roms)
+/* THE SAME WAYS FOR A SYSTEM 23 GAME ON FINAL FURLONG'S LINK (finfurl/src/ff_link.c: Motocross Go!, 500 GP): each copy is told its cabinet by
+ * <env>=cabinet:cabinets:port, runs in its own folder (try-N) and window N of M; pad = its controller (none = the keyboard) */
+#define S23C(env, port, i, n, pad, more) { "--window", env "=" #i ":" #n ":" port ";S23_CABINET_DIR=try-" #i ";S23_WINPOS=" #i "/" #n ";S23_PAD=" pad more }
+#define S23_NET_MODES(env, port) \
+    { "Full screen", "The normal choice for a cabinet. It plays on its own.", true, 1, { { "--window --fullscreen", NULL } } }, \
+    { "Window", "The same in a window, for setting up and testing.", false, 1, { { "--window", NULL } } }, \
+    { "Test: 2 cabinets", "Opens 2 linked windows side by side. Controller 1 plays the left, controller 2 the right; the keyboard plays the window you click.", false, 2, \
+      { S23C(env, port, 1, 2, "0", ""), S23C(env, port, 2, 2, "1", ";S23_MUTE=1") } }, \
+    { "Test: 4 cabinets", "Opens 4 linked windows in a grid, controllers 1 to 4. Only cabinet 1 has sound.", false, 4, \
+      { S23C(env, port, 1, 4, "0", ""), S23C(env, port, 2, 4, "1", ";S23_MUTE=1"), S23C(env, port, 3, 4, "2", ";S23_MUTE=1"), S23C(env, port, 4, 4, "3", ";S23_MUTE=1") } }, \
+    { "Party: 2 players, keyboard and controller", "Split screen on this PC: player 1 on the keyboard (left), player 2 on a controller (right). Connect the controller first.", false, 2, \
+      { S23C(env, port, 1, 2, "none", ";S23_PARTY=1"), S23C(env, port, 2, 2, "0", ";S23_PARTY=1;S23_MUTE=1") } }, \
+    { "Party: 2 players, 2 controllers", "Split screen on this PC, one controller each (controller 1 left, controller 2 right). Connect the controllers first.", false, 2, \
+      { S23C(env, port, 1, 2, "0", ";S23_PARTY=1"), S23C(env, port, 2, 2, "1", ";S23_PARTY=1;S23_MUTE=1") } }, \
+    { "Party: 4 players, keyboard and 3 controllers", "Split screen on this PC: player 1 on the keyboard, players 2 to 4 on controllers. Connect the controllers first.", false, 4, \
+      { S23C(env, port, 1, 4, "none", ";S23_PARTY=1"), S23C(env, port, 2, 4, "0", ";S23_PARTY=1;S23_MUTE=1"), S23C(env, port, 3, 4, "1", ";S23_PARTY=1;S23_MUTE=1"), \
+        S23C(env, port, 4, 4, "2", ";S23_PARTY=1;S23_MUTE=1") } }, \
+    { "Party: 4 players, 4 controllers", "Split screen on this PC, one controller each. Connect the controllers first.", false, 4, \
+      { S23C(env, port, 1, 4, "0", ";S23_PARTY=1"), S23C(env, port, 2, 4, "1", ";S23_PARTY=1;S23_MUTE=1"), S23C(env, port, 3, 4, "2", ";S23_PARTY=1;S23_MUTE=1"), \
+        S23C(env, port, 4, 4, "3", ";S23_PARTY=1;S23_MUTE=1") } }
 
 static game_t games[] = {                 /* (add_link_ways adds to it at start-up) */
+    { "500gp", "500 GP", "1998", "500 GP", "500GP.exe",
+      "Motorbike Grand Prix racing for up to 4 linked cabinets (set up in the game's Esc menu, Network page). Calibrate the controls once in the test menu (F2) the first time.",
+      "Keys: 5 coin  \xC2\xB7  1 start  \xC2\xB7  Left / Right lean  \xC2\xB7  Up throttle  \xC2\xB7  Down brake  \xC2\xB7  V view  \xC2\xB7  Esc menu", "500gp.cfg",
+      8, { S23_NET_MODES("GP_LINK", "23480") } },
     { "acedrive", "Ace Driver", "1994", "Ace Driver", "AceDriver-LAN.exe",
       "Formula racing for linked cabinets (more than 4 is experimental). Linked play is new in this package.",
       "Keys: 5 coin (2 per credit)  \xC2\xB7  arrows steer  \xC2\xB7  X accelerate  \xC2\xB7  Z brake  \xC2\xB7  A / S shift  \xC2\xB7  V view  \xC2\xB7  Esc menu", "link.cfg",
@@ -108,6 +133,10 @@ static game_t games[] = {                 /* (add_link_ways adds to it at start-
       "Ace Driver's 1996 sequel: a three-round championship for up to 4 linked cabinets. New in this package.",
       "Keys: 5 coin (2 per credit)  \xC2\xB7  arrows steer  \xC2\xB7  X accelerate  \xC2\xB7  Z brake  \xC2\xB7  A / S shift  \xC2\xB7  V view  \xC2\xB7  Esc menu", "link.cfg",
       8, { NET_MODES("roms") } },   /* (8 cabinets link, but 8 windows on one PC did not keep up: left out) */
+    { "aircomb", "Air Combat", "1992", "Air Combat", "AirCombat.exe",
+      "Jet-fighter combat for one cabinet: the original System 21 Air Combat (US), before Air Combat 22. New in this package.",
+      "Controls: mouse, stick or arrows fly  \xC2\xB7  W / S (or right stick) throttle  \xC2\xB7  left button (or Ctrl) gun  \xC2\xB7  right button (or Alt) missile  \xC2\xB7  5 coin (4 a credit)  \xC2\xB7  1 start  \xC2\xB7  Esc menu", NULL,
+      2, { M_SOLO_FULL("extracted"), M_SOLO_WIN("extracted", "") } },
     { "airco22", "Air Combat 22", "1995", "Air Combat 22", "AirCombat22.exe",
       "Jet-fighter missions for a single cabinet. New in this package.",
       "Keys: 5 coin  \xC2\xB7  Enter start / view  \xC2\xB7  arrows fly  \xC2\xB7  W boost  \xC2\xB7  S brake  \xC2\xB7  Space gun  \xC2\xB7  Alt missile  \xC2\xB7  Esc menu", NULL,
@@ -158,6 +187,11 @@ static game_t games[] = {                 /* (add_link_ways adds to it at start-
       "Off-road rally racing for a single cabinet. The original project's build.",
       "Keys: 5 coin (2 per credit)  \xC2\xB7  arrows steer  \xC2\xB7  X gas  \xC2\xB7  Z brake  \xC2\xB7  Q / E shift  \xC2\xB7  C view  \xC2\xB7  Esc menu", NULL,
       2, { M_SOLO_FULL("roms"), M_SOLO_WIN("roms", "") } },
+    { "downhill", "Downhill Bikers", "1997", "Downhill Bikers", "DownhillBikers.exe",
+      "Mountain bike racing for a single cabinet.",
+      "Keys: 5 coin  \xC2\xB7  1 start  \xC2\xB7  Up pedal  \xC2\xB7  Left / Right steer  \xC2\xB7  Z / X brakes  \xC2\xB7  Esc menu", NULL,
+      2, { { "Full screen", "The normal choice for a cabinet.", true, 1, { { "--window --fullscreen", NULL } } },
+           { "Window", "The same in a window.", false, 1, { { "--window", NULL } } } } },
     { "driveyes", "Driver's Eyes", "1990", "Driver's Eyes", "DriversEyes.exe",
       "Formula racing on three screens side by side, from one PC. New in this package.",
       "Keys: 5 coin (3 per credit)  \xC2\xB7  arrows steer, gas and brake  \xC2\xB7  A / Q gear up / down  \xC2\xB7  Ctrl green button  \xC2\xB7  Esc menu", NULL,
@@ -195,8 +229,12 @@ static game_t games[] = {                 /* (add_link_ways adds to it at start-
                { "--window", "GW_LINK=1:2:23180;S23_CABINET_DIR=try-1;S23_WINPOS=1/2;S23_PARTY=1;S23_PAD=0" },
                { "--window", "GW_LINK=2:2:23180;S23_CABINET_DIR=try-2;S23_WINPOS=2/2;S23_PARTY=1;S23_PAD=1;S23_MUTE=1" } } } } },
     { "motoxgo", "Motocross Go!", "1997", "Motocross Go", "MotocrossGo.exe",
-      "Motocross racing for a single cabinet: three courses and two bikes. The original project's game, on this package's System 23 engine.",
-      "Keys: 5 coin (two a game)  \xC2\xB7  Enter start  \xC2\xB7  arrows lean  \xC2\xB7  X throttle  \xC2\xB7  Z brake  \xC2\xB7  V view  \xC2\xB7  Esc menu", NULL,
+      "Motocross racing for up to 4 linked cabinets (set up in the game's Esc menu, Network page): three courses and two bikes.",
+      "Keys: 5 coin (two a game)  \xC2\xB7  Enter start  \xC2\xB7  Left / Right lean  \xC2\xB7  Up / Down steer  \xC2\xB7  X throttle  \xC2\xB7  Z brake  \xC2\xB7  V view  \xC2\xB7  Esc menu", "motoxgo.cfg",
+      8, { S23_NET_MODES("MX_LINK", "23380") } },
+    { "panicprk", "Panic Park", "1998", "Panic Park", "PanicPark.exe",
+      "Party mini-games for two players on one cabinet. Calibrate the levers once in the test menu (F2) the first time.",
+      "Keys: 5 coin  \xC2\xB7  1 / 2 start  \xC2\xB7  Left / Right player 1  \xC2\xB7  A / D player 2  \xC2\xB7  Esc menu", NULL,
       2, { { "Full screen", "The normal choice for a cabinet.", true, 1, { { "--window --fullscreen", NULL } } },
            { "Window", "The same in a window.", false, 1, { { "--window", NULL } } } } },
     { "propcycl", "Prop Cycle", "1996", "Prop Cycle", "PropCycle.exe",
@@ -212,6 +250,19 @@ static game_t games[] = {                 /* (add_link_ways adds to it at start-
       "Racing for up to 4 linked cabinets.",
       "Keys: 5 coin  \xC2\xB7  1 start  \xC2\xB7  arrows steer  \xC2\xB7  X accelerate  \xC2\xB7  Z brake  \xC2\xB7  Esc menu", "link.cfg",
       8, { NET_MODES("roms") } },
+    { "ridgerac", "Ridge Racer", "1993", "Ridge Racer", "RidgeRacer.exe",
+      "The first Ridge Racer, for a single cabinet.",
+      "Keys: 5 coin (two a game)  \xC2\xB7  arrows steer  \xC2\xB7  X gas  \xC2\xB7  Z brake  \xC2\xB7  A / S shift  \xC2\xB7  Esc menu", NULL,
+      2, { { "Full screen", "The normal choice for a cabinet.", true, 1, { { "--window --fullscreen", NULL } } },
+           { "Window", "The same in a window.", false, 1, { { "--window", NULL } } } } },
+    { "ridgera2", "Ridge Racer 2", "1994", "Ridge Racer 2", "RidgeRacer2.exe",
+      "Racing for up to 4 linked cabinets (the first start of each linked cabinet sets its number; it links from the next start).",
+      "Keys: 5 coin (three a credit)  \xC2\xB7  X gas (also confirms)  \xC2\xB7  Z brake  \xC2\xB7  arrows steer  \xC2\xB7  A / S shift  \xC2\xB7  Esc menu", "link.cfg",
+      8, { NET_MODES("roms") } },
+    { "solvalou", "Solvalou", "1991", "Solvalou", "Solvalou.exe",
+      "Xevious in 3D: fly the Solvalou over the Nazca plains for one cabinet. New in this package.",
+      "Controls: arrows, pad or joystick fly (mouse optional)  \xC2\xB7  Ctrl or left button Zapper, also START  \xC2\xB7  Alt or right button Blaster  \xC2\xB7  5 coin  \xC2\xB7  F2 test menu  \xC2\xB7  Esc menu", NULL,
+      2, { M_SOLO_FULL("extracted"), M_SOLO_WIN("extracted", "") } },
     { "starblad", "Starblade", "1991", "Starblade", "Starblade.exe",
       "Space-battle gun shooting for one cabinet, set to free play. Esc > Cabinet: lamps, vibration, screen effects. New in this package.",
       "Controls: mouse, stick or arrows aim  \xC2\xB7  left / right button (or Ctrl / Alt) fire  \xC2\xB7  middle button or 1 start  \xC2\xB7  F2 test menu (wheel moves)  \xC2\xB7  Esc menu", NULL,
@@ -276,8 +327,8 @@ static void logm(const char *fmt, ...)
 static const char *board_text(const game_t *g)
 {
     static const struct { const char *id, *text; } t[] = {
-        { "cybsled", "System 21" }, { "starblad", "System 21" }, { "driveyes", "System 21" }, { "winrun", "System 21" }, { "winrungp", "System 21" }, { "winrun91", "System 21" }, { "acedrive", "System 22" }, { "victlap", "System 22" }, { "cybrcomm", "System 22" }, { "cybrcycc", "System 22" },
-        { "raverace", "System 22" }, { "rapidrvr", "Gorgon" }, { "finfurl", "Gorgon" }, { "timecrs2", "System 23" }, { "crszone", "System 23" }, { "motoxgo", "System 23" }, { "aking", "Super System 23" },
+        { "aircomb", "System 21" }, { "cybsled", "System 21" }, { "solvalou", "System 21" }, { "starblad", "System 21" }, { "driveyes", "System 21" }, { "winrun", "System 21" }, { "winrungp", "System 21" }, { "winrun91", "System 21" }, { "acedrive", "System 22" }, { "victlap", "System 22" }, { "cybrcomm", "System 22" }, { "cybrcycc", "System 22" },
+        { "raverace", "System 22" }, { "rapidrvr", "Gorgon" }, { "finfurl", "Gorgon" }, { "timecrs2", "System 23" }, { "crszone", "System 23" }, { "motoxgo", "System 23" }, { "aking", "Super System 23" }, { "500gp", "Super System 23" }, { "ridgerac", "System 22" }, { "ridgera2", "System 22" }, { "panicprk", "System 23" }, { "downhill", "System 23" },
         { "gunwars", "System 23 + GMEN" } };
     for (size_t i = 0; i < sizeof t / sizeof *t; i++) if (!strcmp(g->id, t[i].id)) return t[i].text;
     return "Super 22";
@@ -288,6 +339,7 @@ static const char *cabinets_text(const game_t *g)
     static const struct { const char *id, *text; } t[] = {
         { "acedrive", "Link play" }, { "victlap", "Link play" }, { "adillor", "Link play" }, { "cybrcomm", "Link play" },
         { "cybrcycc", "Link play" }, { "cybsled", "Link play" }, { "gunwars", "Link play" }, { "finfurl", "Link play" }, { "alpinr2", "Link play" },
+        { "ridgera2", "Link play" }, { "motoxgo", "Link play" }, { "500gp", "Link play" },
         { "raverace", "Link play" }, { "driveyes", "Three screens" }, { "timecrs2", "Twin cabinet" }, { "tokyowar", "Link play" }, { "winrungp", "Link play" }, { "winrun91", "Link play" } };
     for (size_t i = 0; i < sizeof t / sizeof *t; i++) if (!strcmp(g->id, t[i].id)) return t[i].text;
     return "Single cabinet";
@@ -809,19 +861,83 @@ static void act(int key, SDL_Window *win)        /* key: SDLK_UP/DOWN/LEFT/RIGHT
     }
 }
 
+/* THE FLAIR (2026-12-07): small movements that belong to these games, all quiet enough to read past -- the Polygonizer mark (the
+ * low-poly P of the icon, tools/make_icon.py) with a light glint crossing its facets, a polygon floor scrolling under the page as in
+ * a 90s racer's attract mode, a monitor's scan crossing the chosen game's picture, and the amber of the chosen row breathing. */
+static float g_t;                                               /* seconds since the launcher opened (one clock for every movement) */
+static const struct { struct nk_color c; int n; float p[8]; } P_FACETS[] = {   /* the P on the icon's 160 grid: x 44..126, y 26..136 */
+    { { 255, 209, 102, 255 }, 4, { 44, 26, 92, 26, 70, 52, 44, 58 } },
+    { { 255, 176, 0, 255 }, 4, { 92, 26, 126, 60, 98, 60, 70, 52 } },
+    { { 217, 127, 0, 255 }, 4, { 126, 60, 110, 96, 92, 78, 98, 60 } },
+    { { 240, 154, 0, 255 }, 4, { 110, 96, 72, 102, 72, 78, 92, 78 } },
+    { { 255, 176, 0, 255 }, 4, { 44, 58, 70, 52, 72, 78, 44, 98 } },
+    { { 224, 138, 0, 255 }, 3, { 44, 98, 72, 78, 72, 102 } },
+    { { 217, 127, 0, 255 }, 3, { 44, 98, 72, 102, 72, 136 } },
+    { { 168, 92, 0, 255 }, 3, { 44, 98, 72, 136, 44, 136 } },
+};
+static struct nk_color mixc(struct nk_color a, struct nk_color b, float t)
+{
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    return nk_rgba((nk_byte)(a.r + (b.r - a.r) * t), (nk_byte)(a.g + (b.g - a.g) * t), (nk_byte)(a.b + (b.b - a.b) * t), (nk_byte)(a.a + (b.a - a.a) * t));
+}
+/* the mark, h tall with its top-left at x, y; returns its width. Every 7 s a glint crosses it (left to right, under a second) */
+static float draw_mark(struct nk_command_buffer *cb, float x, float y, float h)
+{
+    const float s = h / 110.0f, ph = fmodf(g_t, 7.0f) / 0.9f;     /* ph 0..1: the glint's way across; past 1, at rest */
+    for (size_t i = 0; i < sizeof P_FACETS / sizeof P_FACETS[0]; i++) {
+        float pts[8], cx = 0;
+        for (int v = 0; v < P_FACETS[i].n; v++) { pts[2 * v] = x + (P_FACETS[i].p[2 * v] - 44) * s; pts[2 * v + 1] = y + (P_FACETS[i].p[2 * v + 1] - 26) * s; cx += P_FACETS[i].p[2 * v]; }
+        cx = (cx / P_FACETS[i].n - 44) / 82.0f;                   /* the facet's place across the P, 0..1 */
+        const float d = cx - (ph * 1.6f - 0.3f), glint = ph <= 1 ? expf(-d * d / 0.03f) * 0.55f : 0;
+        nk_fill_polygon(cb, pts, P_FACETS[i].n, mixc(P_FACETS[i].c, nk_rgb(255, 250, 235), glint));
+    }
+    return 82 * s;
+}
+/* the floor: perspective lines from a vanishing point on the horizon, the cross lines coming slowly towards you */
+static void draw_floor(struct nk_command_buffer *cb, float W, float yh, float yb, float k)
+{
+    const int rows = 9, cols = 26;
+    const float f = fmodf(g_t * 0.22f, 1.0f), vx = W / 2;
+    for (int i = 0; i < rows; i++) {
+        const float p = (i + f) / rows, y = yh + (yb - yh) * p * p;  /* nearer = further apart, as a floor in perspective */
+        nk_stroke_line(cb, 0, y, W, y, 1.0f * k, nk_rgba(255, 176, 0, (nk_byte)(8 + 28 * p)));
+    }
+    for (int j = 0; j <= cols; j++) {
+        const float xb = vx + (j - cols / 2.0f) * (W * 2.2f / cols);
+        nk_stroke_line(cb, vx + (xb - vx) * 0.04f, yh, xb, yb, 1.0f * k, nk_rgba(255, 176, 0, 20));
+    }
+    nk_fill_rect_multi_color(cb, nk_rect(0, yh, W, (yb - yh) * 0.35f), C_BG, C_BG, nk_rgba(C_BG.r, C_BG.g, C_BG.b, 0), nk_rgba(C_BG.r, C_BG.g, C_BG.b, 0));   /* fades into the distance */
+}
+/* a monitor's scan crossing a picture: a soft bright band moving down it for 1.5 s, every 6 s */
+static void draw_scan(struct nk_command_buffer *cb, struct nk_rect r, float k)
+{
+    const float ph = fmodf(g_t + 2.0f, 6.0f) / 1.5f;
+    if (ph > 1) return;
+    const float bh = 46 * k, y = r.y - bh + (r.h + bh) * ph;
+    const float y0 = y < r.y ? r.y : y, y1 = y + bh > r.y + r.h ? r.y + r.h : y + bh, mid = y + bh / 2;
+    const struct nk_color clear = nk_rgba(255, 255, 255, 0), lit = nk_rgba(255, 255, 255, 22);
+    if (mid > y0) nk_fill_rect_multi_color(cb, nk_rect(r.x, y0, r.w, (mid < y1 ? mid : y1) - y0), clear, clear, lit, lit);
+    if (y1 > mid) nk_fill_rect_multi_color(cb, nk_rect(r.x, mid > y0 ? mid : y0, r.w, y1 - (mid > y0 ? mid : y0)), lit, lit, clear, clear);
+}
+/* the chosen row's amber, breathing a little (85% .. 100%) */
+static struct nk_color amber_now(void) { return mixc(nk_rgb(204, 141, 0), C_AMBER, 0.5f + 0.5f * sinf(g_t * 2.2f)); }
+
 /* one frame of the current screen; mouse clicks act directly */
 static void draw(int W, int H, SDL_Window *win)
 {
+    g_t = SDL_GetTicks64() / 1000.0f;
     const float k = H / 1080.0f, pad = 40 * k;
     if (!nk_begin(ctx, "launcher", nk_rect(0, 0, (float)W, (float)H), NK_WINDOW_NO_SCROLLBAR | NK_WINDOW_BACKGROUND)) { nk_end(ctx); return; }
     struct nk_command_buffer *cb = nk_window_get_canvas(ctx);
     const struct nk_input *in = &ctx->input;
     nk_fill_rect(cb, nk_rect(0, 0, (float)W, (float)H), 0, C_BG);
-    /* the title bar */
+    draw_floor(cb, (float)W, H - 96 * k - 260 * k, H - 96 * k, k);    /* under everything: it shows between the rows and panels */
+    /* the title bar: the mark, the name, what it is */
     nk_fill_rect(cb, nk_rect(0, 0, (float)W, 112 * k), 0, C_DARK);
     nk_fill_rect(cb, nk_rect(0, 112 * k, (float)W, 1), 0, C_LINE);
-    text(cb, f_title, pad, 28 * k, "Polygonizer", C_TEXT);     /* (Quit, bottom right, closes it: no second close button) */
-    text(cb, f_small, pad + tw(f_title, "Polygonizer") + 24 * k, 48 * k, "Namco System 21, 22, Super 22, Gorgon and System 23 games, with LAN play for arcade cabinets", C_SEC);
+    const float mw = draw_mark(cb, pad, 22 * k, 68 * k), nx = pad + mw + 18 * k;
+    text(cb, f_title, nx, 28 * k, "Polygonizer", C_TEXT);      /* (Quit, bottom right, closes it: no second close button) */
+    text(cb, f_small, nx + tw(f_title, "Polygonizer") + 24 * k, 48 * k, "Namco System 21, 22, Super 22, Gorgon and System 23 games, with LAN play for arcade cabinets", C_SEC);
     const float top = 144 * k, bottom = H - 96 * k;
 
     if (screen == SC_MENU) {
@@ -857,7 +973,7 @@ static void draw(int W, int H, SDL_Window *win)
             if (in_list && nk_input_mouse_clicked(in, NK_BUTTON_LEFT, r)) { sel_game = i; shown_sel = i; focus = 1; sel_mode = 0; }
             const bool s = i == sel_game;
             nk_fill_rect(cb, r, 8 * k, s ? C_SEL : C_PANEL);                 /* chosen: one surface step up and the amber bar */
-            if (s) nk_fill_rect(cb, nk_rect(r.x, r.y + 16 * k, 4 * k, r.h - 32 * k), 2 * k, focus == 0 ? C_AMBER : C_DIM);
+            if (s) nk_fill_rect(cb, nk_rect(r.x, r.y + 16 * k, 4 * k, r.h - 32 * k), 2 * k, focus == 0 ? amber_now() : C_DIM);
             text(cb, f_big, r.x + 24 * k, r.y + 8 * k, games[i].name, s ? C_TEXT : C_SEC);
             char sub[128]; snprintf(sub, sizeof sub, "%s  \xC2\xB7  %s  \xC2\xB7  %s", games[i].year, board_text(&games[i]), cabinets_text(&games[i]));
             text(cb, f_small, r.x + 24 * k, r.y + 44 * k, sub, C_DIM);
@@ -893,12 +1009,16 @@ static void draw(int W, int H, SDL_Window *win)
             if (ih > ph) { ih = ph; iw = ph * pic_w[sel_game] / pic_h[sel_game]; }
             struct nk_image im = nk_image_id((int)pics[sel_game]);
             nk_draw_image(cb, nk_rect(px + (pw - iw) / 2, top + (ph - ih) / 2, iw, ih), &im, nk_rgb(255, 255, 255));
+            draw_scan(cb, nk_rect(px + (pw - iw) / 2, top + (ph - ih) / 2, iw, ih), k);
         } else text_c(cb, f_mid, px + pw / 2, top + ph / 2 - 14 * k, "(no picture)", C_DIM);
         if (logos[sel_game]) {                                              /* the game's own title logo beside it, on the page */
             const float lx = px + pw + 40 * k, lbw = rx + rw - lx, lbh = ph * 0.8f;
             if (lbw > 120 * k) {
-                float iw = lbw, ih = lbw * logo_h[sel_game] / logo_w[sel_game];
-                if (ih > lbh) { ih = lbh; iw = lbh * logo_w[sel_game] / logo_h[sel_game]; }
+                /* every logo.bmp is the same 1500 x 1000 canvas, its logo already sized to match the rest (launcher/tools/even_logos.py),
+                 * so all of them sit in the same place: fit the canvas */
+                const float asp = (float)logo_w[sel_game] / logo_h[sel_game];
+                float iw = lbw, ih = lbw / asp;
+                if (ih > lbh) { ih = lbh; iw = lbh * asp; }
                 struct nk_image im = nk_image_id((int)logos[sel_game]);
                 nk_draw_image(cb, nk_rect(lx + (lbw - iw) / 2, top + (ph - ih) / 2, iw, ih), &im, nk_rgb(255, 255, 255));
             }
@@ -990,11 +1110,28 @@ static void draw(int W, int H, SDL_Window *win)
         text_c(cb, f_mid, W / 2.0f, H * 0.62f, "Press any key or button to open the menu", C_DIM);
     } else if (screen == SC_QUIT) {
         text_c(cb, f_big, W / 2.0f, H * 0.40f, "Close the launcher?", C_TEXT);
-        const float kw = 2 * (16 * k + 4 * k) + tw(f_small, "Enter") + tw(f_small, "A") + 8 * k + tw(f_small, "Quit") + 28 * k
-                       + 2 * (16 * k + 4 * k) + tw(f_small, "Esc") + tw(f_small, "B") + 8 * k + tw(f_small, "Cancel");
-        float kx = (W - kw) / 2;
-        kx = keyhint(cb, kx, H * 0.40f + 64 * k, k, "Enter|A", "Quit");
-        keyhint(cb, kx, H * 0.40f + 64 * k, k, "Esc|B", "Cancel");
+        /* two buttons, each with its keys inside (mouse, touch, keyboard or pad: all four name the same choice) */
+        const char *qb[2] = { "Quit", "Cancel" }, *qk[2][2] = { { "Enter", "A" }, { "Esc", "B" } };
+        float bw[2], gap = 24 * k;
+        for (int i = 0; i < 2; i++) bw[i] = 24 * k + tw(f_mid, qb[i]) + 20 * k + (tw(f_small, qk[i][0]) + 16 * k) + 4 * k + (tw(f_small, qk[i][1]) + 16 * k) + 20 * k;
+        const float wmax = bw[0] > bw[1] ? bw[0] : bw[1], by = H * 0.40f + 72 * k, bh = 56 * k;
+        for (int i = 0; i < 2; i++) {
+            struct nk_rect r = nk_rect(W / 2.0f - wmax - gap / 2 + i * (wmax + gap), by, wmax, bh);
+            const bool h = nk_input_is_mouse_hovering_rect(in, r);
+            nk_fill_rect(cb, nk_rect(r.x - 1, r.y - 1, r.w + 2, r.h + 2), 10 * k, i == 0 ? C_AMBER : C_LINE);
+            nk_fill_rect(cb, r, 10 * k, h ? C_SEL : C_PANEL);
+            float x = r.x + 24 * k;
+            text(cb, f_mid, x, r.y + 13 * k, qb[i], h || i == 0 ? C_TEXT : C_SEC);
+            x = r.x + r.w - 20 * k - ((tw(f_small, qk[i][0]) + 16 * k) + 4 * k + (tw(f_small, qk[i][1]) + 16 * k));
+            for (int j = 0; j < 2; j++) {                   /* the keys at the right of the button, as keycaps */
+                const float w = tw(f_small, qk[i][j]) + 16 * k, cy = r.y + (bh - 32 * k) / 2;
+                nk_fill_rect(cb, nk_rect(x, cy, w, 32 * k), 6 * k, C_LINE);
+                nk_fill_rect(cb, nk_rect(x + 1, cy + 1, w - 2, 32 * k - 2), 5 * k, h ? C_PANEL : C_DARK);
+                text(cb, f_small, x + 8 * k, cy + 3 * k, qk[i][j], C_SEC);
+                x += w + 4 * k;
+            }
+            if (nk_input_mouse_clicked(in, NK_BUTTON_LEFT, r)) { if (i == 0) want_quit = true; else screen = SC_MENU; }
+        }
     }
     /* the bottom bar: the keys as keycaps, then Settings / Games and Quit */
     nk_fill_rect(cb, nk_rect(0, H - 64 * k, (float)W, 64 * k), 0, C_DARK);
@@ -1044,7 +1181,7 @@ int main(int argc, char **argv)
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--shot") && i + 1 < argc) {
             shot = argv[++i];
-            if (i + 1 < argc && argv[i + 1][0] != '-') { i++; shot_screen = !strcmp(argv[i], "settings") ? SC_SETTINGS : SC_MENU; shot_focus = !strcmp(argv[i], "ways"); }
+            if (i + 1 < argc && argv[i + 1][0] != '-') { i++; shot_screen = !strcmp(argv[i], "settings") ? SC_SETTINGS : !strcmp(argv[i], "quit") ? SC_QUIT : SC_MENU; shot_focus = !strcmp(argv[i], "ways"); }
             if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') shot_game = atoi(argv[++i]);
             S.windowed = 2;
         }

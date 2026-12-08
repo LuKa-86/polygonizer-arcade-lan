@@ -54,11 +54,13 @@ set(AD_RD ${RR}/src/rd/rd_core.c src/vl_rd_stub.c)
 set(AD_CORE ${RR}/src/rr_romzip.c ${NAMCO22_ENGINE_DIR}/romzip.c ${RR}/src/rr_main.c ${NAMCO22_ENGINE_LINK_SRC} ${NAMCO22_ENGINE_LIFT_SRC}
     ${RR}/src/rr_mem.c ${RR}/src/rr_hw.c ${RR}/src/rr_env.c src/vl_game.c ${RR}/src/rr_link.c ${RR}/src/rr_net.c ${NAMCO22_ENGINE_NET_SRC} ${RR}/src/rr_dsp.c
     ${NAMCO22_ENGINE_C25_SRC} src/vl_interp.c ${RR}/src/rr_scene.c ${RR}/src/rr_gl.c ${NAMCO22_ENGINE_GL_SRC}
-    ${RR}/src/rr_host.c ${RR}/src/rr_ui.c ${RR}/src/rr_input.c ${NAMCO22_ENGINE_DIR}/twin_stick.c ${NAMCO22_ENGINE_FFB_SRC} ${RR}/src/rr_audio.c ${NAMCO22_ENGINE_SND_SRC}
+    ${RR}/src/rr_host.c ${RR}/src/rr_view.c ${RR}/src/rr_ui.c ${RR}/src/rr_input.c ${NAMCO22_ENGINE_DIR}/twin_stick.c ${NAMCO22_ENGINE_FFB_SRC} ${RR}/src/rr_audio.c ${NAMCO22_ENGINE_SND_SRC}
     ${RR}/src/snd/snd_board.c ${VL_LIFTED} ${AD_RD})
 
 # THE GAME
 add_executable(vl ${RR}/src/rr_win.c ${AD_CORE} ${AD_GL_SRC})
 target_include_directories(vl PRIVATE ${SDL2_INCLUDE_DIRS} ${RR}/src/snd)
-target_link_options(vl PRIVATE -Wl,--stack,67108864)   # 64 MB: the lifted program nests C calls (a safety margin, Windows default is 1 MB)
+if(WIN32)
+  target_link_options(vl PRIVATE -Wl,--stack,67108864)   # 64 MB: the lifted program nests C calls (a safety margin, Windows default is 1 MB; a PE-only option)
+endif()
 target_link_libraries(vl ${SDL2_LIBRARIES} ${AD_GL_LIB} ZLIB::ZLIB ${AD_NET_LIB} m)

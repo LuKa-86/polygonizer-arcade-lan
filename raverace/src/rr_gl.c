@@ -22,6 +22,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <SDL.h>
+#include <zlib.h>
 #include "eng_gl.h"
 #include "rr_game.h"
 #include "eng.h"
@@ -200,6 +201,100 @@ static bool wide_screen_quad(const geo_quad *q, geo_quad *w)
     return true;
 }
 
+/* REDRAWN ART (rr_game_t.art: Ridge Racer Full Scale's undumped textures, our own pictures): the polygon at its place on the screen,
+ * textured from the picture by its own u / v (the picture covers the model's texture frame u0.. / v0.., `res` picture pixels a texel).
+ * Opaque, destination alpha 0 (the text layer may draw over it, as over any polygon that does not set prioverchar) -- or, an OVERLAY,
+ * blended over the polygon's own texture (drawn first, as usual) with the picture's alpha, the destination alpha left alone. */
+static bool art_bind(const struct rr_art *a)
+{
+    static GLuint tex[16]; static const uint8_t *who[16];           /* one texture per PICTURE (many models may share one: Full Scale's title tiles) */
+    int k = 0;
+    while (k < 16 && who[k] && who[k] != a->z) k++;
+    if (k == 16) return false;
+    if (!who[k]) {
+        uLongf n = (uLongf)a->w * (uLongf)a->h * 4;
+        uint8_t *px = malloc(n);
+        if (!px || uncompress(px, &n, a->z, a->zlen) != Z_OK) { free(px); return false; }
+        glGenTextures(1, &tex[k]); glBindTexture(GL_TEXTURE_2D, tex[k]);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, a->w, a->h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
+        free(px); who[k] = a->z;
+    }
+    glDisable(GL_ALPHA_TEST);
+    if (a->overlay) { glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE); }
+    else glDisable(GL_BLEND);
+    glEnable(GL_TEXTURE_2D); glBindTexture(GL_TEXTURE_2D, tex[k]);
+    glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+    glColor4f(1, 1, 1, a->overlay ? 1 : 0);
+    return true;
+}
+
+static void draw_art(const geo_quad *q, const struct rr_art *a)
+{
+    if (!art_bind(a)) return;
+    if (a->lit) {                                             /* out = picture * bri / 64 (engine/quad_gl.c), up to 2x: colour bri / 128, scaled 2 */
+        glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_COMBINE);
+        glTexEnvi(GL_TEXTURE_ENV, GL_COMBINE_RGB, GL_MODULATE); glTexEnvi(GL_TEXTURE_ENV, GL_RGB_SCALE, 2);
+        glTexEnvi(GL_TEXTURE_ENV, GL_SOURCE0_RGB, GL_TEXTURE); glTexEnvi(GL_TEXTURE_ENV, GL_SOURCE1_RGB, GL_PRIMARY_COLOR);
+        glTexEnvi(GL_TEXTURE_ENV, GL_COMBINE_ALPHA, GL_REPLACE); glTexEnvi(GL_TEXTURE_ENV, GL_SOURCE0_ALPHA, GL_PRIMARY_COLOR);
+    }
+    const float r = (float)(a->res > 1 ? a->res : 1);
+    glBegin(GL_POLYGON);
+    for (int i = 0; i < q->nrv; i++) {
+        const geo_vert *v = &q->rv[i];
+        const float iw = v->z > 0 ? 1.0f / (float)v->z : 1.0f;       /* perspective-correct, as the hardware (s = u / z, q = 1 / z) */
+        if (a->lit) { float k = (float)v->bri / 128.0f; if (k < 0) k = 0; if (k > 1) k = 1; glColor4f(k, k, k, 0); }
+        glTexCoord4f(((float)v->u - a->u0 + 0.5f) * r / a->w * iw, ((float)v->v - a->v0 + 0.5f) * r / a->h * iw, 0, iw);
+        glVertex2f(v->sx16 / 16.0f, v->sy16 / 16.0f);
+    }
+    glEnd();
+    if (a->lit) { glTexEnvi(GL_TEXTURE_ENV, GL_RGB_SCALE, 1); glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE); }
+    if (a->overlay) { glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE); glDisable(GL_BLEND); }
+    glColor4f(1, 1, 1, 1);
+}
+
+/* A FLAT PICTURE ON A SIDE SCREEN (rr_game_t.flat_*: Full Scale's title, models flat_lo..flat_hi): the game culls the picture's tiles to
+ * its own centre view, so a side copy (ENG_VIEWYAW, side -1 left / +1 right) gets only slivers; the real cabinet shows the picture going
+ * on flat across the three screens. Drawn here over the whole side screen with the GAME'S OWN TEXTURE, from the centre view's mapping
+ * (texture u = flat_u0 + x * flat_scale, v likewise), moved one screen over: quads cut on the tile grid, each a copy of one of the
+ * picture's own polygons (its bank, palette, mode) with new corners and u / v. Outside the picture (flat_box) the checker goes on, from
+ * the last flat_period texels of the picture's LAST tile row but its edge column (dark), the cleanest checker in Ridge Racer's title
+ * (the rows above, and its left end, have flecks of the logo), half a period over for each row of difference -- below the picture this is the game's own bottom row. Then flat_overlay, if any, over them. */
+static void draw_flat_side(int side, const geo_quad *tpl, const eng_draw_cfg *dc)
+{
+    const rr_game_t *g = g_rr_game;
+    const float s = g->flat_scale, p = (float)g->flat_period, row = p / 2, ua = g->flat_u0 + side * 640 * s, ub = ua + 640 * s;
+    const float bu0 = (float)g->flat_box[0], bv0 = (float)g->flat_box[1], bu1 = bu0 + g->flat_box[2], bv1 = bv0 + g->flat_box[3], last = bv1 - row;
+    const float va = g->flat_v0, vb = va + 480 * s;
+    static geo_quad qs[256]; int nq = 0;
+    for (float r = bv0; r < vb; r += row) {                   /* one tile row at a time, cut at tile columns */
+        const float v0 = r > va ? r : va, v1 = r + row < vb ? r + row : vb;
+        if (v0 >= v1) continue;
+        const bool in_rows = r < bv1;
+        const int n = (int)lroundf((last - r) / row);
+        const float ushift = (n & 1) ? row : 0;
+        for (float u = ua; u < ub && nq < 256; ) {
+            float e, tu, tv;
+            if (in_rows && u >= bu0 && u < bu1 - 1) { e = bu0 + (floorf((u - bu0) / row) + 1) * row; if (e > bu1 - 1) e = bu1 - 1; tu = u; tv = v0; }
+            else { float m = fmodf(u - bu0 + ushift, p); if (m < 0) m += p; e = u + (p - m); tu = bu1 - p - 1 + m; tv = last + (v0 - r);
+                   if (in_rows && u < bu0 && e > bu0) e = bu0; }
+            if (e > ub) e = ub;
+            geo_quad *q = &qs[nq++]; *q = *tpl;
+            const float x0 = (u - ua) / s, x1 = (e - ua) / s, y0 = (v0 - va) / s, y1 = (v1 - va) / s, tu1 = tu + (e - u), tv1 = tv + (v1 - v0);
+            const float xs[4] = { x0, x1, x1, x0 }, ys[4] = { y0, y0, y1, y1 }, us[4] = { tu, tu1, tu1, tu }, vs[4] = { tv, tv, tv1, tv1 };
+            q->nrv = 4; q->ndv = 0; q->behind = 0;
+            for (int k = 0; k < 4; k++) { geo_vert *w = &q->rv[k]; *w = tpl->rv[0];
+                w->sx16 = (int32_t)lroundf(xs[k] * 16); w->sy16 = (int32_t)lroundf(ys[k] * 16); w->u = (uint32_t)lroundf(us[k]); w->v = (uint32_t)lroundf(vs[k]); w->valid = 1; }
+            q->uvbox[0] = (uint16_t)lroundf(tu); q->uvbox[1] = (uint16_t)lroundf(tu1); q->uvbox[2] = (uint16_t)lroundf(tv); q->uvbox[3] = (uint16_t)lroundf(tv1);
+            q->clip[0] = 0; q->clip[1] = 640; q->clip[2] = 0; q->clip[3] = 480;
+            eng_draw_quad(q, dc);
+            u = e;
+        }
+    }
+    if (g->flat_overlay) { eng_draw_end(); for (int i = 0; i < nq; i++) draw_art(&qs[i], g->flat_overlay); eng_draw_resume(); }
+}
+
 /* A direct poly (namcos22_v.cpp draw_direct_poly): four screen-space vertices
  * with a per-vertex 1/z already worked out by the master. */
 static void direct_quad(const uint16_t *src)
@@ -235,6 +330,11 @@ static void direct_quad(const uint16_t *src)
     }
     q.uvbox[0] = (uint16_t)u0; q.uvbox[1] = (uint16_t)u1;
     q.uvbox[2] = (uint16_t)v0; q.uvbox[3] = (uint16_t)v1;
+    { static int dl = -1; if (dl < 0) dl = getenv("RR_DQLOG") != NULL;      /* RR_DQLOG=1 (tests): each direct poly, with RR_OBJLOG_FRAMES */
+      extern int g_objlog_gate;
+      if (dl && g_objlog_gate) fprintf(stderr, "[DQ] bank %X cmode %X color %04X  u %d..%d v %d..%d  screen %d,%d %d,%d %d,%d %d,%d\n", q.texbank, q.cmode,
+          (unsigned)q.color, u0, u1, v0, v1, q.v[0].sx16 / 16, q.v[0].sy16 / 16, q.v[1].sx16 / 16, q.v[1].sy16 / 16, q.v[2].sx16 / 16, q.v[2].sy16 / 16,
+          q.v[3].sx16 / 16, q.v[3].sy16 / 16); }
     push_quad(&q, NULL);
 }
 
@@ -383,6 +483,7 @@ static int seam_colour(const geo_quad *q, float c[4])  /* RR_SEAMTEST=3 */
 
 void rr_gl_prepare(bool slave_active)
 {
+    if (g_rr_game->frame_hook) g_rr_game->frame_hook();
     if (!assets_ok) return;
     g_eng_frame++;
     {
@@ -402,6 +503,7 @@ void rr_gl_prepare(bool slave_active)
     frame_bg_palbase   = mixer_b(0x04) << 8 & 0x7f00;
     frame_text_palbase = mixer_b(0x07) << 8 & 0x7f00;
 
+    g_geo_wide_fog = g_scene_x0 < -0.5f;                /* widescreen: the depth fog of quads past the 4:3 sides (geo_hw.c; the width the last picture had) */
     /* direct polys first (they arrived during the frame), then the list */
     const bool walk = rr_scene_frame(slave_active);
     qn = 0; qorder = 0;
@@ -470,6 +572,20 @@ void rr_gl_prepare(bool slave_active)
 
 int rr_gl_quads(void) { return qn; }
 
+/* The polygons that are the HUD, not the world, stay NEAREST when the 3D texture filter is on, like the text and sprite layers: the same pieces the
+ * widescreen HUD moves (engine/hud_edges.c, scanned just below with band 0 and zero depth): direct polygons, band 0 (map dots, mirror frame), depth 0 (the
+ * tacho needle). */
+extern int g_cfg_texfilter, g_cfg_texaniso;
+/* the game's 2D effects (rr_game_t.fx_tex): a quad whose whole UV box lies in one of its texture regions */
+static int fx_quad(const geo_quad *q)
+{
+    for (int i = 0; i < g_rr_game->n_fx_tex; i++) {
+        const uint16_t *f = g_rr_game->fx_tex[i];
+        if (q->texbank == f[0] && q->uvbox[0] >= f[1] && q->uvbox[1] <= f[2] && q->uvbox[2] >= f[3] && q->uvbox[3] <= f[4]) return 1;
+    }
+    return 0;
+}             /* rr_input.c: Display > 3D texture filter, anisotropic filter */
+
 void rr_gl_draw(int vw, int vh)
 {
     if (!assets_ok) return;
@@ -513,9 +629,35 @@ void rr_gl_draw(int vw, int vh)
     dc.write_prio_alpha = 1;
     { static int tc = -1; if (tc < 0) { const char *e = getenv("RR_TEXEL_CENTRE"); tc = e ? atoi(e) : 1; }
       dc.texel_centre = tc; }
+    { static int ef = -2, ea = -2;                                         /* the 3D texture filter: 0 off (the board's NEAREST), 1 bilinear, 2 sharp bilinear, 3 trilinear, 4 sharp trilinear */
+      if (ef == -2) { const char *e = getenv("ENG_TEX_FILTER"); ef = e && *e ? atoi(e) : -1; if (ef > 4) ef = 4; }
+      if (ea == -2) { const char *e = getenv("ENG_TEX_ANISO"); ea = e && *e ? atoi(e) : -1; }
+      g_eng_tex_filter = ef >= 0 ? ef : g_cfg_texfilter;                   /* env first (A/B), then the setting */
+      g_eng_tex_aniso = g_eng_tex_filter >= 3 ? (ea >= 0 ? ea : g_cfg_texaniso) : 0;
+      tex_bake_set_layout(g_eng_tex_filter >= 3);                          /* the mip layout (a no-op while unchanged) */
+      tex_bake_set_filtered(g_eng_tex_filter); }                           /* bakes made for filtering (a no-op while unchanged) */
+    { static int last = -1, lasta = -1;
+      if (g_eng_tex_filter != last || g_eng_tex_aniso != lasta) { last = g_eng_tex_filter; lasta = g_eng_tex_aniso;
+          static const char *const nm[5] = { "off", "bilinear", "sharp bilinear", "trilinear", "sharp trilinear" };
+          fprintf(stderr, "[TEX] 3D texture filter: %s, anisotropy %dx\n", nm[last], lasta ? lasta : 1); } }
+    dc.nofilter_quad = eng_hud_quad_piece;
+    { extern int g_cfg_fxfilter; static int ef = -2;                       /* Display > Effects (ENG_FX_FILTER=0|1 wins for a run) */
+      if (ef == -2) { const char *e = getenv("ENG_FX_FILTER"); ef = e && *e ? (atoi(e) != 0) : -1; }
+      dc.fx_quad = g_rr_game->n_fx_tex && (ef >= 0 ? ef : g_cfg_fxfilter) ? fx_quad : NULL; }
     dc.flat_white = seamtest == 1 || seamtest == 2;
     if (seamtest >= 3) { dc.flat_quad = seam_colour; seam_by_quad = seamtest == 4; }         /* RR_SEAMTEST=3: each object its own flat colour, to name the backdrop pieces */
     eng_draw_begin();
+    { static int ql = -1; if (ql < 0) ql = getenv("RR_QUADLOG") != NULL;     /* dev: every drawn quad (finding a game's effect models) */
+      if (ql) for (int i = 0; i < qn; i++) {
+          int x0 = 1 << 30, x1 = -(1 << 30), y0 = 1 << 30, y1 = -(1 << 30);
+          for (int k = 0; k < qbuf[i].nrv; k++) { int x = qbuf[i].rv[k].sx16 >> 4, y = qbuf[i].rv[k].sy16 >> 4;
+              if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+          fprintf(stderr, "[QL] %d pick %d direct %d bank %d cmode %d pal %02X x %d..%d y %d..%d uv %d..%d %d..%d z %06X bri %d\n", i, qbuf[i].pick_code, qbuf[i].direct,
+                  qbuf[i].texbank, qbuf[i].cmode, (qbuf[i].color >> 8) & 0x7F, x0, x1, y0, y1, qbuf[i].uvbox[0], qbuf[i].uvbox[1], qbuf[i].uvbox[2], qbuf[i].uvbox[3], qbuf[i].zsort & 0xFFFFFF, qbuf[i].rv[0].bri);
+      } }
+    int flat_side = 0; bool flat_done = false;           /* a side screen (ENG_VIEWYAW < 0 left, > 0 right) of a game with a flat picture */
+    if (g_rr_game->flat_hi) { static int side = 2; if (side == 2) { const char *e = getenv("ENG_VIEWYAW"); const double y = e ? atof(e) : 0; side = y < 0 ? -1 : y > 0; }
+                              flat_side = side; }
     for (int i = 0; i < qn; i++) {
         if (seamtest) {                                   /* RR_SEAMSKIP=<code>[-<hi>],...: leave the backdrop out, or it covers every crack */
             static int nsk = -1; static int sk[32][2];
@@ -534,7 +676,42 @@ void rr_gl_draw(int vw, int vh)
             }
         }
         geo_quad wq;
-        eng_draw_quad(wide_screen_quad(&qbuf[i], &wq) ? &wq : &qbuf[i], &dc);
+        const geo_quad *dq = wide_screen_quad(&qbuf[i], &wq) ? &wq : &qbuf[i];
+        if (flat_side && !dq->direct && dq->pick_code >= g_rr_game->flat_lo && dq->pick_code <= g_rr_game->flat_hi) {
+            if (!flat_done) {                              /* a side screen: the whole picture drawn flat, once, lit as the picture's brightest
+                                                            * polygon (the tile faces; the slivers a side view gets are darker) */
+                const geo_quad *t = dq;
+                for (int k = 0; k < qn; k++) if (!qbuf[k].direct && qbuf[k].pick_code >= g_rr_game->flat_lo && qbuf[k].pick_code <= g_rr_game->flat_hi && qbuf[k].rv[0].bri > t->rv[0].bri) t = &qbuf[k];
+                draw_flat_side(flat_side, t, &dc); flat_done = true;
+            }
+            continue;
+        }
+        const struct rr_art *ov = NULL;                    /* an overlay picture over this polygon's own texture */
+        if (g_rr_game->nart && !dq->direct) {               /* a model with our own picture: the batch pauses, this polygon is drawn with it */
+            const struct rr_art *a = g_rr_game->art;
+            while (a->code >= 0 && a->code != dq->pick_code) a++;
+            if (a->code >= 0 && !a->z) continue;              /* (no picture: left out) */
+            if (a->code >= 0 && a->overlay) ov = a;
+            else if (a->code >= 0) { eng_draw_end(); draw_art(dq, a); eng_draw_resume(); continue; }
+        }
+        { static int nh = -1; static int hide[16];            /* RR_HIDE=code,code,... (tests): leave these models out (which one draws that?) */
+          if (nh < 0) { nh = 0; const char *e = getenv("RR_HIDE"); while (e && *e && nh < 16) { hide[nh++] = atoi(e); e = strchr(e, ','); if (e) e++; } }
+          int skip = 0; for (int k = 0; k < nh; k++) skip |= dq->pick_code == hide[k];
+          if (skip) continue; }
+        { static int nk = -1, keep[16], uvh = -1, uv[4];      /* RR_KEEP=code,... draw ONLY these models; RR_HIDE_UV=u0-u1:v0-v1 leave out quads textured from
+                                                                * inside that box (tests: a title logo alone, its backdrop pieces out) */
+          if (nk < 0) { nk = 0; const char *e = getenv("RR_KEEP"); while (e && *e && nk < 16) { keep[nk++] = atoi(e); e = strchr(e, ','); if (e) e++; }
+                        e = getenv("RR_HIDE_UV"); uvh = e && sscanf(e, "%d-%d:%d-%d", &uv[0], &uv[1], &uv[2], &uv[3]) == 4; }
+          if (nk) { int k = 0; while (k < nk && keep[k] != dq->pick_code) k++; if (k == nk) continue; }
+          if (uvh && dq->uvbox[0] >= uv[0] && dq->uvbox[1] <= uv[1] && dq->uvbox[2] >= uv[2] && dq->uvbox[3] <= uv[3]) continue; }
+        static geo_quad flat; { static int fl = -1; static float fu0, fv0, fsc;   /* RR_UVFLAT=u0,v0,scale (tests): each quad drawn at its TEXTURE place, unlit --
+                                                                * the texture laid out flat (a title logo without the flag's wave and light) */
+          if (fl < 0) { const char *e = getenv("RR_UVFLAT"); fl = e && sscanf(e, "%f,%f,%f", &fu0, &fv0, &fsc) == 3; }
+          if (fl) { flat = *dq; for (int k = 0; k < flat.nrv; k++) { flat.rv[k].sx16 = (int32_t)(((float)flat.rv[k].u - fu0) * fsc * 16); flat.rv[k].sy16 = (int32_t)(((float)flat.rv[k].v - fv0) * fsc * 16);
+                                                                   flat.rv[k].z = dq->rv[0].z; flat.rv[k].bri = 64; }
+                    dq = &flat; } }
+        eng_draw_quad(dq, &dc);
+        if (ov) { eng_draw_end(); draw_art(dq, ov); eng_draw_resume(); }
     }
     eng_draw_end();
 

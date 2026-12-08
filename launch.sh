@@ -17,7 +17,16 @@
 #   ./launch.sh ad           Ace Driver (add a number for the window size: ad 3)
 #   ./launch.sh cc           Cyber Commando (add a number for the window size: cc 3)
 #   ./launch.sh r2           Ridge Racer 2 (add a number for the window size: r2 3)
+#   ./launch.sh rr1          Ridge Racer (add a number for the window size: rr1 3)
+#   ./launch.sh vl           Ace Driver: Victory Lap (add a number for the window size: vl 3)
+#   ./launch.sh al           Alpine Racer (add a number for the window size: al 3)
 #   ./launch.sh cs           Cyber Sled (add a number for the window size: cs 2)
+#   ./launch.sh rapid        Rapid River (add a number for the window size: rapid 2)
+#   ./launch.sh gunmen       Gunmen Wars (add a number for the window size: gunmen 2)
+#   ./launch.sh finfurl      Final Furlong (add a number for the window size: finfurl 2)
+#   ./launch.sh panic        Panic Park (add a number for the window size: panic 2)
+#   ./launch.sh downhill     Downhill Bikers
+#   ./launch.sh 500gp        500 GP
 #
 # Prop Cycle keys:  5 coin, Enter start, arrow keys steer, Space pedal,
 #                   P pause, Esc menu, F12 picture.
@@ -181,6 +190,39 @@ case "$game" in
         fi
         exec ./build/r2 extracted "$@"
         ;;
+    al|alpiner|alpineracer)
+        if [ ! -f alpiner/build/CMakeCache.txt ]; then
+            echo "Alpine Racer is not built yet. Run:  alpiner/build.sh /path/to/alpinerd.zip  (and alpiner/tools/import.sh once)"; exit 1
+        fi
+        rebuild alpiner al
+        cd alpiner
+        if play_args "$@"; then
+            exec ./build/al extracted --window $SCALE ${PARGS[@]+"${PARGS[@]}"}
+        fi
+        exec ./build/al extracted "$@"
+        ;;
+    vl|victlap|victorylap)
+        if [ ! -f victlap/build/CMakeCache.txt ]; then
+            echo "Victory Lap is not built yet. Run:  victlap/build.sh /path/to/victlap.zip /path/to/namcoc74.zip  (and victlap/tools/import.sh once)"; exit 1
+        fi
+        rebuild victlap vl
+        cd victlap
+        if play_args "$@"; then
+            exec ./build/vl extracted --window $SCALE ${PARGS[@]+"${PARGS[@]}"}
+        fi
+        exec ./build/vl extracted "$@"
+        ;;
+    rr1|ridgerac|ridgeracer)
+        if [ ! -f ridgerac/build/CMakeCache.txt ]; then
+            echo "Ridge Racer is not built yet. Run:  ridgerac/build.sh /path/to/ridgerac.zip /path/to/namcoc74.zip  (and ridgerac/tools/import.sh once)"; exit 1
+        fi
+        rebuild ridgerac rg
+        cd ridgerac
+        if play_args "$@"; then
+            exec ./build/rg extracted --window $SCALE ${PARGS[@]+"${PARGS[@]}"}
+        fi
+        exec ./build/rg extracted "$@"
+        ;;
     cs|cybsled|cybersled)
         if [ ! -f cybsled/build/CMakeCache.txt ]; then
             echo "Cyber Sled is not built yet. Run:  cybsled/build.sh /path/to/cybsled.zip /path/to/namcoc67.zip /path/to/namcoc68.zip"; exit 1
@@ -196,7 +238,55 @@ case "$game" in
         fi
         exec ./build/cs21 extracted "$@"
         ;;
+    rapid|rapidrvr|rapidriver)
+        if [ ! -f rapidrvr/build/CMakeCache.txt ]; then
+            echo "Rapid River is not built yet. Run:  rapidrvr/build.sh /path/to/rapidrvr.zip /path/to/namco_asca1.zip  (with N22TOOLS set, the first time)"; exit 1
+        fi
+        rebuild rapidrvr rapidrvr
+        cd rapidrvr
+        exec ./build/rapidrvr --window "$@"
+        ;;
+    downhill|downhillu|dh|downhillbikers)
+        if [ ! -f downhill/build/CMakeCache.txt ]; then
+            echo "Downhill Bikers is not built yet. Run:  downhill/build.sh /path/to/downhill.zip /path/to/namco_asca3.zip  (with N22TOOLS set, the first time)"; exit 1
+        fi
+        rebuild downhill downhill
+        cd downhill
+        exec ./build/downhill --window "$@"
+        ;;
+    500gp|gp|500|gp500)
+        if [ ! -f 500gp/build/CMakeCache.txt ]; then
+            echo "500 GP is not built yet. Run:  500gp/build.sh /path/to/500gp.zip  (with N22TOOLS set, the first time)"; exit 1
+        fi
+        rebuild 500gp 500gp
+        cd 500gp
+        exec ./build/500gp --window "$@"
+        ;;
+    panic|panicprk|panicpark)
+        if [ ! -f panicprk/build/CMakeCache.txt ]; then
+            echo "Panic Park is not built yet. Run:  panicprk/build.sh /path/to/panicprk.zip /path/to/namco_asca3a.zip  (with N22TOOLS set, the first time)"; exit 1
+        fi
+        rebuild panicprk panicprk
+        cd panicprk
+        exec ./build/panicprk --window "$@"
+        ;;
+    finfurl|ff|finalfurlong)
+        if [ ! -f finfurl/build/CMakeCache.txt ]; then
+            echo "Final Furlong is not built yet. Run:  finfurl/build.sh /path/to/finfurl.zip /path/to/namco_asca1.zip  (with N22TOOLS set, the first time)"; exit 1
+        fi
+        rebuild finfurl finfurl
+        cd finfurl
+        exec ./build/finfurl --window "$@"
+        ;;
+    gunmen|gunwars|gunmenwars)
+        if [ ! -f gunwars/build/CMakeCache.txt ]; then
+            echo "Gunmen Wars is not built yet. Run:  gunwars/build.sh /path/to/gunwars.zip /path/to/namco_asca5.zip  (with N22TOOLS set, the first time)"; exit 1
+        fi
+        rebuild gunwars gunwars
+        cd gunwars
+        exec ./build/gunwars --window "$@"
+        ;;
     *)
-        sed -n '2,42p' "$0" | sed 's/^# \?//'
+        sed -n '2,47p' "$0" | sed 's/^# \?//'
         ;;
 esac

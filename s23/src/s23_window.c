@@ -16,6 +16,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 #include <SDL2/SDL.h>
 #ifdef _WIN32
 #include <windows.h>
@@ -35,7 +38,7 @@
 #include "eng/ss22_host.h"
 #include "s23_build.h"
 #include "s23_game.h"
-extern const ss22_input_game s23_input_game, ak_input_game;
+extern const ss22_input_game s23_input_game, ak_input_game, mx_input_game;
 
 int g_eng_hud_edges_on;                       /* eng_display.c's widescreen-HUD switch: no 2D HUD to move on this board yet */
 void s23_text_render(uint32_t *rgba);
@@ -203,7 +206,7 @@ int s23_window_open(int scale, int fullscreen)
     fprintf(stderr, "[HOST] OpenGL: %s; display %d Hz, %s\n", (const char *)glGetString(GL_RENDERER), vs.hz, eng_vsync_mode(&vs));
     if (!eng_ui_init(win, s23_game.window_title)) fprintf(stderr, "[HOST] no menu\n");
     if (party_hint[0]) { void eng_ui_set_hint(const char *, int); eng_ui_set_hint(party_hint, 60 * 15); }   /* party: whose picture this is */
-    ss22_input_init(s23_game.input ? (const ss22_input_game *)s23_game.input : s23_game.io_asca3 ? &ak_input_game : &s23_input_game);                    /* the controls (keys, mouse, light gun, pads) and the menu's Controls page */
+    ss22_input_init(s23_game.input ? (const ss22_input_game *)s23_game.input : s23_game.controls == S23_CTL_BIKE ? &mx_input_game : s23_game.io_asca3 ? &ak_input_game : &s23_input_game);                    /* the controls (keys, mouse, light gun, pads) and the menu's Controls page */
     eng_ui_add_page(ss22_input_page());
     if (!party_hint[0] && eng_pad_present()) eng_ui_set_hint(ENG_PAD_MENU_HINT, 60 * 8);   /* a pad has no Esc: how to reach the menu (as engine/ss22_host.c) */
     { void s23_subs_ui_init(void); s23_subs_ui_init(); }   /* English subtitles (src/s23_subs.c): only a game with a table */
@@ -270,7 +273,7 @@ static void draw_crosshair(void)
     const int on = ss22_input_aim(&ax, &ay) && !(s23_game.hide_crosshair && s23_game.hide_crosshair());   /* the copied input module: mouse, absolute-mouse gun, either stick, the keys; a game may hide it */
     /* the OS pointer: shown on the menu; in play hidden over the picture with the crosshair on, and ALWAYS with the crosshair off (a light-gun
      * player turns the crosshair off to see nothing but the game) */
-    set_pointer(eng_ui_is_open() ? 1 : (!g_eng_disp.crosshair || on) ? 0 : 1);
+    set_pointer(eng_ui_is_open() ? 1 : (!g_eng_disp.crosshair || on || (s23_game.hide_pointer && s23_game.hide_pointer())) ? 0 : 1);
     if (!g_eng_disp.crosshair || !on || eng_ui_is_open()) return;
     const SDL_Rect r = pic_r;
     const float x = r.x + ax * r.w, y = r.y + ay * r.h;
@@ -450,7 +453,13 @@ static int pass(int new_frame)
           n++;                                                  /* window passes: the menu holds the game, not the window */
           static long every = -1; static char dir[512];         /* S23_WINSHOTS=dir:every -- the same, every N passes (README pictures) */
           if (every < 0) { every = 0; const char *e = getenv("S23_WINSHOTS"); if (e) { snprintf(dir, sizeof dir, "%s", e); char *c = strrchr(dir, ':'); if (c) { *c = 0; every = atol(c + 1); } } }
-          if (every > 0 && n % every == 0) { snprintf(path, sizeof path, "%s/w%06ld.ppm", dir, n); at = n; }
+          { static int nr = -1; static long ra[8], rb[8];          /* $S23_WINSHOTS_RANGE=a-b[,c-d..]: only in these game frames, named by game frame */
+            if (nr < 0) { nr = 0; const char *e = getenv("S23_WINSHOTS_RANGE"); while (e && nr < 8 && sscanf(e, "%ld-%ld", &ra[nr], &rb[nr]) == 2) { nr++; e = strchr(e, ','); if (e) e++; } }
+            extern uint32_t rr_frame; int in = !nr; for (int k = 0; k < nr; k++) in |= (long)rr_frame >= ra[k] && (long)rr_frame <= rb[k];
+            static uint32_t lastf = ~0u;
+            if (every > 0 && in && (nr ? rr_frame != lastf && rr_frame % (uint32_t)every == 0 : n % every == 0)) {
+                if (nr) { snprintf(path, sizeof path, "%s/f%06u.ppm", dir, rr_frame); lastf = rr_frame; } else snprintf(path, sizeof path, "%s/w%06ld.ppm", dir, n);
+                at = n; } }
           if (at > 0 && n == at) {
               int dw, dh; SDL_GL_GetDrawableSize(win, &dw, &dh);
               unsigned char *buf = malloc((size_t)dw * dh * 3);
@@ -514,9 +523,19 @@ void s23_window_frame(void)
     if (!ok) { fprintf(stderr, "[HOST] quit\n"); { void s23_c422_report(void); s23_c422_report(); } { void s23_backup_save(int); s23_backup_save(1); } { void s23_out_close(void); s23_out_close(); } ss22_input_close();
         bool eng_ui_restart_requested(void); const bool restart = eng_ui_restart_requested();   /* File > Restart: power-cycle -- the same program again */
         eng_ui_shutdown(); SDL_Quit();
+#ifdef _WIN32
         if (restart) { static wchar_t exe[32768], cl[32768]; STARTUPINFOW si; PROCESS_INFORMATION pi; memset(&si, 0, sizeof si); si.cb = sizeof si;   /* (it only quit before) */
             const DWORD n = GetModuleFileNameW(NULL, exe, 32768); wcsncpy(cl, GetCommandLineW(), 32767); fflush(NULL);
             if (n > 0 && n < 32768 && CreateProcessW(exe, cl, NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); eng_one_pc_restarting(); }
             else fprintf(stderr, "[HOST] the restart failed (error %lu)\n", (unsigned long)GetLastError()); }
+#else
+        if (restart) {                                           /* Linux: the same program with the same arguments (/proc/self/cmdline) */
+            static char buf[65536]; static char *av[512]; int na = 0; size_t len = 0; FILE *cf = fopen("/proc/self/cmdline", "rb");
+            if (cf) { len = fread(buf, 1, sizeof buf - 1, cf); fclose(cf); }
+            for (size_t k = 0; k < len && na < 511; k += strlen(buf + k) + 1) av[na++] = buf + k;
+            av[na] = NULL; fflush(NULL);
+            if (na > 0) execv("/proc/self/exe", av);
+            fprintf(stderr, "[HOST] the restart failed\n"); }
+#endif
         exit(0); }
 }

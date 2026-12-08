@@ -169,6 +169,12 @@ static void a2_link_report(char *buf, int n)
              w16(0xE1867E), w16(0xE18668), (unsigned)rr_read(0xE1866C, 4), (unsigned)rr_read(0xE18660, 4), (unsigned)rr_read(0xE18664, 4));
 }
 
+/* The snow spray, the ice chips and the clumps of earth thrown up by the skis, by the tile each sprite draws (found by listing every sprite of the attract loop's
+ * runs against the sprite ROM's pictures): the game draws them as LINKED sprites -- tile 0 plus a word of the link table (engine/sprite_hw.c's art), 8..53 for the
+ * spray behind a skier, 232..296 for the bursts. The ROM keeps the whole effect family in 1..303 (1 the round flake, 2..7 solid blocks left out); from 304 on
+ * are the HUD's banners and letters (REAR, the digits, CHECKPOINT, TIME EXTENDED). The Display menu's "Effects" option smooths exactly these. */
+static const int fx_tiles[][2] = { { 1, 1 }, { 8, 303 } };
+
 static const ss22_game game = {
     .name = "Alpine Racer 2", .tag = "A2", .lname = "a2", .logname = "alpinr2.log", .zip = "alpinr2a.zip",
     .more_zips = (const char *const[]){ "alpinr2b.zip", NULL },      /* a split MAME set keeps the shared chips in the parent (Ver.B) zip */
@@ -179,20 +185,30 @@ static const ss22_game game = {
     /* MAME's c352 region: ars1wavea.2l at 0, ars2waveb.1l at 0x800000. INPUTS idle: everything released, the motor "locked" */
     .snd = { "ars2data.8k", { "ars1wavea.2l", "ars2waveb.1l" }, { 0, 0x800000 }, 0x1000000, 0xFFFF, { 1, 3 } },
     .video = { { "ars1cg0.8d", "ars1cg1.10d", "ars1cg2.12d", "ars1cg3.13d", "ars1cg4.14d", "ars1cg5.16d", NULL, NULL },
-               "ars1ccrl.3d", "ars1ccrh.1d", { "ars1scg0.12f" }, 1, 0x1000000, 0xFF },
+               "ars1ccrl.3d", "ars1ccrh.1d", { "ars1scg0.12f" }, 1, 0x1000000, 0xFF,
+               .fx = fx_tiles, .n_fx = 2 },
     .input = &input,
     .roms = k_roms, .n_roms = NROMS,
     .entry = L_8B4,
-    .polls_per_frame = 66772,           /* Tokyo Wars' figure (same CPU, same clock): not measured for this game */
+    .polls_per_frame = 133544,          /* twice Tokyo Wars' figure (66772, same CPU and clock; not measured for this game). THE SPINNING ICE
+                                         * TITLE'S HITCH (the user, 2026-12-03; MAME and the cabinet are smooth): the 68K writes each frame's
+                                         * camera and objects into one of two buffers in polygon RAM (0x4000 / 0x6000) right after the vblank,
+                                         * and the master DSP picks up the last finished one early in the frame. Near the end of the spin one
+                                         * frame's 68K work runs ~6500 instructions past the vblank (the rest of the frame is its wait loop at
+                                         * 0x5DA2): at 66772 a frame (4173 a slice) it finished after the DSP's read, which drew that frame
+                                         * with the previous camera -- the logo stopped for a frame and jumped two steps on the next. From
+                                         * ~105000 it is done in time; 2x leaves margin. No cost: the extra is spent in that wait loop */
     .presses = presses, .n_presses = (int)(sizeof presses / sizeof *presses),
     .autoplay = autoplay,
     .pedal_full = { 0x100, 0x100 },
     .link_id_byte = 0x32,
     .link_game_id = a2_link_game_id, .link_report = a2_link_report, .link_good = a2_link_good,
     .frame = a2_frame,
+    .pdp_in_list = 1,                   /* MAME simulate_slavedsp: the title's spinning "Alpine Racer 2" in ice is drawn from point RAM that a PDP
+                                         * block inside the display list writes on the fly (code 0xFFF8) -- without it the list ended there */
 };
 
 extern int g_eng_tex_smooth_default;           /* engine/tex_bake.c */
 int main(int argc, char **argv) {
-    g_eng_tex_smooth_default = 1;               /* Texture smoothing on: the cabinet's snow is smooth (Display page; texture_smoothing in the cfg) */
+    g_eng_tex_smooth_default = 1;               /* 3D texture filter Bilinear by default: the cabinet's snow is smooth (Display page; texture_filter in the cfg) */
     g_ss22_inputs_hook = a2_inputs; g_ss22_adc_hook = a2_adc; return ss22_main(argc, argv, &game); }

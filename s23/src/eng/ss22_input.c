@@ -640,6 +640,7 @@ const eng_ui_page *ss22_input_page(void) { return &controls_page; }
 
 /* ---- input lifecycle ----------------------------------------------------- */
 static unsigned wheel = 0x200, pedal[2];
+unsigned g_ss22_axis_y = 0x200;             /* the second axis (ss22_input_game.stick_y_axis) */
 
 void ss22_input_init(const ss22_input_game *g)
 {
@@ -889,13 +890,18 @@ int s23_pad_choice(void)
  * without one, even if a pad player's window is clicked */
 int s23_party(void) { static int p = -1; if (p < 0) { const char *e = getenv("S23_PARTY"); p = e && *e && *e != '0'; } return p; }
 int s23_party_pad(void) { const int c = s23_pad_choice(); return c >= 0 ? c : -1; }
-int s23_pads_only(void) { return s23_party() && s23_pad_choice() >= 0; }
+int s23_pads_only(void)   /* ... but a copy whose pad is not connected takes the keyboard (click its window): no player left without controls */
+{
+    if (!s23_party() || s23_pad_choice() < 0) return 0;
+    for (int i = 0; i < MAX_DEV; i++) if (pads[i].gc) return 1;
+    return 0;
+}
 void ss22_input_update(void)
 {
     static const uint8_t no_keys[SDL_NUM_SCANCODES];
     const uint8_t *k = s23_pads_only() ? no_keys : SDL_GetKeyboardState(NULL);
     uint16_t p = 0;
-    int left = 0, right = 0, pk[2] = { 0, 0 };
+    int left = 0, right = 0, pk[2] = { 0, 0 }, yup = 0, ydown = 0;
     const uint32_t mb = game->light_gun && !s23_pads_only() ? mouse_state(NULL, NULL) : 0;
     if (game->light_gun) aim_update(k);
 
@@ -911,6 +917,8 @@ void ss22_input_update(void)
             case SS22_AX_WHEEL_RIGHT: right = 1; break;
             case SS22_AX_PEDAL1: pk[0] = 1; break;
             case SS22_AX_PEDAL2: pk[1] = 1; break;
+            case SS22_AX_Y_UP: yup = 1; break;
+            case SS22_AX_Y_DOWN: ydown = 1; break;
             default: break;
         }
     }
@@ -922,10 +930,12 @@ void ss22_input_update(void)
         for (int a = 0; a < game->n; a++) {
             const ss22_action *ac = &game->actions[a];
             if (!ac->axis || !ac->pad) continue;
+			if (ac->pad_slot && ac->pad_slot - 1 != i) continue;   /* axis of another pad */
             for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; b++)
                 if ((ac->pad >> b & 1u) && SDL_GameControllerGetButton(c, (SDL_GameControllerButton)b)) {
                     if (ac->axis == SS22_AX_WHEEL_LEFT) left = 1; else if (ac->axis == SS22_AX_WHEEL_RIGHT) right = 1;
                     else if (ac->axis == SS22_AX_PEDAL1) pk[0] = 1; else if (ac->axis == SS22_AX_PEDAL2) pk[1] = 1;
+                    else if (ac->axis == SS22_AX_Y_UP) yup = 1; else if (ac->axis == SS22_AX_Y_DOWN) ydown = 1;
                     break;
                 }
         }
@@ -937,8 +947,8 @@ void ss22_input_update(void)
         pedal[i] = ramp(pedal[i], pk[i] ? (unsigned)game->pedal_max[i] : 0, (unsigned)game->pedal_step);
 
     /* Standard gamepads: a stick out of its deadzone steers, and wins over the keys. */
-    bool stick = false;
-    unsigned stick_wheel = centre;
+    bool stick = false, ystick = false;
+    unsigned stick_wheel = centre, stick_y = centre;
     for (int i = 0; i < MAX_DEV; i++) {
         SDL_GameController *c = pads[i].gc;
         if (!c) continue;
@@ -947,6 +957,14 @@ void ss22_input_update(void)
             const double t = pow(((lx < 0 ? -lx : lx) - PAD_DEADZONE) / (32767.0 - PAD_DEADZONE), steer_levels[steer_level].curve);
             stick_wheel = (unsigned)((int)centre + (lx < 0 ? -1 : 1) * (int)(t * game->wheel_key_span));
             stick = true;
+        }
+        if (game->stick_y_axis) {                      /* the second axis: the left stick's Y, the same deadzone and curve */
+            const int ly = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTY);
+            if (ly > PAD_DEADZONE || ly < -PAD_DEADZONE) {
+                const double t = pow(((ly < 0 ? -ly : ly) - PAD_DEADZONE) / (32767.0 - PAD_DEADZONE), steer_levels[steer_level].curve);
+                stick_y = (unsigned)((int)centre + (ly < 0 ? -1 : 1) * (int)(t * game->wheel_key_span));
+                ystick = true;
+            }
         }
         const int rt = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERRIGHT);
         const int lt = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERLEFT);
@@ -967,6 +985,7 @@ void ss22_input_update(void)
         for (int a = 0; a < game->n; a++) {
             const ss22_action *ac = &game->actions[a];
             if (!ac->bit || !ac->pad || ac->bit == game->test_bit) continue;
+			if (ac->pad_slot && ac->pad_slot - 1 != i) continue;   /* key of another pad */
             for (int b = 0; b < SDL_CONTROLLER_BUTTON_MAX; b++)
                 if ((ac->pad >> b & 1u) && SDL_GameControllerGetButton(c, (SDL_GameControllerButton)b)) { p |= ac->bit; break; }
         }
@@ -978,6 +997,19 @@ void ss22_input_update(void)
           wheel = ramp(wheel, centre, STICK_RATE);       /* frame, ~0.35 s: the car kept steering after the stick was released) */
           if (wheel == centre) stick_drove = false;
       } else { stick_drove = false; wheel = ramp(wheel, wt, (unsigned)game->wheel_step); } }
+
+    if (game->stick_y_axis) {                          /* the second axis: as the wheel -- the stick at its pace, the keys at PORT_KEYDELTA's */
+        static bool ystick_drove;
+        const int ydir = ydown - yup;
+        const unsigned yt = (unsigned)((int)centre + ydir * game->wheel_key_span);
+        if (ystick) { ystick_drove = true; g_ss22_axis_y = ramp(g_ss22_axis_y, stick_y, STICK_RATE); }
+        else if (ystick_drove && ydir == 0) {
+            g_ss22_axis_y = ramp(g_ss22_axis_y, centre, STICK_RATE);
+            if (g_ss22_axis_y == centre) ystick_drove = false;
+        } else { ystick_drove = false; g_ss22_axis_y = ramp(g_ss22_axis_y, yt, (unsigned)game->wheel_step); }
+        if ((int)g_ss22_axis_y < game->wheel_min) g_ss22_axis_y = (unsigned)game->wheel_min;
+        if ((int)g_ss22_axis_y > game->wheel_max) g_ss22_axis_y = (unsigned)game->wheel_max;
+    }
 
     /* A raw wheel is absolute while it is moving; when centred, keyboard/pad remain usable. */
     { static bool raw_drove;
@@ -1025,7 +1057,7 @@ void ss22_input_neutral(void)
 {
     swallow_arm = true;                                      /* the buttons held when the menu closes are ignored until released */
     const unsigned centre = (unsigned)((game->wheel_min + game->wheel_max) / 2);
-    wheel = centre; pedal[0] = pedal[1] = 0;
+    wheel = centre; pedal[0] = pedal[1] = 0; g_ss22_axis_y = centre;
     force = 0; ffb_apply();                                  /* the next byte from the game restores the force */
     game->send(game->test_bit && test_latch ? game->test_bit : 0, wheel, pedal[0], pedal[1]);
 }

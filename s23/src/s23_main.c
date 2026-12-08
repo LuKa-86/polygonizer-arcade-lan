@@ -121,7 +121,7 @@ static void scripted_inputs(uint32_t frame)
             g_ss22_gun_x = (uint16_t)(s23_game.gun_x0 + x * s23_game.gun_xw); g_ss22_gun_y = (uint16_t)(s23_game.gun_y0 + y * s23_game.gun_yh); }
         p += n ? n : 1; while (*p && *p != ',') p++; if (*p == ',') p++;
     }
-    if (aim && s23_game.io_asca3 && !s23_game.rom_amc) { void s23_ak_replay_send(uint16_t); s23_ak_replay_send(s23_inputs); }   /* Angler King: the aim = the rod, as in the window */
+	if (aim && s23_game.io_asca3 && !s23_game.input && !s23_game.rom_amc) { void s23_ak_replay_send(uint16_t); s23_ak_replay_send(s23_inputs); }   /* Angler King: the aim = the rod, as in the window */
     /* the ASCA-3 board's inputs (Angler King's rod / arm / reel, src/s23_h8.c): $S23_ANALOG = "ch:value@frame,..." (value hex, MAME's 16-bit
      * JVS value, held from that frame on); $S23_REEL = "counts@frame+frames,..." (the reel wound by that many counts a frame: s23_reel_wind) */
     static const char *an, *rl; static int rinit;
@@ -226,9 +226,11 @@ static void gpu_gate(uint32_t frame)
  *   F <frame> <inputs hex> <gun x> <gun y> <off>       (the state from the end of that frame's vertical blank on) */
 extern uint16_t s23_inputs, g_ss22_gun_x, g_ss22_gun_y;
 extern _Bool g_ss22_gun_off;
+int s23_rec_analog_replay;                       /* a replay sets the analog inputs (s23_game.rec_analog): the game's own controls code keeps off them */
 static void session_rec(uint32_t frame)
 {
     static FILE *rec, *rep; static int init; static char line[128]; static int have;
+    { static int kept; if (!kept) { kept = 1; S23_SS_KEEP(kept); S23_SS_KEEP(rec); S23_SS_KEEP(rep); S23_SS_KEEP(init); S23_SS_KEEP(line); S23_SS_KEEP(have); } }   /* this process's files: a load restored the saver's FILE pointers */
     if (!init) {
         init = 1;
         const char *r = getenv("S23_REPLAY");
@@ -244,22 +246,29 @@ static void session_rec(uint32_t frame)
         for (;;) {
             if (!have) { if (!fgets(line, sizeof line, rep)) { fclose(rep); rep = NULL; fprintf(stderr, "[REC] replay ends at frame %u\n", frame); return; } have = 1; }
             if (line[0] != 'F') { have = 0; continue; }
-            unsigned f, in, gx, gy, off;
-            if (sscanf(line, "F %u %x %u %u %u", &f, &in, &gx, &gy, &off) != 5) { have = 0; continue; }
+            unsigned f, in, gx, gy, off, a[4]; int na = 0, n0 = 0;
+            if (sscanf(line, "F %u %x %u %u %u%n", &f, &in, &gx, &gy, &off, &n0) != 5) { have = 0; continue; }
             if (f > frame) return;
             s23_inputs = (uint16_t)in; g_ss22_gun_x = (uint16_t)gx; g_ss22_gun_y = (uint16_t)gy; g_ss22_gun_off = off != 0;
+            if (n0 > 0) na = sscanf(line + n0, " A %x %x %x %x", &a[0], &a[1], &a[2], &a[3]);   /* (s23_game.rec_analog) */
+            for (int k = 0; k < na && k < 4; k++) { extern uint16_t s23_analog_in[8]; s23_analog_in[k] = (uint16_t)a[k]; s23_rec_analog_replay = 1; }
             have = 0;
         }
-        /* Angler King: the window turns the pointer into the rod's yaw / pitch every frame (src/s23_input.c); a replay does the same.
+		/* Angler King: the window turns the pointer into the rod's yaw / pitch every frame (src/s23_input.c); a replay does the same.
          * ponytail: the reel is not recorded, so a replayed fight reels nothing -- add it to the F line when a fight must replay */
-        if (rep && s23_game.io_asca3 && !s23_game.rom_amc) { void s23_ak_replay_send(uint16_t); s23_ak_replay_send(s23_inputs); }
+        if (rep && s23_game.io_asca3 && !s23_game.input && !s23_game.rom_amc) { void s23_ak_replay_send(uint16_t); s23_ak_replay_send(s23_inputs); }
     }
     if (rec) {
-        static uint16_t pin = 0xFFFF, px, py; static int poff = -1;
-        if (s23_inputs != pin || g_ss22_gun_x != px || g_ss22_gun_y != py || (int)g_ss22_gun_off != poff) {
-            fprintf(rec, "F %u %04X %u %u %d\n", frame, s23_inputs, g_ss22_gun_x, g_ss22_gun_y, (int)g_ss22_gun_off);
+        static uint16_t pin = 0xFFFF, px, py, pa[4] = { 1, 1, 1, 1 }; static int poff = -1;
+        extern uint16_t s23_analog_in[8]; const int na = s23_game.rec_analog < 4 ? s23_game.rec_analog : 4;
+        int ach = 0; for (int k = 0; k < na; k++) ach |= s23_analog_in[k] != pa[k];
+        if (s23_inputs != pin || g_ss22_gun_x != px || g_ss22_gun_y != py || (int)g_ss22_gun_off != poff || ach) {
+            fprintf(rec, "F %u %04X %u %u %d", frame, s23_inputs, g_ss22_gun_x, g_ss22_gun_y, (int)g_ss22_gun_off);
+            if (na) { fprintf(rec, " A"); for (int k = 0; k < na; k++) fprintf(rec, " %04X", s23_analog_in[k]); }   /* (s23_game.rec_analog) */
+            fprintf(rec, "\n");
             fflush(rec);                                   /* a crash or ^C keeps everything up to here */
             pin = s23_inputs; px = g_ss22_gun_x; py = g_ss22_gun_y; poff = g_ss22_gun_off;
+            for (int k = 0; k < na; k++) pa[k] = s23_analog_in[k];
         }
     }
 }
@@ -280,6 +289,9 @@ void s23_on_vblank(uint32_t frame)
       if (rt < 0) { const char *e = getenv("S23_REALTIME"); rt = e != NULL; hz = 59.906 * (e && atof(e) > 0.5 ? atof(e) : 1.0); t0 = SDL_GetPerformanceCounter(); }
       if (rt) { const uint64_t f = SDL_GetPerformanceFrequency(), due = t0 + (uint64_t)((double)frame * (double)f / hz);
                 for (uint64_t now; (now = SDL_GetPerformanceCounter()) < due; ) if (due - now > f / 500) SDL_Delay(1); } }
+    { static int pk = -2; static unsigned pa, pv, pf, pt;   /* $S23_POKE=addr:value@from-to (tests): a 32-bit word of main RAM set every frame in the range */
+      if (pk == -2) { S23_SS_ENV(pk); pk = -1; const char *e = getenv("S23_POKE"); if (e && sscanf(e, "%x:%x@%u-%u", &pa, &pv, &pf, &pt) == 4) pk = 1; }
+      if (pk > 0 && frame >= pf && frame <= pt) { const unsigned o = pa & 0xFFFFFC; s23_ram[o] = (uint8_t)(pv >> 24); s23_ram[o + 1] = (uint8_t)(pv >> 16); s23_ram[o + 2] = (uint8_t)(pv >> 8); s23_ram[o + 3] = (uint8_t)pv; } }
     { static int rf = -2, rt, re; static char rd[512];        /* $S23_RAMDUMP=dir:from-to:every (tests, our fork): the first 4 MB of RAM, r<frame>.bin */
       if (rf == -2) { S23_SS_ENV(rf); rf = -1; const char *e = getenv("S23_RAMDUMP"); if (e) { snprintf(rd, sizeof rd, "%s", e); char *c = strrchr(rd, ':'); char *c2 = c ? (*c = 0, strrchr(rd, ':')) : NULL;
                       if (c && c2) { *c2 = 0; re = atoi(c + 1); if (sscanf(c2 + 1, "%d-%d", &rf, &rt) != 2) rf = -1; } } }
@@ -294,6 +306,7 @@ void s23_on_vblank(uint32_t frame)
     { void s23_out_poll(uint16_t); uint8_t s23_h8_outputs(void); s23_out_poll(s23_h8_outputs()); }   /* the gun recoil out (src/s23_out.c) */
     { void s23_window_frame(void); s23_window_frame(); }
     if (rr_frame % 300 == 0) { void s23_backup_save(int); s23_backup_save(0); }   /* the backup RAM to its file when it changed */
+    if (s23_game.vblank_inputs) s23_game.vblank_inputs();   /* (s23_game.h) */
     session_rec(frame);                                     /* after the window set this frame's inputs: record them, or replay */
     gpu_gate(frame);
     static const char *shot; static unsigned long at; static int init;
@@ -453,6 +466,7 @@ int main(int argc, char **argv)
         { void s23_c422_gate(int (*)(const char *, const char *)); int s23_window_wait_pump(const char *, const char *), s23_window_active(void);
           s23_c422_gate(s23_window_active() ? s23_window_wait_pump : NULL); }    /* the twin-cabinet link: wait for the other one (our fork) */
         { void s23_backup_load(int); int s23_window_active(void); s23_backup_load(s23_window_active()); }
+        if (s23_game.backup_ready) s23_game.backup_ready();   /* (s23_game.h) */
     } else {
         snprintf(p, sizeof p, "%s.ram", argv[1]); if (!load(p, s23_ram, sizeof s23_ram)) return 1;
         snprintf(p, sizeof p, "%s.regs", argv[1]);

@@ -6,76 +6,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <stdbool.h>
-#include <SDL2/SDL.h>
 #include "s23_game.h"
-#include "eng/ss22_input.h"
-#include "eng/eng_cfg.h"
-
-extern uint16_t s23_inputs, s23_analog_in[8];        /* ../s23/src: the cabinet's switches, the ASCA-3's analogue inputs */
-/* the switches as ../s23/src/s23_h8.c reads them */
-#define IN_COIN 0x0001
-#define IN_SERVICE 0x0004
-#define IN_TEST 0x0008
-#define IN_TRIGGER 0x0010
-#define IN_USR_UP 0x0040
-#define IN_USR_DOWN 0x0080
-
-/* THE CONTROLS (upstream 0.11.0's s23_input.c; here the game's own: s23_game.input). The ASCA-3's JVS inputs as MAME's motoxgo ports): the WHEEL axis (arrows / A D, either
- * stick, a raw wheel) LEANS the bike -- JVS_ANALOG_INPUT4 Bank -- and turns the handlebar a little with it -- JVS 1 Steering. MEASURED in a race
- * (2026-11-29): Bank is what turns the bike, Steering barely changes its line; a quarter of Bank's range (0xA000) is a firm, controllable turn at
- * 50-64 km/h, half (0xC000) already slews the bike sideways down to ~30 km/h, and Steering on top makes it worse. So a full stick is
- * `bike_lean` % of Bank's range (the settings file's bike_lean, default 30) and Steering half that -- the whole range made the lean violent
- * ("all over the place"). Pedal 1 the THROTTLE (JVS 2: 0x8000 rest ..
- * 0xFFFF), pedal 2 the BRAKE (JVS 3: 0x8000 rest .. 0x0000). Start, View, Select Up / Down on JVS_PLAYER1 (src/s23_h8.c asca3_switches). */
-#define IN_VIEW      0x0200
-static const ss22_action mx_actions[] = {
-    { "Insert coin",   "coin",        SDL_SCANCODE_5,      SDL_SCANCODE_6,        IN_COIN,      0,                   SS22_PAD(SDL_CONTROLLER_BUTTON_BACK) },
-    { "Start",         "start",       SDL_SCANCODE_1,      SDL_SCANCODE_RETURN,   IN_TRIGGER,   0,                   SS22_PAD(SDL_CONTROLLER_BUTTON_START) },
-    { "View",          "view",        SDL_SCANCODE_V,      SDL_SCANCODE_C,        IN_VIEW,      0,                   SS22_PAD(SDL_CONTROLLER_BUTTON_Y) },
-    { "Lean left",     "wheel_left",  SDL_SCANCODE_LEFT,   SDL_SCANCODE_A,        0,            SS22_AX_WHEEL_LEFT,  0 },
-    { "Lean right",    "wheel_right", SDL_SCANCODE_RIGHT,  SDL_SCANCODE_D,        0,            SS22_AX_WHEEL_RIGHT, 0 },
-    { "Throttle",      "gas",         SDL_SCANCODE_X,      SDL_SCANCODE_UP,       0,            SS22_AX_PEDAL1,      SS22_PAD(SDL_CONTROLLER_BUTTON_A) | SS22_PAD(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) },
-    { "Brake",         "brake",       SDL_SCANCODE_Z,      SDL_SCANCODE_DOWN,     0,            SS22_AX_PEDAL2,      SS22_PAD(SDL_CONTROLLER_BUTTON_B) | SS22_PAD(SDL_CONTROLLER_BUTTON_LEFTSHOULDER) },
-    { "Select up",     "op_up",       SDL_SCANCODE_PAGEUP,   SDL_SCANCODE_W,      IN_USR_UP,    0,                   SS22_PAD(SDL_CONTROLLER_BUTTON_DPAD_UP) },
-    { "Select down",   "op_down",     SDL_SCANCODE_PAGEDOWN, SDL_SCANCODE_S,      IN_USR_DOWN,  0,                   SS22_PAD(SDL_CONTROLLER_BUTTON_DPAD_DOWN) },
-    { "Service",       "service",     SDL_SCANCODE_9,      SDL_SCANCODE_UNKNOWN,  IN_SERVICE,   0,                   0 },
-    { "Test",          "test",        SDL_SCANCODE_F2,     SDL_SCANCODE_UNKNOWN,  IN_TEST,      0,                   0 },
-};
-#define MX_PEDAL_MAX 64
-static void mx_send_inputs(uint16_t pressed, unsigned wheel, unsigned gas, unsigned brake)
-{
-    s23_inputs = pressed;
-    static int lean = -1;
-    if (lean < 0) { lean = eng_cfg_int("bike_lean", 30); if (lean < 5) lean = 5; if (lean > 100) lean = 100; }
-    const int w = (int)wheel - 0x1FF;                                        /* -0x1FE .. +0x200 */
-    const long full = (long)w * 0x7FFF / 0x200;                               /* the stick, -0x7FFF..0x7FFF */
-    s23_analog_in[3] = (uint16_t)(0x8000 + full * lean / 100);              /* Bank: the lean that turns the bike */
-    s23_analog_in[0] = (uint16_t)(0x8000 + full * lean / 200);              /* Steering: the handlebar, half as much */
-    { static int dbg = -1, n; if (dbg < 0) dbg = getenv("MX_INPUTLOG") != NULL;     /* MX_INPUTLOG=1: what the game is fed, and the pads, once a second */
-      if (dbg && ++n % 60 == 0) {
-          fprintf(stderr, "[MXIN] wheel %03X gas %2u brake %2u -> Steering %04X Bank %04X Throttle %04X Brake %04X buttons %04X", wheel, gas, brake,
-                  s23_analog_in[0], s23_analog_in[3], (unsigned)(0x8000 + gas * 0x7FFFu / MX_PEDAL_MAX), (unsigned)(0x8000 - brake * 0x8000u / MX_PEDAL_MAX), pressed);
-          for (int j = 0; j < SDL_NumJoysticks(); j++) if (SDL_IsGameController(j)) { SDL_GameController *c = SDL_GameControllerFromInstanceID(SDL_JoystickGetDeviceInstanceID(j));
-              if (c) fprintf(stderr, "  pad%d LX %d LY %d RX %d LT %d RT %d", j, SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTX), SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTY),
-                             SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_RIGHTX), SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERLEFT), SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERRIGHT)); }
-          fprintf(stderr, "\n"); } }
-    s23_analog_in[1] = (uint16_t)(0x8000 + gas * 0x7FFFu / MX_PEDAL_MAX);   /* Throttle */
-    s23_analog_in[2] = (uint16_t)(0x8000 - brake * 0x8000u / MX_PEDAL_MAX); /* Brake */
-}
-static const ss22_input_game mx_input_game = {
-    mx_actions, (int)(sizeof mx_actions / sizeof *mx_actions),
-    0x001, 0x3FF, 0x1FF, 12,
-    { MX_PEDAL_MAX, MX_PEDAL_MAX }, 8,
-    { "Enter, then press the new key (Esc cancels)",
-      "Arrows / A D / either stick lean (and steer); X or Up = throttle, Z or Down = brake; 1 / Enter = start, V = view. bike_lean = lean range %",
-      "Pad: LT / RT lean left / right (the left stick too), A or RB throttle, B or LB brake, Start start, Y view, D-pad select. 5 = coin, F2 = test" },
-    mx_send_inputs,
-    IN_TEST, IN_SERVICE,
-    true,                                     /* the handlebar motor (the AMC board's PPG, src/s23_amc.c) on a force-feedback wheel: Controls page */
-    false,
-    .triggers_steer = true,                   /* the pad's triggers LEAN the bike (the player's choice, 2026-11-29); throttle / brake on A / B */
-};
 
 static const eng_rom_t chips[] = {
     { "mg3vera.ic2", 0x200000, NULL, NULL, 0x1BF06F00 }, { "mg3vera.ic1", 0x200000, NULL, NULL, 0xF5E6E25B },
@@ -90,7 +21,7 @@ static const eng_rom_t chips[] = {
     { "mg1pt1h.5a", 0x400000, NULL, NULL, 0x8D4F7097 }, { "mg1pt1l.5c", 0x400000, NULL, NULL, 0x0DD2F358 },
     { "mg1wavel.2c", 0x800000, NULL, NULL, 0xF78B1B4D }, { "mg1waveh.2a", 0x800000, NULL, NULL, 0x8CB73877 },
 };
-static const char *const zips[] = { "motoxgo.zip", "namco_asca3a.zip", "namco_amc.zip" };   /* a split MAME set keeps the two boards' programs in their device zips */
+static const char *const zips[] = { "motoxgo.zip", "namco_asca3a.zip" };   /* a split MAME set keeps the I/O board's program in its device zip */
 
 int s23_rom_read(const char *dir, const char *name, uint8_t *dst, size_t n);   /* ../s23/src/s23_rom.c */
 
@@ -129,6 +60,61 @@ void mx_amc_run(struct f2mc_cpu *c);                 /* gen/mx_amc.c */
 int mx_amc_run_check(const uint8_t *rom, uint32_t size);
 void mx_amc_run_trap(struct f2mc_cpu *c) { void s23_amc_trap(struct f2mc_cpu *); s23_amc_trap(c); }
 
+#include "../../s23/src/s23_c435.h"
+/* THE POLYGON ALPHA FADES (the C404 polygon alpha, colour 0): the result screen and the attract's jet fly-over. MAME's rule fades every
+ * polygon whose colour is not 0. The arcade footage of the result screen (lost race, 6th of 17) shows the rider, the bike and the mechanic
+ * solid in front of a darkened stadium under a black sky: entries a few metres from the camera (view-space translation under 16384: the
+ * people and the bike stand ~3000 away, the stadium's pieces 80000 and more) stay solid. Not the sky-and-ground dome (model 411), which is
+ * placed AT the camera (translation 0, 0, 0): it fades with the rest -- the result screen's sky goes black, and on the jet fly-over the sky
+ * and the desert dissolve evenly with the mountains (the footage), where kept solid they stayed bright and then vanished at once */
+static int mx_alpha_entry(const void *entry)
+{
+    const s23_render_entry *e = entry;
+    if (e->v[0] == 0 && e->v[1] == 0 && e->v[2] == 0) return 1;
+    const double x = e->v[0], y = e->v[1], z = e->v[2];
+    return x * x + y * y + z * z > 16384.0 * 16384.0;
+}
+
+/* WIDESCREEN: the attract's Top 6 pages lie on a checkered floor of tiles (model 14291, a 5 x 5 grid the game scrolls), made for the
+ * 4:3 view -- in 16:9 the far top right corner showed the black past the grid. With a wide picture, one more ring of tiles around the grid
+ * (the same lattice: the steps between neighbouring tiles, the same matrix), so the floor reaches the wide edges. 4:3: untouched. */
+#define MX_FLOOR_TILE 14291
+static void mx_list_hook(void *lv)
+{
+    int s23_gl_wide(void); if (s23_gl_wide() <= 0) return;
+    s23_render_list *l = (s23_render_list *)lv;
+    int idx[64], n = 0;
+    for (int i = 0; i < l->count && n < 64; i++) if (l->e[i].type == S23_RE_MODEL && l->e[i].model == MX_FLOOR_TILE) idx[n++] = i;
+    if (n < 4) return;
+    const s23_render_entry *e0 = &l->e[idx[0]];
+    int32_t a[3] = { 0, 0, 0 }, b[3] = { 0, 0, 0 };   /* the two lattice steps: to the next tile of the column, to the next column (same row) */
+    int ka = -1, kb = -1; long bd = 0;
+    for (int k = 1; k < n; k++) { const s23_render_entry *e = &l->e[idx[k]];
+        if (e->v[0] == e0->v[0]) { if (ka < 0) ka = k; continue; }
+        const long d = (long)abs(e->v[0] - e0->v[0]) * 4 + labs((long)(e->v[1] - e0->v[1])) + labs((long)(e->v[2] - e0->v[2]));
+        if (kb < 0 || d < bd) { kb = k; bd = d; } }
+    if (ka < 0 || kb < 0) return;
+    for (int c = 0; c < 3; c++) { a[c] = l->e[idx[ka]].v[c] - e0->v[c]; b[c] = l->e[idx[kb]].v[c] - e0->v[c]; }
+    int32_t have[192][3]; int nh = 0;
+    for (int k = 0; k < n; k++) { for (int c = 0; c < 3; c++) have[nh][c] = l->e[idx[k]].v[c]; nh++; }
+    const int base = n;
+    for (int k = 0; k < base; k++)
+        for (int da = -1; da <= 1; da++) for (int db = -1; db <= 1; db++) {
+            if (!da && !db) continue;
+            int32_t q[3]; for (int c = 0; c < 3; c++) q[c] = l->e[idx[k]].v[c] + da * a[c] + db * b[c];
+            int dup = 0; for (int h = 0; h < nh && !dup; h++) dup = abs(have[h][0] - q[0]) < 16 && abs(have[h][1] - q[1]) < 16 && abs(have[h][2] - q[2]) < 16;
+            if (dup || nh >= 192 || l->count >= S23_RENDER_MAX) continue;
+            s23_render_entry c = l->e[idx[k]]; memcpy(c.v, q, sizeof q);
+            l->e[l->count++] = c;
+            memcpy(have[nh++], q, sizeof q);
+        }
+}
+
+#include "eng_ui.h"
+extern const eng_ui_page ff_link_page;            /* the Network page (../finfurl/src/ff_link.c) */
+extern const s23_link_ops ff_link_ops;            /* the cabinet link: up to 4 cabinets on the C422 ring (../finfurl/src/ff_link.c) */
+static void mx_menu_pages(void) { eng_ui_add_page(&ff_link_page); }
+
 const s23_game_t s23_game = {
     .title = "Motocross Go!", .tag = "motoxgo", .window_title = "Motocross Go!", .mame_set = "motoxgo",
     .io_asca3 = 1,                                /* the JVS board an ASCA-3 (MAME namco_asca_3a_device = namco_asca_3_device + its ROM) */
@@ -148,6 +134,19 @@ const s23_game_t s23_game = {
     .ccrl = "mg1ccrl.7f", .ccrh = "mg1ccrh.7e", .cg = { "mg1cgll.4m", "mg1cglm.4k", "mg1cgum.4j", NULL },
     .wave = { "mg1wavel.2c", "mg1waveh.2a" },
     .rom_amc = rom_amc, .amc_run = mx_amc_run, .amc_check = mx_amc_run_check,
-    .input = &mx_input_game,
+    .controls = S23_CTL_BIKE,
+    .pfade_fog_only = 1,                          /* "JOIN THE RACE!": its title and countdown not tinted by the polygon fade (s23_game.h) */
+    .link = &ff_link_ops, .menu_pages = mx_menu_pages,   /* linked: up to 4 cabinets on the C422 ring (the game numbers them itself,
+                                                   * 0x8005E388 -> RAM 0x80118D56); its Network page */
+    .alpha_entry = mx_alpha_entry,                /* the polygon alpha fades: not the rider, bike and mechanic on the result screen */
+    .list_hook = mx_list_hook,                    /* widescreen: the Top 6 pages' checkered floor out to the wide edges */
+    .cmode1_over_text = 1,                        /* the film's letter masks over the film (../s23/include/s23_game.h) */
+    .beam_plain = 1,                              /* the attract film: the beam counter as a plain line count (../s23/include/s23_game.h) */
+    .beam_wait_lo = 0x8005BF38u, .beam_wait_hi = 0x8005BF38u, .beam_wait_ra = 0x80000C3Cu,   /* the main loop's "wait for line 520"
+                                                   * (0x80000C34) calls 0x8005BF30 (read the counter until two reads agree) back to back: ~260000
+                                                   * reads a frame in the race, the PC held at 50-56 fps. Only that caller, only the first read: a
+                                                   * repeat within 256 cycles on the same line is fast-forwarded to the next line (../s23/src/s23_screen.c
+                                                   * poll_skip; the same cycles pass). The boot's data ROM check calls it too, between items: skipped
+                                                   * there, it took 300 frames longer */
     .analog_init = { 0x8000, 0x8000, 0x8000, 0x8000, 0x0200 },   /* MAME motoxgo: analog_input<4> = 0x200 (FREEZE/RELAY; below = BANK ERR) */
 };

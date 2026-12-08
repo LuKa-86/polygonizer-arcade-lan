@@ -17,12 +17,21 @@ typedef struct {
     uint32_t zkey, index;
     int stencil, cmode, tbase, color_base, blend, prioverchar, alpha_enabled;
     int vp_size_x, vp_size_y, vp_offset_x, vp_offset_y;
+    int vp_ext_y;                                      /* (s23_render_entry.vp_ext_y) */
     int clip43;                                        /* widescreen: clip to the 4:3 picture (s23_render_entry.clip43) */
+    int solid;                                         /* s23_game.poly_solid: 1 = one colour (color_base = 0xRRGGBB), 2 = that colour where the pen is 0, else nothing */
     int boost;                                         /* shade may go to 2x (s23_game.imm_adjust: Gunmen Wars' namco logo) */
     int role;                                          /* s23_game.depth_role */
-    int nodepth;                                       /* a direct quad with no depth of its own (w 1 at every corner): out of exact depth, sorted only
+	int nodepth;                                       /* a direct quad with no depth of its own (w 1 at every corner): out of exact depth, sorted only
                                                         * (Final Furlong's flag cloth: at its dummy depth the glove beat it pixel by pixel and poked through) */
+    int flat;                                          /* the 3D texture filter leaves it sharp: a direct quad, or an immediate polygon at ONE depth (a panel facing the
+                                                        * screen: buttons, banners). An immediate whose corners differ in depth is 3D (Final Furlong's horses and their
+                                                        * saddle-cloth numbers are immediates) and is filtered as the models are */
     int entry, model;                                  /* the render-list entry it came from and its model (-1 = immediate / direct) */
+    float uvhalf;                                      /* the half texel MAME's model uv carries (+0.5: corners on texel edges); the uv box (uv_clamp) takes it off */
+    int uvslack;                                       /* s23_game.crack_fill's entries: the uv box (uv_clamp) a whole texel in from a corner's u / v -- the sky dome's corners reach just past its art (0xD00) */
+    int noalpha;                                       /* s23_game.alpha_entry said no: neither the polygon alpha nor the alpha pen (pen 0 texels) */
+    int nopfade;                                       /* s23_game.pfade_skip: the C404's polygon fade leaves it alone */
     int fog;                                           /* takes the depth fog (bit 15 of its colour word clear, as Super System 22's C-fog gate) */
 } s23_poly;
 /* the C404's per-frame values every polygon uses */
@@ -40,6 +49,8 @@ typedef struct {
                                                         * recalc_czram (engine/fog_hw.c recalc_bank) */
     uint16_t band[480];                                /* widescreen: a text row opaque all the way across (a letterbox band): its commonest
                                                         * pen | 0x8000 -- the side strips continue it; 0 = not a band */
+    uint8_t wrap[2][480][4];                           /* (s23_game.wide_text_wrap) per side (left, right) and row: the period P, the source start
+                                                        * (low, high byte), 1 = valid: the strip shows column start + (x - start) mod P */
 } s23_built;
 
 /* the newest built frame (the window's renderer reads it on the main thread); NULL before the first */

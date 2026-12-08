@@ -9,9 +9,12 @@ typedef struct {
     int type;
     uint16_t absolute_priority, model_blend_factor, light_power, light_ambient;
     int16_t tx, ty, vp_size_x, vp_size_y, vp_offset_x, vp_offset_y;
+    uint32_t tag;                          /* free for a game's list hook (Downhill Bikers: a word's colour) */
+    int16_t vp_ext_y;                      /* s23_game.vp_clip_asym: the clip window reaches this many lines further down than vp_size_y */
     float vp_fov;
     uint8_t clip43;                        /* widescreen: a flat screen-plane piece kept inside the 4:3 picture (set in the list snapshot) */
     uint8_t seg;                           /* which stretch of the list: the C435-interrupt models (model 0) divide it */
+    int32_t zoff; uint16_t vp_prio;                          /* s23_game.zoff_state: the depth offset (C435 state type 9) in force when the entry came */
     /* a model */
     uint16_t model, model2; float scaling; int transpose, mirror_x;
     int16_t m[9]; int32_t v[3], light_vector[3];
@@ -30,7 +33,8 @@ typedef struct { int16_t x, y, w, h; uint32_t rgb; const uint8_t *a; } s23_mask;
 #define S23_MASKS 4
 /* and up to 2 TEXT-LAYER SHIFTS (widescreen HUD, the GPU picture): text pixels in x0..x1, y0..y1 (the 640 x 480 layer) are drawn dx board pixels
  * over -- a game's HUD counters slide out with their 3D panels (Gunmen Wars' list hook) */
-typedef struct { int count; int nrect; s23_rect rect[S23_RECTS]; int nmask; s23_mask mask[S23_MASKS]; int ntshift; int16_t tshift[2][5]; int ntstretch; int16_t tstretch[2][4]; uint8_t pillar_fade; int img_on; int16_t img_x0, img_y0, img_x1, img_y1; uint32_t img[128 * 128];
+typedef struct { int count; int nrect; s23_rect rect[S23_RECTS]; int nmask; s23_mask mask[S23_MASKS]; int ntshift; int16_t tshift[6][5]; int ntstretch; int16_t tstretch[2][4]; uint8_t pillar_fade; int img_on; int16_t img_x0, img_y0, img_x1, img_y1; uint32_t img[128 * 128];
+                 int32_t seg_zoff[64];   /* state type 9's depth, written when stretch k + 1 began: stretch k's (s23_game.zoff_state 5) */
                  s23_render_entry e[S23_RENDER_MAX]; } s23_render_list;
 extern s23_render_list s23_render[2];
 extern int s23_render_cur;

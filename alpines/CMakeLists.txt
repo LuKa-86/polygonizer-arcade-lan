@@ -14,6 +14,12 @@ endif()
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_EXTENSIONS ON)
 add_compile_options(-fno-strict-aliasing -fwrapv)
+# PORTABLE (default ON): pin glibc symbol versions so a binary built here runs on older systems -- the Steam Deck included
+# (the Linux packages, ../packaging/linux/; ../include/glibc_compat.h: one copy for every game)
+option(PORTABLE "Bind glibc symbols to baseline versions (runs on glibc >= 2.34)" ON)
+if(PORTABLE AND NOT WIN32 AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
+  add_compile_options(-include ${CMAKE_CURRENT_SOURCE_DIR}/../include/glibc_compat.h)
+endif()
 
 include_directories(include gen)
 include(${CMAKE_CURRENT_SOURCE_DIR}/../engine/engine.cmake)

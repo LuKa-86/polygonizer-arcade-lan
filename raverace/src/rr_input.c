@@ -38,6 +38,9 @@ int g_cfg_fullscreen = 0, g_cfg_scale = 2, g_cfg_scaling = 0;
  * widescreen; and the picture aspect when widescreen is off (0 stretch, 1 4:3,
  * 2 8:7, 3 16:9) */
 int g_cfg_draw = 0;          /* draw distance level 0..3 (rr_host_set_draw) */
+int g_cfg_fxfilter = 0;      /* Display > Effects: the game's effect polygons (rr_game_t.fx_tex) sampled bilinearly (rr_host_set_fxfilter) */
+int g_cfg_texaniso = 0;      /* anisotropic filtering with the trilinear modes: 0 off, else 2/4/8/16 (rr_host_set_texaniso) */
+int g_cfg_texfilter = 0;     /* 3D polygon texture filter: 0 off (the board's NEAREST), 1 bilinear, 2 sharp bilinear, 3 trilinear, 4 sharp trilinear; never the HUD, text or sprite layers (rr_host_set_texfilter) */
 int g_cfg_wide_169;                  /* widescreen's shape: 0 the window's (default), 1 16:9 (saved as wide_aspect) */
 int g_cfg_fps;                       /* Display > Frame rate: pictures a second, 0 = Auto, the default (engine/eng_vsync.h) */
 char g_cfg_exclusive_ok[96];
@@ -121,6 +124,7 @@ static void load_kv(const char *path, char *k, char *v)
     if (!strcmp(k, "stick_steering")) { int x = atoi(v); g_cfg_stick_steer = x < 0 || x >= RR_STICK_N ? 0 : x; return; }
     if (!strcmp(k, "free_play")) { g_cfg_freeplay = atoi(v) ? 1 : 0; return; }
     if (!strcmp(k, "car")) { g_cfg_car = atoi(v); return; }
+    if (!strcmp(k, "camera")) { extern int g_cfg_camera; g_cfg_camera = atoi(v) < 0 ? 0 : atoi(v); return; }   /* rr_game_t.cams: the extra view chosen */
     if (!strcmp(k, "ffb_strength")) { int x = atoi(v); g_cfg_ffb_strength = x < 0 ? 0 : x > 100 ? 100 : x; return; }
     if (!strcmp(k, "ffb_invert")) { g_cfg_ffb_invert = atoi(v) ? 1 : 0; return; }
     if (!strcmp(k, "ffb_restart")) { eng_ffb_set_restart(atoi(v) != 0); return; }   /* GitHub #73 */
@@ -137,6 +141,10 @@ static void load_kv(const char *path, char *k, char *v)
     if (!strcmp(k, "wide_aspect")) { g_cfg_wide_169 = !strcmp(v, "16:9"); return; }
     if (!strcmp(k, "widescreen")) { g_cfg_wide = atoi(v) ? 1 : 0; return; }
     if (!strcmp(k, "wide_hud")) { extern int g_eng_hud_edges_on; g_eng_hud_edges_on = atoi(v) ? 1 : 0; return; }
+    if (!strcmp(k, "texture_filter")) { g_cfg_texfilter = (!strcmp(v, "sharp-trilinear") || !strcmp(v, "4")) ? 4 : (!strcmp(v, "trilinear") || !strcmp(v, "3")) ? 3
+                                                        : (!strcmp(v, "sharp") || !strcmp(v, "2")) ? 2 : (!strcmp(v, "bilinear") || !strcmp(v, "1")) ? 1 : 0; return; }
+    if (!strcmp(k, "effects_filter")) { g_cfg_fxfilter = !strncmp(v, "on", 2) || atoi(v) == 1; return; }
+    if (!strcmp(k, "texture_aniso")) { int n = atoi(v); g_cfg_texaniso = n >= 16 ? 16 : n >= 8 ? 8 : n >= 4 ? 4 : n >= 2 ? 2 : 0; return; }
     if (!strcmp(k, "draw_distance")) {
         g_cfg_draw = !strcmp(v, "far") ? 1 : !strcmp(v, "farther") ? 2 : !strcmp(v, "maximum") ? 3 : 0;
         return; }
@@ -239,6 +247,8 @@ bool rr_input_write(const char *path)
                "resolution = 640x480  # render size: 640x480 (the board) | native (window) | WxH\n"
                "widescreen = 0      # 1: fill a wide window with more track at the sides\n"
                "draw_distance = original  # original | far | farther | maximum: track pieces drawn ahead\n"
+               "texture_filter = off  # off | bilinear | sharp | trilinear | sharp-trilinear: smooth the 3D polygon textures; sharp keeps the texels solid and smooths only their edges, trilinear adds mipmaps (no shimmer far away) (the HUD, text and sprites stay as they are)\n"
+               "texture_aniso = off  # off | 2 | 4 | 8 | 16: anisotropic filtering with the trilinear modes (sharper textures at a slant)\n"
                "aspect = 4:3        # widescreen off: stretch | 4:3 | 8:7 | 16:9\n"
                "scaling = smooth    # smooth | sharp | integer\nvolume = 100        # master volume, percent\n"
                "ffb_strength = 100  # the steering motor on a force-feedback wheel, percent (0 = off)\n"

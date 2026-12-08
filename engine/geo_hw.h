@@ -74,6 +74,17 @@ typedef struct {
 
 typedef struct {
     int32_t m[3][3];       /* Q15 rotation: view * object */
+    /* THE SAME PRODUCT AT FULL PRECISION (Q30, object x view not shifted back to Q15), used for the vertices when mh_on: MAME
+     * multiplies the two matrices in float and keeps every bit. Re-quantised to Q15, the combined matrix steps by 1/32768 at a
+     * time while the camera turns, and a model with big local coordinates -- the terrain blocks of Alpine Racer 2, a million units
+     * across -- moved its far vertices by tens of units from one frame to the next: the slopes and the ridges shook ("tremolio")
+     * while the camera moved, in MAME smooth. 0 (a memset view): the Q15 m[][] as before. */
+    int64_t mh[3][3];
+    int     mh_on;
+    /* and the translation in the same Q30 units (th_on): added before the shift, so a corner two models share -- Prop Cycle's
+     * terrain chunks, each transformed from its own centre -- comes out as the same exact sum from either one, no seam */
+    int64_t th[3];
+    int     th_on;
     int32_t t[3];          /* translation, view space */
     int32_t zoom_mant;     /* focal length mantissa (1920 = the game's 0x780) */
     int     zoom_shift;    /* right shift paired with the mantissa */
@@ -100,6 +111,7 @@ typedef struct {
 } geo_stats;
 extern geo_stats g_geo_stats;
 extern unsigned  g_eng_frame;   /* set by the game each frame; diagnostics only */
+extern int g_geo_wide_fog;     /* set by a System 22 renderer each frame: the picture is wider than 4:3 (the depth fog of quads past its sides) */
 extern int       g_bbox_cur;    /* object code being walked, -1 = none */
 
 typedef void (*geo_quad_cb)(const geo_quad *q, void *user);

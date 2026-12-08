@@ -5,6 +5,7 @@
 #include <math.h>
 #include "eng_vsync.h"
 #include "eng_display.h"
+#include "tex_bake.h"
 #include "eng_cfg.h"
 #include "eng_modeguard.h"
 
@@ -106,7 +107,7 @@ SDL_Rect eng_disp_picture_rect(int bw, int bh)
 bool eng_disp_sharp(void) { return g_eng_disp.scaling != 0; }
 
 /* ---- applying the window mode ---------------------------------------------- */
-bool g_eng_disp_fixed_window;
+bool g_eng_disp_fixed_window, g_eng_disp_no_wide;
 static void apply_window_(int from_menu)
 {
     if (!win || g_eng_disp_fixed_window) return;
@@ -183,7 +184,7 @@ void eng_disp_load(const char *cfg_path, int scale, bool fullscreen)
 {
     eng_cfg_load(cfg_path);
     eng_display_t *d = &g_eng_disp;
-    d->wide = eng_cfg_int("widescreen", 0) != 0;
+    d->wide = eng_cfg_int("widescreen", 0) != 0 && !g_eng_disp_no_wide;
     d->winmode = eng_cfg_int("window_mode", eng_cfg_int("fullscreen", 0) ? 1 : 0);
     if (d->winmode < 0 || d->winmode > 2) d->winmode = 0;
     d->scale = eng_cfg_int("window_scale", 2);
@@ -205,8 +206,19 @@ void eng_disp_load(const char *cfg_path, int scale, bool fullscreen)
     d->gun_border = eng_cfg_int("gun_border", 0);
     if (d->gun_border < 0 || d->gun_border > 6) d->gun_border = 0;
     d->crosshair = eng_cfg_int("crosshair", 1) != 0;
-    { extern int g_eng_tex_smooth, g_eng_tex_smooth_default;
-      d->tex_smooth = eng_cfg_int("texture_smoothing", g_eng_tex_smooth_default) != 0; g_eng_tex_smooth = d->tex_smooth; }
+    { const char *tf = eng_cfg_get("texture_filter");
+      /* off | bilinear | sharp | trilinear | sharp-trilinear (or 0..4). None yet: arcade-lan's texture_smoothing if the cfg has it, else
+       * the game's default (g_eng_tex_smooth_default: Bilinear in Alpine Racer 2 and Alpine Surfer) */
+      extern int g_eng_tex_smooth_default;
+      d->tex_filter = !tf ? (eng_cfg_int("texture_smoothing", g_eng_tex_smooth_default) != 0) : (!strcmp(tf, "sharp-trilinear") || !strcmp(tf, "4")) ? 4 : (!strcmp(tf, "trilinear") || !strcmp(tf, "3")) ? 3
+                    : (!strcmp(tf, "sharp") || !strcmp(tf, "2")) ? 2 : (!strcmp(tf, "bilinear") || !strcmp(tf, "1")) ? 1 : 0;
+      g_eng_tex_filter_setting = d->tex_filter;
+      int an = eng_cfg_int("texture_aniso", 0);
+      d->tex_aniso = an >= 16 ? 16 : an >= 8 ? 8 : an >= 4 ? 4 : an >= 2 ? 2 : 0;
+      g_eng_tex_aniso_setting = d->tex_aniso; }
+    { const char *fx = eng_cfg_get("effects_filter");
+      d->fx_filter = fx && (!strncmp(fx, "on", 2) || atoi(fx) == 1);
+      g_eng_fx_filter_setting = d->fx_filter; }
     d->fps = eng_vsync_rate_valid(eng_cfg_int("frame_rate", ENG_VSYNC_DEFAULT));
     d->brightness = eng_cfg_int("brightness", 0);
     d->contrast = eng_cfg_int("contrast", 0);
@@ -219,7 +231,7 @@ void eng_disp_load(const char *cfg_path, int scale, bool fullscreen)
     if (d->volume > 100) d->volume = 100;
     if (scale > 0) d->scale = scale > 4 ? 4 : scale;             /* --window N overrides the saved size */
     if (fullscreen && !d->winmode) d->winmode = 1;
-    if (getenv("ENG_WIDESCREEN")) d->wide = atoi(getenv("ENG_WIDESCREEN")) != 0;   /* tests: force it without touching the cfg */
+    if (getenv("ENG_WIDESCREEN")) d->wide = atoi(getenv("ENG_WIDESCREEN")) != 0 && !g_eng_disp_no_wide;   /* tests: force it without touching the cfg */
     { const char *e = getenv("ENG_RESOLUTION"); int w, h;                               /* tests: a render size without touching the cfg */
       if (e && sscanf(e, "%dx%d", &w, &h) == 2 && w > 0 && h > 0) { d->res_w = w; d->res_h = h; } }
 }
@@ -253,7 +265,7 @@ void eng_disp_set_res(int w, int h)
 {
     g_eng_disp.res_w = w; g_eng_disp.res_h = h;
     /* a wide resolution is what widescreen is for */
-    if (h > 0 && w * 3 > h * 4 + 8 && !g_eng_disp.wide) { g_eng_disp.wide = 1; eng_cfg_set("widescreen", "1"); }
+    if (h > 0 && w * 3 > h * 4 + 8 && !g_eng_disp.wide && !g_eng_disp_no_wide) { g_eng_disp.wide = 1; eng_cfg_set("widescreen", "1"); }
     char v[24];
     if (h <= 0) snprintf(v, sizeof v, "native"); else snprintf(v, sizeof v, "%dx%d", w, h);
     eng_cfg_set("resolution", v);
@@ -267,12 +279,6 @@ void eng_disp_set_hud_edges(int on)
 }
 
 bool g_eng_disp_light_gun;
-void eng_disp_set_tex_smooth(int on)
-{
-    extern int g_eng_tex_smooth;
-    g_eng_disp.tex_smooth = on != 0; g_eng_tex_smooth = g_eng_disp.tex_smooth;
-    eng_cfg_set("texture_smoothing", g_eng_disp.tex_smooth ? "1" : "0");
-}
 void eng_disp_set_crosshair(int on)
 {
     g_eng_disp.crosshair = on != 0;
@@ -288,6 +294,27 @@ void eng_disp_set_contrast(int v)
 {
     g_eng_disp.contrast = v < -50 ? -50 : v > 50 ? 50 : v;
     eng_cfg_set_int("contrast", g_eng_disp.contrast);
+}
+void eng_disp_set_texfilter(int mode)
+{
+    static const char *const nm[5] = { "off", "bilinear", "sharp", "trilinear", "sharp-trilinear" };
+    g_eng_disp.tex_filter = mode < 0 ? 0 : mode > 4 ? 4 : mode;
+    g_eng_tex_filter_setting = g_eng_disp.tex_filter;
+    eng_cfg_set("texture_filter", nm[g_eng_disp.tex_filter]);
+}
+void eng_disp_set_texaniso(int level)
+{
+    g_eng_disp.tex_aniso = level >= 16 ? 16 : level >= 8 ? 8 : level >= 4 ? 4 : level >= 2 ? 2 : 0;
+    g_eng_tex_aniso_setting = g_eng_disp.tex_aniso;
+    char b[8]; snprintf(b, sizeof b, g_eng_disp.tex_aniso ? "%d" : "off", g_eng_disp.tex_aniso);
+    eng_cfg_set("texture_aniso", b);
+}
+
+void eng_disp_set_fx(int on)
+{
+    g_eng_disp.fx_filter = on != 0;
+    g_eng_fx_filter_setting = g_eng_disp.fx_filter;
+    eng_cfg_set("effects_filter", g_eng_disp.fx_filter ? "on" : "off");
 }
 
 void eng_disp_set_fps(int fps)
@@ -305,7 +332,7 @@ void eng_disp_cycle_gun_border(void)
 
 void eng_disp_set_wide(int on)
 {
-    g_eng_disp.wide = on != 0;
+    g_eng_disp.wide = on != 0 && !g_eng_disp_no_wide;
     eng_cfg_set("widescreen", g_eng_disp.wide ? "1" : "0");
     if (!g_eng_disp.winmode) apply_window();              /* a window takes the new shape */
 }

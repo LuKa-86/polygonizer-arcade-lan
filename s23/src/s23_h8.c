@@ -94,6 +94,7 @@ static uint8_t bcd(int v) { return (uint8_t)((v / 10) << 4 | v % 10); }
 static void rtc_latch(void)
 {
     const time_t t = time(NULL); struct tm tm; localtime_r(&t, &tm);
+    { const char *em = getenv("S23_RTC_MONTH"); if (em && atoi(em) >= 1 && atoi(em) <= 12) tm.tm_mon = atoi(em) - 1; }   /* tests: the month (Panic Park's king stage of the month) */
     static const int wd[7] = { 7, 1, 2, 3, 4, 5, 6 };
     rtc_bits = (uint64_t)bcd(tm.tm_sec) | (uint64_t)bcd(tm.tm_min) << 8 | (uint64_t)bcd(tm.tm_hour) << 16 | (uint64_t)(wd[tm.tm_wday] & 15) << 24
              | (uint64_t)bcd(tm.tm_mday) << 28 | (uint64_t)bcd(tm.tm_mon + 1) << 36 | (uint64_t)bcd(tm.tm_year % 100) << 44;
@@ -158,8 +159,8 @@ static uint8_t sub_sync_rx(void *u, int ch)
     return b;
 }
 static void jvs_req_byte(uint8_t b);
-/* THE JVS BUS (RS-485, MAME jvs_port_device): whoever drives it is heard by every other board -- the sub-CPU (the master), the I/O board
- * and, on Motocross Go!, the AMC behind it (src/s23_amc.c; s23_amc_rx does nothing on every other game) */
+/* THE JVS BUS (RS-485, MAME jvs_port_device): whoever drives it is heard by every other board -- the sub-CPU (the master), the ASCA-3 and,
+ * on Motocross Go!, the AMC behind it (src/s23_amc.c; it drives the bus only while its RS-485 driver is on) */
 static void sub_sci_tx(void *u, int ch, uint8_t byte, int64_t at)   /* the JVS link: to the I/O board(s) */
 {
     (void)u;
@@ -195,12 +196,12 @@ static void io_reply_byte(uint8_t b, int64_t at)
 static void io_sci_tx(void *u, int ch, uint8_t byte, int64_t at)
 {
     (void)u;
-    /* (io_reply_byte is Angler King's START SW only: Motocross Go!'s ASCA-3 replies go out as they are) */
-    if (ch == 0) { if (s23_game.io_asca3 && !s23_game.rom_amc) io_reply_byte(byte, at); else h8p_sci_receive(&subp, 0, byte, sub_from_io(at));
-                   s23_amc_rx(byte, at); }
+    if (ch == 0) {                                /* (Angler King's START SW goes into the reply; Motocross Go!'s bus is left as it is) */
+        if (s23_game.io_asca3 && s23_game.controls != S23_CTL_BIKE) io_reply_byte(byte, at); else h8p_sci_receive(&subp, 0, byte, sub_from_io(at));
+        s23_amc_rx(byte, at);
+    }
     if (DBG("S23_JVSLOG")) fprintf(stderr, "[JVS] io->sub %02X frame %u line %llu\n", byte, rr_frame, (unsigned long long)line_k);
 }
-
 static void amc_tx(uint8_t byte, int64_t at)                       /* the AMC on the bus: heard by the sub-CPU and the ASCA-3 */
 {
     h8p_sci_receive(&subp, 0, byte, sub_from_io(at));
@@ -252,6 +253,7 @@ static void sub_wr16(void *u, uint32_t a, uint16_t v)
 #define IN_USR_UP 0x0040
 #define IN_USR_DOWN 0x0080
 #define IN_USR_ENTER 0x0100
+#define IN_VIEW 0x0200
 static const uint8_t io_dsw = 0xFF, io_sw = 0x03;                  /* DIP switches all off; SW2 / SW3 unpopulated (high) */
 extern uint32_t rr_frame;
 static uint8_t io_port_in_(void *u, int port);
@@ -305,6 +307,7 @@ static uint8_t io_gun(int off)                                      /* gun_r: X,
  * these (T6); the A/D takes the top 10 bits (adc_r: analog_input_r(N, 0xffc0) >> 6). */
 uint16_t s23_analog_in[8] = { 0x8000, 0x8000, 0x8000, 0x8000, 0x84FF, 0x85FF, 0x86FF, 0x87FF };
 uint16_t s23_rotary_in[2];
+float s23_rotary_rate[2];                                     /* s23_game.rotary_diff: the encoders' counts a frame (signed) */
 /* WIND THE REEL by `counts` (its speed; Angler King ignores the direction). The board's counter is 8 bits, sign-extended by the I/O
  * program, and the game takes the 16-bit difference between frames: crossing +-128 reads as a jump of ~256 (measured: REEL 00F8 for one
  * frame at +8 a frame). So the count BOUNCES between -120 and +120, reversing at a bound with the whole step, and every frame's
@@ -318,6 +321,7 @@ void s23_reel_wind(int counts)
     pos += dir * counts;
     s23_rotary_in[0] = (uint16_t)(int16_t)pos;
 }
+uint16_t (*s23_asca_analog)(int ch);                          /* the game's controls on the A/D (NULL: centred / Angler King's s23_analog_in) */
 static uint16_t asca3_adc(void *u, int ch) { (void)u; return (uint16_t)((s23_analog_in[ch & 7] & 0xFFC0) >> 6); }
 static uint8_t asca3_switches_(int n);
 static uint8_t asca3_switches(int n)                  /* TEST: $S23_INRSCAN=frame -- every 40 frames the next bit of in_r 0-3 reads pressed (low) */
@@ -335,13 +339,9 @@ static uint8_t asca3_switches_(int n)
      * bit 7 "counter disconnected" (0). in_r 0: ~(p13 << 7 | p14 << 6 | p15 << 5 | p0 << 4 | p1 << 3 | p4 << 2 | p5 << 1 | test);
      * 2: ~(coin << 3 | p10 << 2 | p11 << 1 | p12); 3: ~(coin2 << 3 | !counter2 disc. << 1 | !counter1 disc.); 1: buttons Angler King has none of */
     const uint16_t in = s23_inputs;
-    if (s23_game.rom_amc) {          /* MOTOCROSS GO! (MAME motoxgo JVS_PLAYER1): 0x02 Start (IN_TRIGGER here), 0x01 View, 0x10 Select Down, 0x20 Select Up.
-                                      * View's 0x0200 is Angler King's START SW, so it is this game's alone; no FREE PLAY rule (below) either */
-        if (n == 0) return (uint8_t)~((!!(in & 0x0200)) << 4 | (!!(in & IN_TRIGGER)) << 3 | (!!(in & IN_USR_DOWN)) << 2 | (!!(in & IN_USR_UP)) << 1 | (!!(in & IN_TEST)));
-        if (n == 2) return (uint8_t)~((!!(in & IN_COIN)) << 3);
-        return n == 3 ? (uint8_t)~(1 << 1 | 1 << 0) : 0xFF;
-    }
-    if (n == 0) return (uint8_t)~((!!(in & IN_TRIGGER)) << 3 | (!!(in & IN_USR_DOWN)) << 2 | (!!(in & IN_USR_UP)) << 1 | (!!(in & IN_TEST)));
+    /* Motocross Go! (MAME motoxgo JVS_PLAYER1): 0x02 Start (IN_TRIGGER here), 0x01 View (p0, IN_VIEW), 0x10 Select Down, 0x20 Select Up */
+    if (n == 0) return (uint8_t)~((s23_game.controls == S23_CTL_BIKE && (in & IN_VIEW)) << 4 | (!!(in & IN_TRIGGER)) << 3 | (!!(in & IN_USR_DOWN)) << 2 | (!!(in & IN_USR_UP)) << 1 | (!!(in & IN_TEST)));
+    if (n == 2 && s23_game.controls == S23_CTL_BIKE) return (uint8_t)~((!!(in & IN_COIN)) << 3);   /* Motocross Go!: the coin alone */
     /* FREE PLAY: the title's "PRESS START BUTTON" is answered by the COIN switch (measured: every switch tapped on the title, only this one
      * starts a game), so the cast button presses it too -- only while the game's COIN OPTIONS > FREE PLAY is on (backup RAM 0x5B = 1), so
      * in coin play it never gives a credit */
@@ -356,6 +356,16 @@ static uint8_t asca3_rotary(int n)                                 /* the reel: 
      * (sign-extended, 0x0CBA), the sub-CPU copies it to shared RAM 0x044034B0 (0x13C0) and the game takes the DIFFERENCE between frames
      * (0x80002C3C: gp-26026 = new - old, its absolute value the switch test's REEL, 0x800031A8) -- so it must be a running count.
      * Measured in the switch test: winding 3 / -5 counts a frame reads REEL 0003 / 0005; MAME's difference reads 0000 */
+    if (s23_game.rotary_diff) {                    /* (s23_game.h) the counts since the last read: s23_rotary_rate counts a frame, spread over the
+                                                     * frame by the beam, so a read at any time gets the counts of the time since the one before */
+        extern uint32_t rr_frame; uint32_t s23_vpos_dbg(void);
+        static double pos[2], at[2]; static long out[2];
+        const int k = n & 1; const double t = (double)rr_frame + s23_vpos_dbg() / 525.0;
+        double dt = t - at[k]; if (dt < 0 || dt > 4) dt = 0; at[k] = t;
+        pos[k] += s23_rotary_rate[k] * dt;
+        const long now = (long)pos[k], d = now - out[k]; out[k] = now;
+        return (uint8_t)d;
+    }
     return (uint8_t)s23_rotary_in[n];
 }
 
@@ -375,6 +385,7 @@ static uint8_t asca_switches(int n)
     static int test_on, test_was;
     if ((in & IN_TEST) && !test_was) test_on ^= 1;
     test_was = (in & IN_TEST) != 0;
+    if (s23_game.asca_in) return s23_game.asca_in(n, test_on);   /* the game's own buttons (Panic Park) */
     switch (n) {
     case 0: return (uint8_t)~((s23_game.gorgon && (in & 0x2000)) << 5      /* GORgON p1.15: Final Furlong's right whip (Rapid River never sets 0x2000) */
                               | (s23_game.gorgon && (in & IN_TRIGGER)) << 4   /* GORgON p1.0: Rapid River's START, Final Furlong's left whip */
@@ -384,14 +395,14 @@ static uint8_t asca_switches(int n)
     default: return (uint8_t)~0x03;
     }
 }
-uint16_t (*s23_asca_analog)(int ch);                          /* the game's controls on the A/D (NULL: centred) */
 static uint16_t asca_adc(void *u, int ch) { (void)u; return s23_asca_analog ? s23_asca_analog(ch) : 0x200; }
 static uint8_t io_rd8(void *u, uint32_t a)
 {
     (void)u;
     if (a < 0x4000) return io_rom[a];
     if (a >= 0xC000 && a < 0xFF80) return io_ram[a - 0xC000];
-    if (s23_game.io_asca3 && a >= 0x6000 && a <= 0x6003) return asca3_switches((int)(a - 0x6000));   /* Angler King's ASCA-3 / FCA-1 */
+    if (s23_game.io_asca3 && a >= 0x6000 && a <= 0x6003)          /* Angler King's ASCA-3 / FCA-1; Downhill Bikers' ASCA-3 with its own switches (asca_in) */
+        return s23_game.asca_in ? asca_switches((int)(a & 3)) : asca3_switches((int)(a - 0x6000));
     if (s23_game.io_asca3 && (a == 0x6006 || a == 0x6007)) return asca3_rotary((int)(a - 0x6006));
     if (s23_game.io_asca && a >= 0x6000 && a <= 0x6003) return asca_switches((int)(a & 3));   /* Gunmen Wars' ASCA-5 (our fork) */
     if (a == 0x6000 || a == 0x6001) { uint8_t v = io_switches(a & 1); if (swlog_on()) fprintf(stderr, "[SW] %04X = %02X frame %u\n", (unsigned)a, v, rr_frame); return v; }
@@ -552,7 +563,7 @@ void s23_h8_init(const char *extracted)
     if (s23_rom_io(extracted, io_rom, sizeof io_rom)) {
         io.advanced = 0; io.amask = 0xFFFF; io.rd8 = io_rd8; io.rd16 = io_rd16; io.wr8 = io_wr8; io.wr16 = io_wr16;
         h8p_init(&iop, H8P_3334, &io, NULL);
-        if (s23_game.io_asca3) iop.adc_in = asca3_adc;
+        if (s23_game.io_asca3) iop.adc_in = s23_asca_analog ? asca_adc : asca3_adc;   /* a game's own controls on the A/D (Downhill Bikers), else Angler King's */
         iop.port_in = io_port_in; iop.port_out = io_port_out; iop.sci_tx = io_sci_tx;
         if (s23_game.io_asca) iop.adc_in = asca_adc;
         h8p_reset(&iop);

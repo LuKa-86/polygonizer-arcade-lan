@@ -8,10 +8,13 @@
  * What the cabinet reads goes through the I/O board (the H8/3334 JVS program, to be translated): s23_inputs holds it until then.
  */
 #include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <stdbool.h>
 #include <SDL2/SDL.h>
 #include "eng/ss22_input.h"
 #include "eng/ss22_board.h"
+#include "eng/eng_cfg.h"
 
 uint16_t g_ss22_gun_x, g_ss22_gun_y;           /* the game's port range (include/s23_game.h): centred at start-up below */
 __attribute__((constructor)) static void gun_centre(void) { g_ss22_gun_x = (uint16_t)(S23_GUN_X0 + S23_GUN_XW / 2); g_ss22_gun_y = (uint16_t)(S23_GUN_Y0 + S23_GUN_YH / 2); }
@@ -83,7 +86,73 @@ const ss22_input_game ak_input_game = {
     IN_TEST, IN_SERVICE,
     false,
     true,                                     /* the pointer aims the rod */
-    .mounted_gun = true,                      /* (a rod, no light gun: no Gun shot flash / Gun border / recoil rows on the Controls page) */
+	.mounted_gun = true,                      /* (a rod, no light gun: no Gun shot flash / Gun border / recoil rows on the Controls page) */
+};
+
+/* MOTOCROSS GO! (s23_game.controls = S23_CTL_BIKE; the ASCA-3's JVS inputs as MAME's motoxgo ports): TWO AXES, as MAME's -- Bank
+ * (JVS_ANALOG_INPUT4, AD_STICK_X: the lean that turns the bike) on the X axis (Left / Right or A / D, the left stick's X, the pad's
+ * triggers, a raw wheel) and Steering (JVS 1, AD_STICK_Y: the handlebar) on the Y axis (Up / Down, the left stick's Y; up = 0x0000 as
+ * MAME). Both reach the whole 0x0000..0xFFFF (the settings file's bike_lean / bike_steer, percent, default 100, narrow them). Until
+ * 2026-11-30 one axis drove both, Bank to 30 % and Steering to 15 %: the player could not steer on his own nor lean all the way.
+ * Pedal 1 the THROTTLE (JVS 2: 0x8000 rest .. 0xFFFF), pedal 2 the BRAKE (JVS 3: 0x8000 rest .. 0x0000). Start, View, Select Up / Down on
+ * JVS_PLAYER1 (src/s23_h8.c asca3_switches). */
+#define IN_VIEW      0x0200
+static const ss22_action mx_actions[] = {
+    { "Insert coin",   "coin",        SDL_SCANCODE_5,      SDL_SCANCODE_6,        IN_COIN,      0,                   SS22_PAD(SDL_CONTROLLER_BUTTON_BACK) },
+    { "Start",         "start",       SDL_SCANCODE_1,      SDL_SCANCODE_RETURN,   IN_TRIGGER,   0,                   SS22_PAD(SDL_CONTROLLER_BUTTON_START) },
+    { "View",          "view",        SDL_SCANCODE_V,      SDL_SCANCODE_C,        IN_VIEW,      0,                   SS22_PAD(SDL_CONTROLLER_BUTTON_Y) },
+    { "Bank left",     "wheel_left",  SDL_SCANCODE_LEFT,   SDL_SCANCODE_A,        0,            SS22_AX_WHEEL_LEFT,  0 },
+    { "Bank right",    "wheel_right", SDL_SCANCODE_RIGHT,  SDL_SCANCODE_D,        0,            SS22_AX_WHEEL_RIGHT, 0 },
+    { "Steer up",      "steer_up",    SDL_SCANCODE_UP,     SDL_SCANCODE_UNKNOWN,  0,            SS22_AX_Y_UP,        0 },
+    { "Steer down",    "steer_down",  SDL_SCANCODE_DOWN,   SDL_SCANCODE_UNKNOWN,  0,            SS22_AX_Y_DOWN,      0 },
+    { "Throttle",      "gas",         SDL_SCANCODE_X,      SDL_SCANCODE_SPACE,    0,            SS22_AX_PEDAL1,      SS22_PAD(SDL_CONTROLLER_BUTTON_A) | SS22_PAD(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) },
+    { "Brake",         "brake",       SDL_SCANCODE_Z,      SDL_SCANCODE_LSHIFT,   0,            SS22_AX_PEDAL2,      SS22_PAD(SDL_CONTROLLER_BUTTON_B) | SS22_PAD(SDL_CONTROLLER_BUTTON_LEFTSHOULDER) },
+    { "Select up",     "op_up",       SDL_SCANCODE_PAGEUP,   SDL_SCANCODE_W,      IN_USR_UP,    0,                   SS22_PAD(SDL_CONTROLLER_BUTTON_DPAD_UP) },
+    { "Select down",   "op_down",     SDL_SCANCODE_PAGEDOWN, SDL_SCANCODE_S,      IN_USR_DOWN,  0,                   SS22_PAD(SDL_CONTROLLER_BUTTON_DPAD_DOWN) },
+    { "Service",       "service",     SDL_SCANCODE_9,      SDL_SCANCODE_UNKNOWN,  IN_SERVICE,   0,                   0 },
+    { "Test",          "test",        SDL_SCANCODE_F2,     SDL_SCANCODE_UNKNOWN,  IN_TEST,      0,                   0 },
+};
+#define MX_PEDAL_MAX 64
+/* an axis (0x001..0x3FF, centre 0x200) -> the JVS word: centre 0x8000, the ends 0x0000 / 0xFFFF at 100 % */
+static uint16_t mx_axis(unsigned a, int pct)
+{
+    long v = 0x8000 + ((long)a - 0x200) * 0x8000 / 0x1FF * pct / 100;
+    return (uint16_t)(v < 0 ? 0 : v > 0xFFFF ? 0xFFFF : v);
+}
+static void mx_send_inputs(uint16_t pressed, unsigned wheel, unsigned gas, unsigned brake)
+{
+    s23_inputs = pressed;
+    static int lean = -1, steer;
+    if (lean < 0) {
+        lean = eng_cfg_int("bike_lean", 100); if (lean < 5) lean = 5; if (lean > 100) lean = 100;
+        steer = eng_cfg_int("bike_steer", 100); if (steer < 5) steer = 5; if (steer > 100) steer = 100;
+    }
+    s23_analog_in[3] = mx_axis(wheel, lean);                                /* Bank: X, the lean that turns the bike */
+    s23_analog_in[0] = mx_axis(g_ss22_axis_y, steer);                       /* Steering: Y, the handlebar (up = 0x0000) */
+    { static int dbg = -1, n; if (dbg < 0) dbg = getenv("MX_INPUTLOG") != NULL;     /* MX_INPUTLOG=1: what the game is fed, and the pads, once a second */
+      if (dbg && ++n % 60 == 0) {
+          fprintf(stderr, "[MXIN] wheel %03X y %03X gas %2u brake %2u -> Steering %04X Bank %04X Throttle %04X Brake %04X buttons %04X", wheel, g_ss22_axis_y, gas, brake,
+                  s23_analog_in[0], s23_analog_in[3], (unsigned)(0x8000 + gas * 0x7FFFu / MX_PEDAL_MAX), (unsigned)(0x8000 - brake * 0x8000u / MX_PEDAL_MAX), pressed);
+          for (int j = 0; j < SDL_NumJoysticks(); j++) if (SDL_IsGameController(j)) { SDL_GameController *c = SDL_GameControllerFromInstanceID(SDL_JoystickGetDeviceInstanceID(j));
+              if (c) fprintf(stderr, "  pad%d LX %d LY %d RX %d LT %d RT %d", j, SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTX), SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTY),
+                             SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_RIGHTX), SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERLEFT), SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_TRIGGERRIGHT)); }
+          fprintf(stderr, "\n"); } }
+    s23_analog_in[1] = (uint16_t)(0x8000 + gas * 0x7FFFu / MX_PEDAL_MAX);   /* Throttle */
+    s23_analog_in[2] = (uint16_t)(0x8000 - brake * 0x8000u / MX_PEDAL_MAX); /* Brake */
+}
+const ss22_input_game mx_input_game = {
+    mx_actions, (int)(sizeof mx_actions / sizeof *mx_actions),
+    0x001, 0x3FF, 0x1FF, 40,                 /* keys: centre to the end in 13 frames, MAME's PORT_KEYDELTA(2560) */
+    { MX_PEDAL_MAX, MX_PEDAL_MAX }, 8,
+    { "Enter, then press the new key (Esc cancels)",
+      "Left / Right (A / D) = bank, Up / Down = steer; X or Space = throttle, Z or LShift = brake; 1 / Enter = start, V = view",
+      "Pad: left stick X bank (LT / RT too), Y steer; A or RB throttle, B or LB brake, Start start, Y view, D-pad select. 5 = coin, F2 = test" },
+    mx_send_inputs,
+    IN_TEST, IN_SERVICE,
+    true,                                     /* the handlebar motor (the AMC board's PPG, src/s23_amc.c) on a force-feedback wheel: Controls page */
+    false,
+    .triggers_steer = true,                   /* the pad's triggers LEAN the bike (the player's choice, 2026-11-29); throttle / brake on A / B */
+    .stick_y_axis = true,                     /* Steering on the second axis: Up / Down, the left stick's Y */
 };
 
 const ss22_input_game s23_input_game = {

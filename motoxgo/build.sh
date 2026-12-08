@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build Motocross Go! from source (Linux). It builds against the System 23 host in ../tc2 (the same tree).
+# Build Motocross Go! from source (Linux). It builds against the System 23 host in ../s23 (the same tree).
 #   ./build.sh /path/to/motoxgo.zip      first time (unpacks the ROM: the two H8 programs and the AMC board's program are translated from it
 #                                        at build time)
 #   ./build.sh                           later: just rebuild

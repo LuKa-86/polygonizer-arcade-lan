@@ -34,7 +34,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from m6809_decode import decode, disasm
 
 ap = argparse.ArgumentParser()
-ap.add_argument('--game', required=True, choices=['cs', 'sb', 'de', 'wr', 'wrgp', 'wr91'])
+ap.add_argument('--game', required=True, choices=['cs', 'sb', 'sv', 'ac', 'de', 'wr', 'wrgp', 'wr91'])
 ap.add_argument('--roms', required=True)
 ap.add_argument('--cov', action='append', default=[])
 ap.add_argument('--out')
@@ -64,6 +64,21 @@ elif a.game == 'sb':
     BANK_LO, BANK_HI, BANK_SIZE, NBANK = 0x0000, 0x4000, 0x4000, 8
     prefix = a.prefix or 'cs_6809'
     TABLES = [(0xD4E9, 4, 2), (0xDEEC, 4, 2)]
+elif a.game == 'sv':
+    # Solvalou (System 21): the same Namco sound driver, sv1-snd0.bin (128 KB); the interpreters' tables (`LDX #table ; ABX ; LDD 2,X`
+    # at 0xD42D / 0xDE16) at 0xD4CB / 0xDEAD.
+    rom = open(os.path.join(a.roms, 'sv1-snd0.bin'), 'rb').read()
+    FIXED_LO, FIXED_HI, FIXED_OFF = 0xC000, 0x10000, 0
+    BANK_LO, BANK_HI, BANK_SIZE, NBANK = 0x0000, 0x4000, 0x4000, 8
+    prefix = a.prefix or 'cs_6809'
+    TABLES = [(0xD4CB, 4, 2), (0xDEAD, 4, 2)]
+elif a.game == 'ac':
+    # Air Combat (System 21): Driver's Eyes' build of the driver (the same two tables, 0xD50F 3-byte, 0xDECA 4-byte) -- ac1-snd0.8j
+    rom = open(os.path.join(a.roms, 'ac1-snd0.8j'), 'rb').read()
+    FIXED_LO, FIXED_HI, FIXED_OFF = 0xC000, 0x10000, 0
+    BANK_LO, BANK_HI, BANK_SIZE, NBANK = 0x0000, 0x4000, 0x4000, 8
+    prefix = a.prefix or 'cs_6809'
+    TABLES = [(0xD50F, 3, 1), (0xDECA, 4, 2)]
 elif a.game == 'de':
     # Driver's Eyes (System 21, 1990): an older build of the same driver -- de1-snd0.8j (the centre board's; the side boards' de1-snd0r
     # is never heard and they run this one too); music table `LDX #$D50F ; ABX ; LDD 1,X` = 3-byte entries (opcode * 3), sequences

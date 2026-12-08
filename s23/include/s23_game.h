@@ -8,6 +8,7 @@
 #include <stddef.h>
 #include "eng/romzip.h"
 struct f2mc_cpu;
+enum { S23_CTL_DEFAULT = 0, S23_CTL_BIKE = 2 };
 
 /* the board's interrupt SOURCES (MAME namcos23.cpp MAIN_*_IRQ); each game's table says which Cause bit (IP2..IP7) a source drives */
 enum { S23_SRC_VBLANK, S23_SRC_C361, S23_SRC_SUB, S23_SRC_C435, S23_SRC_C422, S23_SRC_C450, S23_SRC_C451, S23_SRC_RS232, S23_SRC_TIMER, S23_SRC_N };
@@ -19,6 +20,33 @@ typedef struct {
     const char *tag;                              /* "tc2": the cfg / backup / log file names */
     int cz_fog;                                   /* 1 = draw the C412 depth fog (CZ flag + PCZ table, Super 22's model: src/s23_render.c). Angler King on;
                                                    * TC2 asks for it too (frame 3720's forest) but stays off until checked (the author's 0.10) */
+    int beam_plain;                               /* 1 = the beam counter (0x0682000A) reads as a plain line count, 0 where the picture enters vblank (as on
+                                                   * Evolution 2), not MAME's line * 2 | vblank: Motocross Go!'s attract film decodes "while the count < 485"
+                                                   * from just after vblank and waits at 520 for the wrap below 12 -- in MAME's format the count is already
+                                                   * 960 there, nothing was ever decoded and the film stayed black (in MAME too) */
+    int cmode1_over_text;                         /* 1 = a model polygon of colour mode 1 stays OVER the text layer (prioverchar 7: MAME's render_direct_poly
+                                                   * rule, applied to models too): Motocross Go!'s attract film plays on the text layer and its letter masks
+                                                   * (models 0x48DA/0x48DB, cmode 1) cover it -- under the redrawn text the film filled the whole screen */
+    int uv_clamp;                                 /* 1 = GPU: a polygon's texel (plain, unfiltered) kept inside its own uv box -- the first texel and the last one
+                                                   * its corners reach -- as the filters already do (500 GP: thin white lines and jagged white edges where the
+                                                   * sky's pieces meet, at internal resolutions above 1x: the pixel centres along an edge stepped onto the next
+                                                   * texel of the tile map, another picture) */
+    int (*hide_pointer)(void);                    /* non-zero = the OS mouse pointer hidden in play (the Esc menu still shows it): Panic Park's
+                                                   * mouse levers (src/s23_window.c draw_crosshair) */
+    int pfade_fog_only;                           /* 1 = the C404's POLYGON FADE only on polygons that take the depth fog (colour word bit 15 clear), as
+                                                   * the fog's own gate. Motocross Go!'s "JOIN THE RACE!" (a linked cabinet's call to join): fade 00 00 FF
+                                                   * tints the grey checkered background (model 37D2, fogged) blue; the title and countdown (no fog) stay
+                                                   * yellow and red -- tinted too they came out black */
+    int cmode_shift29;                            /* 1 = a model polygon's colour mode is type bits 29-30 (MAME up to 0.27x: >> 29), not 28-30 (MAME 0.286's
+                                                   * fix for Motocross Go's Shinzo pilot, MT 09403). 500 GP's trackside jumbotrons (type A70934E0, models
+                                                   * 10302-10863, the only ones with bit 29) are 8-bit pictures: read as 4-bit (+0xE0) they came out heat
+                                                   * yellow / orange (MT 09461) */
+    int direct_cmode1_over_text;                  /* 1 = a DIRECT quad of colour mode 1 stays over the text layer (prioverchar 7: MAME render_direct_poly's own
+                                                   * rule, which its render_flush then overrides with 2). 500 GP's title: the (c) line, the namco logo and
+                                                   * CREDIT are direct quads over the checkered text band; the band (a text-layer fade-in) covered them */
+    int lit_raw_normal;                           /* 1 = a light-mode-3 normal is NOT normalised: its length is the brightness, 511 = 1 (MAME normalises it).
+                                                   * Panic Park's stages bake their light into it: Electric Panic's wall panels carry normals 12 long (dark)
+                                                   * and 128 / 256 long where the current runs (lit), as the arcade shows them; the characters' are ~511 */
     int uv_edge;                                  /* 1 = model polygons sample their texture range as written (no +0.5 texel, MAME's): Angler King's water seams */
     const char *subtitles;                        /* NULL, or the English subtitle table beside the game (src/s23_subs.c): Angler King's captions are pictures */
     int io_asca3;                                 /* 1 = the I/O board is an ASCA-3 / FCA-1 (Angler King: switches 0x6000-3, outputs 0x6004/5, rotary 0x6006/7) */
@@ -51,11 +79,16 @@ typedef struct {
     int (*rom_sub)(const char *dir, uint8_t *dst, size_t n);
     int (*rom_io)(const char *dir, uint8_t *dst, size_t n);
     uint32_t io_rom_size;                         /* how much of the I/O board's program its H8 maps */
-    int no_direct_buf;                            /* 1 = the C435 direct buffer (S23 0x0CC00000) is not decoded: Crisis Zone (MAME's crszone map leaves
-                                                   * 0x1CC00000 unmapped: a full-screen black quad written there covers the namco / GASHIN logos) */
+    int no_direct_buf;                            /* 1 = the C435 direct buffer (S23 0x0CC00000) is not decoded: Rapid River (GORgON has none) */
+    int direct_off_bit;                           /* 1 = a C435 direct quad whose colour word (d[2]) has bit 15 set is not drawn. Crisis Zone: its direct buffer
+                                                   * (0x1CC00000, which MAME leaves unmapped) carries the attract demo's RULES panels ("PRESS PEDAL : GO&SHOOT",
+                                                   * "OUT OF AMMO"...: bit 15 clear) beside a full-screen quad and two letterbox bars it keeps every frame with
+                                                   * bit 15 set -- drawn, they covered the namco / GASHIN logos and the story's sky, which the arcade shows */
     int text_xscroll_from;                        /* optional: the text layer's x scroll only from this screen row down (0 = all rows,
                                                    * MAME). Crisis Zone 448: the zone select writes its bottom ticker's scroll for the whole
                                                    * picture (in vblank, no raster split) yet only the ticker moves on the arcade */
+    int (*over_text_entry)(const void *entry);    /* optional, the same for one entry of the list (a s23_render_entry: src/s23_c435.h) -- 500 GP: the RESULT
+                                                   * page's grade letter, an animated run of models, found by its spot */
     int (*over_text)(int model);                  /* optional: 1 = this model's polygons stay over the text layer (prioverchar 7, as an
                                                    * immediate's cmode 1). Crisis Zone: the HUD's bullet / life icons over the green bar (arcade footage) */
     int (*zbias_scale)(int model);                /* a model's polygons' z-bias word multiplied by this when sorting (NULL / 0 = 1, as MAME). Gunmen Wars:
@@ -67,13 +100,102 @@ typedef struct {
     int (*depth_role)(int model);                 /* optional, with exact depth: 1 = the model owns its pixels against role 2; 2 = never in the pre-pass,
                                                    * never drawn where a role-1 model is nearest (Rapid River: the wake's foam disc runs under the raft -- above
                                                    * its sunken floor, so exact depth put water inside the raft; painter order put foam there) */
+    int direct_v_shift;                           /* texels added to a direct polygon's v (0 = MAME's). Panic Park -1: its namco logo is a black plate over a full-screen
+                                                   * direct quad that samples ONE texel of the text palette's colour swatch (tile 0x6C0, v 0x6CF0) -- row F is white,
+                                                   * the arcade's logo is red: row E (FF0000) */
+    int zoff_state;                               /* the C435's state type 9 (MAME: unknown; six 1.0s, then a depth and 0x1FFFFF), sent after a "model 0" break:
+                                                   * 6 = an 18-bit SIGNED depth offset, added to what follows. Panic Park's are round numbers: +20000 (the
+                                                   * practice road's volcano, behind the castle gate as in TeknoParrot), -500 (the Panic King cans' score
+                                                   * digits, in front of the can), -5000 (the gate's sign), -23000 (the title's PANIC PARK letters, in front
+                                                   * of the island). Read unsigned (add, scale) each got one scene wrong ($S23_ZOFFMODE) */
+    int vp_clip_asym;                             /* 1 = the clip window's bottom edge is the C435 clip set's own bottom plane, not the mirror of the top one
+                                                   * (Downhill Bikers: the race view is centred 32 lines up, 208 lines above it and 272 below -- MAME's
+                                                   * symmetric window left the bottom 64 lines empty in the start fly-over, where the HUD bar is not up yet) */
+    int rotary_diff;                              /* 1 = the ASCA-3 rotary register reads the counts since the last read (MAME's rotary_diff_r), not Angler
+                                                   * King's running count: Downhill Bikers' sub-CPU passes the byte on as the pedal speed (0x044034B0) --
+                                                   * a running count read as a speed that climbed and flipped to full reverse every 256 counts */
+    int shade_full;                               /* 1 = a vertex shade may brighten up to 255 / 64 (MAME's clamp; 0x40 = unity) instead of stopping at 1.0:
+                                                   * Downhill Bikers' sky dome brightens its rim (shade 0xFF) to the pale blue of the horizon strip below it --
+                                                   * stopped at 1.0 the dome's cloudy edge ran in a hard line across the sky */
+    int prio_vpp;                                 /* 1 = a key above the priority: a model's viewport state (0x46) word 3, low 3 bits, higher = farther; every
+                                                   * direct quad counts as 4 (the usual 0x24). Downhill Bikers' CONTROLS pages: the race clip in its window
+                                                   * (0x20) is over the panels framing the mannequin's view, the mannequin (0x24) under them and over the
+                                                   * backdrop -- by priority alone the panels (6) hid the clip (8): the user's 4:17 of the attract footage */
+    int wide_text_wrap;                           /* 1 = widescreen: a text-layer row whose 48 edge columns are one pen continues into the side strip in that pen
+                                                   * (Downhill Bikers: the black lines of HOW TO RIDE, also beside its box), and from row wide_text_wrap_y0 down
+                                                   * a row whose edge repeats (160 pixels of it) repeats it (the dithered strip over the race HUD); the plain
+                                                   * full-row bands are not used (the tread bars with their titles stay 4:3) */
+    int wide_text_wrap_y0;
+    int rec_analog;                               /* the session recording (<tag>_last.rec) keeps this many analog inputs (s23_analog_in[0..]) too, " A v0 v1 .."
+                                                   * after the F line's fields, and a replay sets them (s23_rec_analog_replay = 1). 500 GP: throttle, brake, bank */
+    int (*wide_text_wrap_fn)(const void *list);   /* optional: this frame's wide_text_wrap_y0 (>= 0: wrap on, from that row down the repeat search too), -1 = no
+                                                   * wrap -- the frame's render list (s23_render_list) to tell its screen. 500 GP: the title's checkered bands */
+    int direct_uv_edge;                           /* 1 = direct quads sample their texture range as written (no +0.5 texel, MAME's): Downhill Bikers' full-screen
+                                                   * pictures showed the next texel column / row along their right and bottom edge (coloured dashes) */
+    int wide_fill;                                /* 1 = widescreen: a flat full-screen model rectangle that reaches a 4:3 edge goes on into the side strip
+                                                   * (copies of its edge slice: src/s23_render.c wide_fill_models) -- Downhill Bikers' ranking page */
+    int (*alpha_entry)(const void *entry);        /* optional, per model entry (an s23_render_entry, src/s23_c435.h): 0 = the C404 polygon alpha never applies
+                                                   * to its polygons. Motocross Go!'s result screen: only the stadium behind fades, the rider, the bike and
+                                                   * the mechanic stay solid (the author's call until arcade footage shows it) */
+    int (*poly_solid)(const void *entry, int tbase, int u0, int v0, int u1, int v1, uint32_t *rgb);   /* optional, per model polygon (its raw
+                                                   * uv box): 1 = draw it in one colour *rgb, 2 = *rgb where the texel's pen is 0 and nothing elsewhere (unused yet),
+                                                   * 3 = one colour, the palette's pen *rgb (0..0x7FFF) this frame.
+                                                   * Downhill Bikers' letters: their texture is noise on every board we can emulate, solid colours on the
+                                                   * arcade footage */
+    int direct_prio;                              /* 1 = a DIRECT quad's word 1 bits 9-11 (MAME masks them off) move its priority by (bits - 4): higher = farther.
+                                                   * Fitted to Downhill Bikers (the arcade footage): 7 on the backdrop, the title bars and the rider cards
+                                                   * the 3D riders (priority 8) stand in front of; 4 on the HUD bar and the panels framing a model window,
+                                                   * which stay over the 3D view; 0 on the message box and the arrows */
+    int vp_win_scene;                             /* > 0: a viewport WINDOW (any size / offset but the full 320x240) that collects more than this many models
+                                                   * before the game puts the full view back is the 3D scene sent into it by mistake: those models get the full
+                                                   * view that follows. 500 GP sends its scene between the Solo / ADVICE icon window and the restore on the
+                                                   * frames its icon task skips (the screen white with the scene in the icon box for a second, single flicker
+                                                   * frames every ~5 s); the arcade footage shows the full scene there. Its real windows hold < 20 models */
+    int vp_sticky_win;                            /* 1 = a model drawn through a viewport window in the list before stays in it when it slips out of it: drawn
+                                                   * before the game sets its window (full screen), or after the next one (in another model's window). 500 GP:
+                                                   * the tachometer needle (model 1808, its 48x56 window) huge in the middle of the screen for a frame now and
+                                                   * then, the start lights in the needle's window. Its HUD task and the window commands race */
+    int vp_front0;                                /* 1 = the viewport state's (0x46) word 3, low 3 bits, is a PRIORITY above depth: lower draws in front (MAME: unused).
+                                                   * Panic Park: 7 the scene, 5 the Panic King intro's START button (over the torch statue), 3 a mini-game's timer,
+                                                   * 1 its score / lives can (over the flames of Fire Panic), 0 the PANIC PARK plate (over the monitor's NEEDED
+                                                   * picture) -- as the arcade footage and TeknoParrot show them ($S23_VPPRIO=4; 5 = only 0 in front) */
+    int vp_hide0;                                 /* 1 = an entry whose viewport state (0x46) word 3 ends in 0 is not drawn ($S23_VPHIDE) */
+    int win_layer;                                /* 1 = what is drawn through a window (a viewport smaller than the screen) goes over every full-screen polygon of
+                                                   * the stretches of the list before it (Panic Park: the NEEDED picture's ball, z 4500, behind the monitor's
+                                                   * face, z 3000, by depth; the window sits in that face) ($S23_WINLAYER) */
+    float win_zref;                               /* > 0: a model drawn through a narrower projection (a window's) sorts at z * its scale / win_zref -- its depth
+                                                   * in the main view's terms. Panic Park 555.375: the NEEDED picture's ball (z 4500 in the monitor's own view,
+                                                   * scale 276) went behind the monitor's face (z 3000) it is shown in ($S23_WINZREF) */
+    int win_zref_from;                            /* ... only from this stretch of the list on (Panic Park 2: its monitor pictures come after the machine, the eyes and
+                                                   * the monitor itself; the INTERACTIVE CONTROLS demo's window, stretches 0-1, came over the blue player) */
+    int window_memory;                            /* 1 = a model drawn through a window (a viewport smaller than the screen) keeps that window while it is drawn
+                                                   * frame after frame and the game sends no window (Panic Park's RULE and NEEDED monitor pictures: the window
+                                                   * comes every other frame, then not at all for seconds -- drawn full size in between, twice as large, off the
+                                                   * monitor) */
+    int null_model;                               /* window_memory: a model the game sends as a marker, in every stretch, with no polygons (Panic Park 0x6EF) --
+                                                   * left out of it, or one window spread to the whole list (the monitor itself drawn shrunk) */
+    int seg_order;                                /* 1 = the render list's STRETCHES (split by the C435-interrupt "model 0" the game sends between them) are drawn in
+                                                   * order, each over the one before, whatever their depths -- each sorted on its own ($S23_SEGMODE; no game) */
     int depth_within;                             /* 2 = exact depth always, between models too (Rapid River: the pyramid's inner door, the wake's foam inside the raft);
                                                    * 1 = exact depth between one model's own polygons, always (the menu's Depth adds other models; forcing that on lost the Nile gate's roof) (Rapid River: the Nile gate's sloping
                                                    * sand, part of the wall's model, sorted over the wall's foot -- yellow wedges the arcade does not show) */
+    int (*wide_stretch)(int model);              /* widescreen: 1 = this model is a flat backdrop painted for the 4:3 screen -- stretched sideways to fill the wide
+                                                   * one instead of leaving black bars (Panic Park: UFO Panic's night sky). Only such pictures: a 3D scene gets
+                                                   * Hor+ (more world at the sides), never stretched */
+    int no_depth;                                 /* 1 = Display > Depth "exact" is not offered and stays off (Panic Park: the game orders its pictures itself --
+                                                   * the title letters, the Panic King scores, the RULE pictures -- and exact depth undid it) */
+    int sort_clip;                                /* 1 = a polygon's depth key (min / max / middle of its corners) is taken from the part INSIDE the view --
+                                                   * clipped to the viewport (widescreen: the wide picture) in screen space -- not from corners far off screen.
+                                                   * 500 GP: a wall face reaching from beside the camera kept its near corner's key and covered the board on
+                                                   * the wall (Jerez's grid, the namco board cut at the bottom left). $S23_SORTCLIP=0/1 for tests */
     int depth_default;                            /* Display > Depth when tc2.cfg has no choice yet: 1 = "exact" (Time Crisis 2), 0 = the arcade's order.
                                                    * Crisis Zone 0: with "exact" its hotel scene (frame 2280) loses the sky (the background colour shows where
                                                    * coverage proves the sky polygons drawn) and gains black bands top and bottom -- cause not found yet (NOT
                                                    * transparent texels: System 23 has none, only the stencil, which the pre-pass honours) */
+    uint32_t beam_wait_lo, beam_wait_hi;          /* 0, or the game's routine that does nothing but wait on the beam counter (0x0682000A): its
+                                                   * reads are fast-forwarded to the next line (src/s23_screen.c poll_skip). Crisis Zone's ticker wait */
+    uint32_t beam_wait_ra;                        /* 0, or the only return address ($ra) for which beam_wait_lo..hi is fast-forwarded: Motocross Go!'s
+                                                   * counter routine also serves the boot's data ROM check, one line skipped per item slowed it */
     uint16_t c417_status;                         /* the C417 status read's fixed bits (MAME: System 23 0x008E; crszone_state::c417_status_r 0) | test mode << 15 */
     uint16_t gun_x0, gun_xw, gun_y0, gun_yh;      /* the light gun's port range (MAME JVS_SCREEN_POSITION_INPUT_X1/Y1 PORT_MINMAX): first value + width */
     uint8_t io_6001_held;                         /* bits of the I/O board's 0x6001 that read as PRESSED always (MAME namco_tss_io_device::in_r: bit 3 =
@@ -82,6 +204,7 @@ typedef struct {
     const char *data_rom[2][2];                   /* the data ROMs: [half][high, low] byte-interleaved */
     int npt; const char *pt_rom[4][2];            /* the point ROM chip pairs [high, low] */
     const char *ccrl, *ccrh, *cg[4];              /* texture tile maps and tiles */
+    int ccrl_half;                                /* 1 = the low tile map (ccrl) is a 2 MB chip, mirrored (Panic Park; GORgON always): MAME textilemapl 0x200000 */
     const char *spr[4];                           /* GORgON: the sprite tile ROMs (4 MB each, 32x32 8-bit tiles), NULL elsewhere */
     int spr_alpha;                                /* GORgON sprites in the C404's alpha bank: 1 = pens AT OR ABOVE the alpha pen take the sprite's alpha (Final
                                                    * Furlong: panel backgrounds are pen FD -- the race map with the alpha pen at FB went solid white by MAME's
@@ -111,9 +234,18 @@ typedef struct {
      * decodes (the 28-bit physical address); 1 = handled. NULL = none */
     int no_smooth;                                /* 1 = motion smoothing (in-between frames) off: Gunmen Wars crashed Intel's GL driver with it (cause not found yet) */
     int io_asca;                                  /* 1 = the I/O board is an ASCA (Gunmen Wars' ASCA-5): switches at 0x6000-3, controls on its A/D */
+    uint8_t (*asca_in)(int n, int test_on);       /* optional, with io_asca or io_asca3 (Downhill Bikers): the switch byte at 0x6000 + n (MAME namco_asca_1_device::in_r) from the game's own
+                                                   * buttons (Panic Park: two START buttons, the operator's Up / Down / Enter); test_on = the Test switch's state */
     int (*mem_read)(uint32_t p, int size, uint32_t *v);
     int (*mem_write)(uint32_t p, int size, uint32_t v);
+    float (*crack_fill)(const void *entry);       /* optional: > 0 = an opaque polygon of this render-list entry (s23_render_entry) is drawn that many screen
+                                                   * pixels bigger all round. 500 GP: the sky dome (placed at the camera, v -1 -1 -1) -- its clipped pieces left
+                                                   * a dotted line of the background colour across the sky, plain at internal resolutions above 1x */
+    void (*vblank_inputs)(void);                  /* optional: at each vertical blank, before the session recording / replay takes the inputs -- a game's analog
+                                                   * controls made from the keys / pad here are what s23_game.rec_analog records and the next frame reads */
     void (*list_hook)(void *list);
+    const uint16_t (*spr_fx)[2]; int n_spr_fx;   /* optional, GORgON: the effect sprites (water spray, foam) by first tile, lo..hi inclusive: the display
+                                                   * option "Effects" draws them filtered instead of nearest-stretched (src/s23_gl.c spr_fx_run) */
     int (*spr_wide)(const struct s23_sprite *s);  /* optional, GORgON: -1 / +1 = this sprite is HUD, moved out to that edge in widescreen; 0 = stays */
     int (*hide_crosshair)(void);                  /* optional: 1 = the crosshair is not drawn now (Gunmen Wars: the FPS layout, where the mouse turns
                                                    * and the crosshair's spot means nothing -- Options page "Crosshair (FPS)") */
@@ -123,6 +255,8 @@ typedef struct {
                                                    * offset and 2x brightness (Gunmen Wars: the namco ball / letters, matched to the arcade footage) */
     int (*wide_pillar)(void);                     /* optional: 1 = outside the in-game HUD (hud_wide_ok 0) the whole picture stays 4:3 in widescreen
                                                    * (Gunmen Wars: its attract fly-throughs are sets built only as far as the 4:3 camera sees) */        /* the widescreen HUD shift applies to this list? (NULL = always; Gunmen Wars: only with the in-game HUD up) */
+    void (*backup_ready)(void);                   /* optional: at power-on, after the backup RAM is loaded (or left blank): fill in what an operator would have
+                                                   * set up (Downhill Bikers: the handlebar centre of an uncalibrated board) */
     void (*menu_pages)(void);                     /* optional: add the game's own pages to the Esc menu (eng_ui_add_page), after Controls */
     const void *input;                            /* optional: the game's own controls (an ss22_input_game: rows, keys, the Controls page notes);
                                                    * NULL = the light-gun cabinet's (src/s23_input.c: trigger, pedal, reload) */
@@ -147,10 +281,12 @@ typedef struct {
     /* a SECOND JVS board chained behind the ASCA-3: the Motocross Go! AMC (MB90611A, src/s23_amc.c) -- rom_amc NULL = none. Its program is the
      * game's TRANSLATION (tools/f2mc16/f2mc_translate.py): amc_run, and amc_check(rom, size) = the ROM holds what was translated */
     int (*rom_amc)(const char *dir, uint8_t *dst, size_t n);
+    int controls;                                 /* the cabinet's controls (src/s23_input.c): 0 = the light gun, or Angler King's rod on an ASCA-3
+                                                   * game; S23_CTL_BIKE = Motocross Go!'s motorbike (steering + bank, throttle, brake, start, view, select) */
+    uint16_t analog_init[8];                      /* the ASCA-3's analogue inputs at power-on where non-zero (MAME's constants: Motocross Go!'s channel 4
+                                                   * "FREEZE/RELAY", 0x200 -- below it the game reports BANK ERR) */
     void (*amc_run)(struct f2mc_cpu *c);
     int (*amc_check)(const uint8_t *rom, uint32_t size);
-    uint16_t analog_init[8];                      /* the ASCA-3's analogue inputs at power-on where non-zero (MAME's constants: Motocross Go!'s
-                                                   * channel 4 "FREEZE/RELAY", 0x200 -- below it the game reports BANK ERR) */
 } s23_game_t;
 
 /* A GAME'S OWN CABINET LINK (s23_game.link): the engine calls these where it would call the C422's (src/s23_c422.c) */

@@ -6,6 +6,10 @@
 #include <stdint.h>
 #include "romzip.h"
 
+/* a model drawn with our own picture: its texture frame (u0, v0, w x h texels) and the picture, zlib-compressed RGBA, rows = v, columns = u
+ * (z NULL: the model is left out) */
+struct rr_art { int code, u0, v0, w, h; const uint8_t *z; uint32_t zlen; int lit, res, overlay; };   /* lit: shaded by the polygon's brightness (a car), else as it is (a sign); res: picture pixels a texel (0 = 1); overlay: blended over the polygon's own texture */
+
 typedef struct { const char *file; uint32_t at; } rr_wave_t;
 /* A developer screen left in the program (Ace Driver's object / sprite / character viewers). The program runs its modes as
  * coroutines: the main loop resumes the mode task each frame through the address saved in its slot, the mode code yields back
@@ -14,6 +18,14 @@ typedef struct { const char *file; uint32_t at; } rr_wave_t;
  * switch ON (these screens loop while it is on); the main loop then starts the screen, and turning the Test switch OFF is the
  * screen's own exit back into the game (rr_main.c rr_debug_launch). */
 typedef struct { const char *name; uint32_t entry; const char *help; } rr_debug_t;
+/* EXTRA CAMERAS (our fork: Ridge Racer 2). Views the cabinet never had, from MAME's cheat file: each is a few 32-bit work-RAM words
+ * written at every frame while it is chosen. The View button cycles the original view -> cams[0] -> cams[1] ... -> the original
+ * (the game itself never sees that button then). cam_restore: words written once when the original view comes back (val
+ * RR_CAM_SAVED = the word as it was when an extra view started). cam_allowed: the extra view only while it says so (the race),
+ * the original's words put back outside it. */
+typedef struct { uint32_t addr, val; } rr_cam_word_t;
+typedef struct { const char *name; int n; rr_cam_word_t w[4]; } rr_cam_t;
+#define RR_CAM_SAVED 0xFFFFFFFFu
 #define DEBUG_DSW_LEAVE 0xFFFFFFFFu
 
 typedef struct {
@@ -49,6 +61,13 @@ typedef struct {
      * own selection writes: once the mode word reads debug_mode and the state word debug_menu_state (the menu waiting for a pick),
      * entry goes into the state word and (entry - 1) / 2 into the cursor word, as a press of gas on that item does. */
     uint32_t debug_dsw;
+    uint16_t view_bit;                /* the View button's input bit when not 0x0040 (Ridge Racer Full Scale: 0x0020, the ignition key) */
+    int no_link;                          /* 1 = the game has no link play at all: no Network or Online page (Ridge Racer, Ridge Racer Full Scale) */
+    const struct rr_art *art; int nart;   /* REDRAWN ART (src/rr_gl.c): these models' polygons drawn with our own pictures (Ridge Racer Full Scale's undumped textures) */
+    int flat_lo, flat_hi; float flat_u0, flat_v0, flat_scale; int flat_period, flat_box[4]; const struct rr_art *flat_overlay;   /* models flat_lo..flat_hi: a picture drawn flat across the SIDE screens (src/rr_gl.c draw_flat_side; Full Scale's title): texture u / v at the centre view's pixel 0,0, texels a pixel, checker period, the picture's texture box (u, v, w, h), an overlay over it */
+    void (*frame_hook)(void);           /* each frame, before the picture is built (Ridge Racer Full Scale: Ridge Racer's colours for its city buildings) */
+    void (*points_fixup)(int32_t *pt, uint32_t words, const char *rom_dir);   /* after the point ROM is loaded (Ridge Racer Full Scale: ridgeracf/src/rf_fix.c) */
+    uint32_t dsw_on;                  /* DIP switches ON by default, MAME's defaults (Ridge Racer Full Scale: SW2:2, 0x00020000 -- off, the game sits in its start-up state) */
     uint32_t debug_mode_addr, debug_state_addr, debug_cursor_addr;   /* 16-bit work-RAM words */
     uint16_t debug_mode, debug_menu_state;
     /* A player's first run: the chips taken out of these MAME zips by the ENGINE's table-driven unpacker (engine/romzip.c) when
@@ -64,6 +83,10 @@ typedef struct {
     /* WIDESCREEN: the game's full-screen effects (a camera-facing quad sized to the 640 x 480 screen, e.g. Cyber Commando's hit flash)
      * reach the wide picture's edges (rr_gl.c wide_screen_quad). 0 = off (every other game). */
     int wide_screen_quads;
+    /* THE 2D EFFECTS OPTION (Display > Effects, saved as effects_filter): System 22 has no sprite layer, so a game's explosions are
+     * textured polygons. Each entry {texture bank, u0, u1, v0, v1} (inclusive) names the texture region of such an effect; a quad whose
+     * whole UV box lies inside one is sampled bilinearly when the option is on (rr_gl.c). NULL = no such effects (the row is hidden). */
+    const uint16_t (*fx_tex)[5]; int n_fx_tex;
     /* WIDESCREEN HUD: text cells {row, col, tile} that hold that tile only while the race HUD is up (any one showing = up); the HUD
      * then moves to the picture's sides (engine/hud_edges.h). NULL = Rave Racer's gear-ladder marks (rr_gl.c). */
     const uint16_t (*hud_marks)[3]; int n_hud_marks;
@@ -121,6 +144,9 @@ typedef struct {
     uint32_t ram_code_at, ram_code_rom, ram_code_size;
     int (*supp_jump)(uint32_t t, uint32_t at);
     int link_max_cabinets;                            /* our fork: the most cabinets its own numbering allows (Cyber Commando: 2); 0 = 8 */
+    const rr_cam_t *cams; int ncams;                  /* our fork: extra camera views (rr_cam_t above); 0 = none, the View button goes to the game */
+    const rr_cam_word_t *cam_restore; int ncam_restore;
+    bool (*cam_allowed)(void);
 } rr_game_t;
 
 extern const rr_game_t *g_rr_game;

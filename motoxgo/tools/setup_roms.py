@@ -18,7 +18,7 @@ if args == ["--check"]: sys.exit(0 if complete() else 1)
 if not args: args = [p for p in (".", "roms", os.path.expanduser("~/Downloads")) if os.path.exists(p)]
 os.makedirs(DEST, exist_ok=True)
 for a in args:
-    paths = [os.path.join(a, f) for f in sorted(os.listdir(a)) if f.lower() == "motoxgo.zip"] if os.path.isdir(a) else [a]
+    paths = [os.path.join(a, f) for f in sorted(os.listdir(a)) if f.lower() in ("motoxgo.zip", "namco_asca3a.zip")] if os.path.isdir(a) else [a]
     for p in paths:
         try:
             with zipfile.ZipFile(p) as z:
@@ -31,4 +31,4 @@ for a in args:
         except (zipfile.BadZipFile, OSError) as e: print(f"{p}: {e}")
 if complete(): print(f"ROMs ready in {DEST} ({len(CHIPS)} chips)"); sys.exit(0)
 print("Still missing: " + ", ".join(n for n in CHIPS if not os.path.isfile(os.path.join(DEST, n))))
-print("Give the path to MAME's motoxgo.zip:  python3 tools/setup_roms.py /path/to/motoxgo.zip"); sys.exit(1)
+print("Give the paths to MAME's motoxgo.zip and namco_asca3a.zip (a split set keeps asca-3a.ic14 there):  python3 tools/setup_roms.py motoxgo.zip namco_asca3a.zip"); sys.exit(1)

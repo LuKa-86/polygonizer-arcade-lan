@@ -1,93 +1,106 @@
-#!/bin/sh
-# Build the games from an exported public tree and lay out the installed files.
-#   build-stage.sh SRC ROMDIR STAGE
-# ROMDIR holds propcycl.zip, raverace.zip, namcoc74.zip, tokyowar.zip, dirtdash.zip, adillor.zip, timecris.zip, acedrive.zip, cybrcomm.zip, ridgera2.zip, cybsled.zip, namcoc67.zip, namcoc68.zip, timecrs2.zip, crszone.zip and aking.zip: each game's sound
-# program is translated to C from the ROM at BUILD time (tools/gen/snd_translate.py).
-# The ROMs are used only for that and are never copied into STAGE.
-set -e
-SRC=$(cd "$1" && pwd); ROMS=$(cd "$2" && pwd); STAGE=$3
-PKG=$(cd "$(dirname "$0")" && pwd)
-# gen/snd_driver.c and rr_lifted.c need GBs of RAM each; JOBS=1 on a small machine
-J=${JOBS:-$(nproc)}
+#!/bin/bash
+# Build the games of packaging/linux/games.list and lay out the installed files (what the .deb installs, what each AppImage carries).
+#   build-stage.sh SRC STAGE [GAME ...]       GAME = a key or folder of games.list (default: every game)
+# SRC is a source tree in which every game has been built ONCE before (on Windows with MSYS2 or on Linux, with its build.sh): each game's
+# extracted/ (the chips, from your ROM zips) and, for the ports translated with Ghidra, its gen/ must be there. Each game is built here
+# again for Linux in FOLDER/build-linux (Release with debug info, then stripped), so a Windows build/ folder is left alone.
+# The ROMs are read at BUILD time only (the sound / DSP / sub-CPU programs are translated from them) and never copied into STAGE.
+# Environment:
+#   JOBS=n         parallel compiles for the System 23 / engine games (default 2: each translated part needs ~1 GB of gcc)
+#   HEAVY_JOBS=n   for the System 21 / 22 games whose single translated file needs 2.5-4.5 GB of gcc (default 1)
+#   CLEAN=1        delete each game's build-linux/ once its binary is staged (default 1: ~0.2-1.1 GB each; CLEAN=0 keeps them)
+#   FRESH=1        start from an empty STAGE also when GAMEs are named
+# A game that fails to build is reported at the end and left out; the others are staged. With GAMEs named, the games staged before stay
+# (one game at a time, run after run, adds up to the whole set: the .deb and the AppImages are made from everything staged so far).
+set -u
+SRC=$(cd "$1" && pwd) || exit 1
+STAGE=$2; shift 2
+PKG=$(cd "$(dirname "$0")" && pwd); LIST="$PKG/../games.list"
+JOBS=${JOBS:-2}; HEAVY_JOBS=${HEAVY_JOBS:-1}; CLEAN=${CLEAN:-1}
+HEAVY=" raverace tokyowar dirtdash adillor timecris acedriver cybrcomm ridgera2 cybsled victlap ridgerac "
+GEN=(); command -v ninja >/dev/null 2>&1 && GEN=(-G Ninja)
+WANT=" $* "
 
-( cd "$SRC" && python3 tools/setup_roms.py "$ROMS/propcycl.zip" )
-cmake -S "$SRC" -B "$SRC/build" -DCMAKE_C_COMPILER=gcc -DCMAKE_BUILD_TYPE=RelWithDebInfo -DPORTABLE=ON
-cmake --build "$SRC/build" --target propcycl -j"$J"
+LIBD="$STAGE/usr/lib/namco-2x-systems"; DOCD="$STAGE/usr/share/doc/namco-2x-systems"
+[ "$WANT" = "  " ] || [ "${FRESH:-0}" = 1 ] || [ ! -s "$STAGE/.games" ] && rm -rf "$STAGE"     # every game: from scratch
+install -d "$LIBD" "$STAGE/usr/bin" "$STAGE/usr/share/applications" "$STAGE/usr/share/icons/hicolor/256x256/apps" "$DOCD"
+STAGED="$STAGE/.games"; touch "$STAGED"     # the lines of the games staged (read by build-deb.sh and build-appimage.sh; not packaged)
+failed=""; skipped=""
 
-( cd "$SRC/raverace" && python3 tools/setup_roms.py "$ROMS/raverace.zip" "$ROMS/namcoc74.zip" )
-cmake -S "$SRC/raverace" -B "$SRC/raverace/build" -DCMAKE_C_COMPILER=gcc -DCMAKE_BUILD_TYPE=RelWithDebInfo -DPORTABLE=ON
-# rr_lifted.c and snd_driver.c each need GBs of RAM to compile: one at a time
-cmake --build "$SRC/raverace/build" --target rr -j1
+while IFS='|' read -r keys folder target bin app icon data title zips extra style desc; do
+    case "$keys" in ''|'#'*) continue ;; esac
+    if [ "$WANT" != "  " ]; then
+        hit=""; for k in $(echo "$keys" | tr ',' ' ') "$folder"; do case "$WANT" in *" $k "*) hit=1 ;; esac; done
+        [ -n "$hit" ] || continue
+    fi
+    G="$SRC/$folder"; B="$G/build-linux"
+    printf '\n=== %s (%s) ===\n' "$title" "$folder"
+    if [ -z "$(ls -A "$G/extracted" 2>/dev/null)" ]; then
+        echo "*** $title: $folder/extracted/ is empty -- build it once with its build.sh and the ROM zips ($zips) first"
+        skipped="$skipped $folder"; continue
+    fi
+    if [ "$folder" != . ] && ! ls "$G"/gen/*lifted*.c >/dev/null 2>&1; then     # a Ghidra port never translated in this tree
+        echo "*** $title: $folder/gen/ has no translated program (*lifted*.c) -- build it once with its build.sh (Ghidra, see its README) first"
+        skipped="$skipped $folder"; continue
+    fi
+    # the System 23 games' CPU images (boot / prog / sub / io / exio .bin), made from extracted/ by their build.sh: made again here, so a
+    # tree whose build.sh step ran elsewhere builds too (cheap, and the same bytes)
+    if grep -q "tools/make_prog.py extracted/roms extracted" "$G/build.sh" 2>/dev/null; then     # (the Ghidra ports: chips in extracted/roms/, images in extracted/;
+        # the game's own first run unpacks the chips into extracted/ itself)
+        ( cd "$G" && { python3 tools/make_prog.py extracted/roms extracted || python3 tools/make_prog.py extracted extracted; } >/dev/null ) \
+            || { echo "*** $title: tools/make_prog.py failed"; failed="$failed $folder"; continue; }
+    elif grep -q "tools/make_prog.py extracted" "$G/build.sh" 2>/dev/null; then
+        ( cd "$G" && python3 tools/make_prog.py extracted >/dev/null ) || { echo "*** $title: tools/make_prog.py failed"; failed="$failed $folder"; continue; }
+    fi
+    j=$JOBS; case "$HEAVY" in *" $folder "*) j=$HEAVY_JOBS ;; esac
+    if ! { cmake -S "$G" -B "$B" "${GEN[@]}" -DCMAKE_C_COMPILER=gcc -DCMAKE_BUILD_TYPE=RelWithDebInfo -DPORTABLE=ON >"$B.log" 2>&1 \
+           && cmake --build "$B" --target "$target" -j"$j" >>"$B.log" 2>&1; } || [ ! -x "$B/$target" ]; then
+        echo "*** $title FAILED -- the last lines of $B.log:"; tail -15 "$B.log"
+        failed="$failed $folder"; continue
+    fi
+    install -m755 -s "$B/$target" "$LIBD/$bin"
+    # the newest glibc symbol it needs: 2.35 or older runs on Ubuntu 22.04 and the Steam Deck
+    need=$(objdump -T "$LIBD/$bin" 2>/dev/null | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
+    echo "$title: $(du -h "$LIBD/$bin" | cut -f1), needs ${need:-?}"
+    [ "$folder" = aking ] && install -m644 "$G/aking_subtitles.txt" "$LIBD/"      # read from beside the binary (s23/src/s23_subs.c)
+    { grep -v "^[^|]*|$folder|" "$STAGED" || true; } > "$STAGED.new"; mv "$STAGED.new" "$STAGED"      # a game staged before: its new line
+    printf '%s\n' "$keys|$folder|$target|$bin|$app|$icon|$data|$title|$zips|$extra|$style|$desc" >> "$STAGED"
+    # the command (/usr/bin/ICON), the menu entry and its icon
+    printf '#!/bin/sh\nexec /usr/lib/namco-2x-systems/namco-2x-launch %s "$@"\n' "${keys%%,*}" > "$STAGE/usr/bin/$icon"; chmod 755 "$STAGE/usr/bin/$icon"
+    cat > "$STAGE/usr/share/applications/$icon.desktop" <<DESK
+[Desktop Entry]
+Type=Application
+Name=$title
+Comment=$desc (decompiled engine)
+Exec=$icon
+Icon=$icon
+Terminal=false
+Categories=Game;ArcadeGame;
+DESK
+    install -m644 "$PKG/icons/$icon.png" "$STAGE/usr/share/icons/hicolor/256x256/apps/$icon.png"
+    [ "$CLEAN" = 1 ] && rm -rf "$B" "$B.log"
+done < "$LIST"
 
-( cd "$SRC/tokyowar" && python3 tools/setup_roms.py "$ROMS/tokyowar.zip" )
-cmake -S "$SRC/tokyowar" -B "$SRC/tokyowar/build" -DCMAKE_C_COMPILER=gcc -DCMAKE_BUILD_TYPE=RelWithDebInfo -DPORTABLE=ON
-# tw_lifted.c (26 MB of goto C), tw_c25.c and tw_snd_driver.c: one at a time
-cmake --build "$SRC/tokyowar/build" --target tw -j1
+install -m755 "$PKG/namco-2x-launch" "$LIBD/"
+{ grep '^#' "$LIST"; cat "$STAGED"; } > "$LIBD/games.list"; chmod 644 "$LIBD/games.list"   # the games installed only
+install -m644 "$SRC/LICENSE" "$DOCD/LICENSE"
+[ -d "$SRC/tc2/packaging/hotr" ] && { mkdir -p "$DOCD/hotr"; install -m644 "$SRC/tc2/packaging/hotr/"* "$DOCD/hotr/"; }   # Hook of the Reaper (recoil)
 
-( cd "$SRC/dirtdash" && python3 tools/setup_roms.py "$ROMS/dirtdash.zip" )
-cmake -S "$SRC/dirtdash" -B "$SRC/dirtdash/build" -DCMAKE_C_COMPILER=gcc -DCMAKE_BUILD_TYPE=RelWithDebInfo -DPORTABLE=ON
-# dd_lifted.c, dd_c25.c and dd_snd_driver.c: one at a time
-cmake --build "$SRC/dirtdash/build" --target dd -j1
+# README.txt and the note shown after installing: the fixed text with the ROM table of the games staged
+roms=$(while IFS='|' read -r keys folder target bin app icon data title zips extra style desc; do
+    printf '  %-26s ~/.local/share/namco-2x-systems/%s/roms/   %s%s\n' "$title:" "$data" "$(echo "$zips" | sed 's|/| or |g')" "${extra:+   (optional: $extra)}"
+done < "$STAGED")
+names=$(cut -d'|' -f8 "$STAGED" | paste -sd, - | sed 's/,/, /g')
+{ sed -n '1,/^@ROMS@$/p' "$PKG/README.txt" | sed '$d' | sed "s|@GAMES@|$names|"; echo "$roms"; sed -n '/^@ROMS@$/,$p' "$PKG/README.txt" | sed '1d'; } > "$DOCD/README.txt"
+{ echo; echo " =================================================================="; echo "  Installed: $names."
+  echo "  THE GAMES NEED ROM FILES (no game data is included). Put the MAME ROM zips here:"; echo; echo "$roms"; echo
+  echo "  Or start a game from the menu once: it opens its roms/ folder. Zips in ~/Downloads are found by themselves."
+  echo "  (~/.local is hidden: Ctrl+H in a file manager.)   More: /usr/share/doc/namco-2x-systems/README.txt"
+  echo " =================================================================="; echo; } > "$DOCD/rom-note.txt"
 
-( cd "$SRC/adillor" && python3 tools/setup_roms.py "$ROMS/adillor.zip" )
-cmake -S "$SRC/adillor" -B "$SRC/adillor/build" -DCMAKE_C_COMPILER=gcc -DCMAKE_BUILD_TYPE=RelWithDebInfo -DPORTABLE=ON
-# am_lifted_NN.c, am_c25.c and am_snd_driver.c: one at a time
-cmake --build "$SRC/adillor/build" --target am -j1
-
-( cd "$SRC/timecris" && python3 tools/setup_roms.py "$ROMS/timecris.zip" )
-cmake -S "$SRC/timecris" -B "$SRC/timecris/build" -DCMAKE_C_COMPILER=gcc -DCMAKE_BUILD_TYPE=RelWithDebInfo -DPORTABLE=ON
-# tc_lifted_NN.c (16 parts), tc_c25.c and tc_snd_driver.c: one at a time
-cmake --build "$SRC/timecris/build" --target tc -j1
-
-( cd "$SRC/acedriver" && python3 tools/setup_roms.py "$ROMS/acedrive.zip" "$ROMS/namcoc74.zip" )
-cmake -S "$SRC/acedriver" -B "$SRC/acedriver/build" -DCMAKE_C_COMPILER=gcc -DCMAKE_BUILD_TYPE=RelWithDebInfo -DPORTABLE=ON
-# rr_lifted.c (25 MB, ~2.5 GB of gcc), rr_c25.c and snd_driver.c: one at a time
-cmake --build "$SRC/acedriver/build" --target ad -j1
-
-( cd "$SRC/cybrcomm" && python3 ../acedriver/tools/setup_roms.py --game cybrcomm "$ROMS/cybrcomm.zip" "$ROMS/namcoc74.zip" )
-cmake -S "$SRC/cybrcomm" -B "$SRC/cybrcomm/build" -DCMAKE_C_COMPILER=gcc -DCMAKE_BUILD_TYPE=RelWithDebInfo -DPORTABLE=ON
-# rr_lifted.c, rr_c25.c and snd_driver.c: one at a time
-cmake --build "$SRC/cybrcomm/build" --target cc -j1
-
-( cd "$SRC/ridgera2" && python3 ../acedriver/tools/setup_roms.py --game ridgera2 "$ROMS/ridgera2.zip" "$ROMS/namcoc74.zip" )
-cmake -S "$SRC/ridgera2" -B "$SRC/ridgera2/build" -DCMAKE_C_COMPILER=gcc -DCMAKE_BUILD_TYPE=RelWithDebInfo -DPORTABLE=ON
-# rr_lifted.c, rr_c25.c and snd_driver.c: one at a time (budget about 4.5 GB of gcc, as for Cyber Commando)
-cmake --build "$SRC/ridgera2/build" --target r2 -j1
-
-( cd "$SRC/cybsled" && python3 tools/setup_roms.py "$ROMS/cybsled.zip" "$ROMS/namcoc67.zip" "$ROMS/namcoc68.zip" )
-cmake -S "$SRC/cybsled" -B "$SRC/cybsled/build" -DCMAKE_C_COMPILER=gcc -DCMAKE_BUILD_TYPE=RelWithDebInfo -DPORTABLE=ON
-# cm_lifted.c (19 MB, ~3.2 GB of gcc), cs_lifted.c and the translated C67 / 6809 / C68 programs: one at a time
-cmake --build "$SRC/cybsled/build" --target cs21 -j1
-
-# Time Crisis 2 (System 23): the game program is committed as lifted C (tc2/gen/tc2_lifted_NN.c, ~100 MB, ~1 GB of gcc per part);
-# its two H8 programs are translated from the ROM at build time
-( cd "$SRC/tc2" && python3 tools/setup_roms.py "$ROMS/timecrs2.zip" && python3 tools/make_prog.py extracted >/dev/null )
-cmake -S "$SRC/tc2" -B "$SRC/tc2/build" -DCMAKE_C_COMPILER=gcc -DCMAKE_BUILD_TYPE=RelWithDebInfo -DPORTABLE=ON
-cmake --build "$SRC/tc2/build" --target tc2 -j"$J"
-
-# Crisis Zone (System 23 Evolution 2): on Time Crisis 2's host (../tc2/host.cmake); its game program is committed as lifted C
-# (crszone/gen/crszone_lifted_NN.c, ~170 MB, ~1 GB of gcc per part); its two H8 programs are translated from the ROM at build time
-( cd "$SRC/crszone" && python3 tools/setup_roms.py "$ROMS/crszone.zip" && python3 tools/make_prog.py extracted >/dev/null )
-cmake -S "$SRC/crszone" -B "$SRC/crszone/build" -DCMAKE_C_COMPILER=gcc -DCMAKE_BUILD_TYPE=RelWithDebInfo -DPORTABLE=ON
-cmake --build "$SRC/crszone/build" --target crszone -j"$J"
-
-# Angler King (Super System 23): on Time Crisis 2's host too; its game program is committed as lifted C (aking/gen/aking_lifted_NN.c,
-# ~48 MB, ~1 GB of gcc per part); its two H8 programs are translated from the ROM at build time
-( cd "$SRC/aking" && python3 tools/setup_roms.py "$ROMS/aking.zip" && python3 tools/make_prog.py extracted >/dev/null )
-cmake -S "$SRC/aking" -B "$SRC/aking/build" -DCMAKE_C_COMPILER=gcc -DCMAKE_BUILD_TYPE=RelWithDebInfo -DPORTABLE=ON
-cmake --build "$SRC/aking/build" --target aking -j"$J"
-
-rm -rf "$STAGE"
-install -d "$STAGE/usr/lib/namco-2x-systems" "$STAGE/usr/bin" "$STAGE/usr/share/applications" \
-           "$STAGE/usr/share/icons/hicolor/256x256/apps" "$STAGE/usr/share/doc/namco-2x-systems"
-install -m755 -s "$SRC/build/propcycl" "$SRC/raverace/build/rr" "$SRC/tokyowar/build/tw" "$SRC/dirtdash/build/dd" "$SRC/adillor/build/am" "$SRC/timecris/build/tc" "$SRC/acedriver/build/ad" "$SRC/cybrcomm/build/cc" "$SRC/ridgera2/build/r2" "$SRC/cybsled/build/cs21" "$SRC/tc2/build/tc2" "$SRC/crszone/build/crszone" "$SRC/aking/build/aking" "$STAGE/usr/lib/namco-2x-systems/"
-install -m644 "$SRC/aking/aking_subtitles.txt" "$STAGE/usr/lib/namco-2x-systems/"     # read from beside the binary (tc2/src/tc2_subs.c)
-install -m755 "$PKG/namco-2x-launch" "$STAGE/usr/lib/namco-2x-systems/"
-install -m755 "$PKG/propcycle" "$PKG/raveracer" "$PKG/tokyowars" "$PKG/dirtdash" "$PKG/armadilloracing" "$PKG/timecrisis" "$PKG/acedriver" "$PKG/cybercommando" "$PKG/ridgeracer2" "$PKG/cybersled" "$PKG/timecrisis2" "$PKG/crisiszone" "$PKG/anglerking" "$STAGE/usr/bin/"
-install -m644 "$PKG/propcycle.desktop" "$PKG/raveracer.desktop" "$PKG/tokyowars.desktop" "$PKG/dirtdash.desktop" "$PKG/armadilloracing.desktop" "$PKG/timecrisis.desktop" "$PKG/acedriver.desktop" "$PKG/cybercommando.desktop" "$PKG/ridgeracer2.desktop" "$PKG/cybersled.desktop" "$PKG/timecrisis2.desktop" "$PKG/crisiszone.desktop" "$PKG/anglerking.desktop" "$STAGE/usr/share/applications/"
-install -m644 "$PKG/propcycle.png" "$PKG/raveracer.png" "$PKG/tokyowars.png" "$PKG/dirtdash.png" "$PKG/armadilloracing.png" "$PKG/timecrisis.png" "$PKG/acedriver.png" "$PKG/cybercommando.png" "$PKG/ridgeracer2.png" "$PKG/cybersled.png" "$PKG/timecrisis2.png" "$PKG/crisiszone.png" "$PKG/anglerking.png" "$STAGE/usr/share/icons/hicolor/256x256/apps/"
-install -m644 "$PKG/README.txt" "$PKG/rom-note.txt" "$STAGE/usr/share/doc/namco-2x-systems/"
-install -m644 "$SRC/LICENSE" "$STAGE/usr/share/doc/namco-2x-systems/LICENSE"
-mkdir -p "$STAGE/usr/share/doc/namco-2x-systems/hotr"        # Hook of the Reaper game files for the recoil (tc2/packaging/hotr, GitHub #48)
-install -m644 "$SRC/tc2/packaging/hotr/"* "$STAGE/usr/share/doc/namco-2x-systems/hotr/"
-echo "staged into $STAGE"
+echo
+echo "staged $(wc -l < "$STAGED") games into $STAGE"
+[ -n "$skipped" ] && echo "SKIPPED (never built in this tree: no extracted/ or no gen/):$skipped"
+[ -n "$failed" ] && echo "FAILED (see FOLDER/build-linux.log):$failed"
+[ -s "$STAGED" ] || exit 1
+exit 0

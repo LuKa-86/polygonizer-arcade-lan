@@ -156,12 +156,13 @@ bool ss22_host_open(const ss22_host_game *g, int scale, bool fs)      /* scale <
     return true;
 }
 
-static int headless_w = 640;                         /* ENG_SHOT_W=<px>: --shots at that width (852 = 16:9) to see widescreen headless */
+static int headless_w = 640, headless_h = 480;      /* ENG_SHOT_W=<px>: --shots at that width (852 = 16:9) to see widescreen headless; ENG_SHOT_H: taller (big renders) */
 bool ss22_host_open_headless(void)
 {
     const char *e = getenv("ENG_SHOT_W");
-    if (e && atoi(e) >= 640 && atoi(e) <= 2560) headless_w = atoi(e);
-    headless_open = eng_gl_open_headless(headless_w, 480);
+    if (e && atoi(e) >= 640 && atoi(e) <= 4096) headless_w = atoi(e);
+    e = getenv("ENG_SHOT_H"); if (e && atoi(e) >= 480 && atoi(e) <= 4096) headless_h = atoi(e);
+    headless_open = eng_gl_open_headless(headless_w, headless_h);
     return headless_open;
 }
 
@@ -177,7 +178,7 @@ void ss22_host_shot(const char *path)
         ss22_draw(vw, vh);
         eng_gl_write_ppm(path, vw, vh);
     } else {
-        vw = headless_w; vh = 480;
+        vw = headless_w; vh = headless_h;
         ss22_draw(vw, vh);
         eng_gl_write_ppm(path, vw, vh);
     }
@@ -438,6 +439,7 @@ bool ss22_host_frame(void)
         if (ev + pr + pc > 40.0) fprintf(stderr, "[FTIME-HOST] events %.1f  present %.1f  pace %.1f ms\n", ev, pr, pc);
     }
     eng_pace_after(&pl, game->tag);
+    if (eng_ui_is_open()) fprintf(stderr, "[HOST] menu open\n");
     while (!link_host_on() && (paused || eng_ui_is_open())) {   /* the game stops (P, or the menu); the window keeps answering. Not a
                                                      * linked one: a stopped cabinet goes silent and the others drop it until they restart */
         eng_pace_reset(&pl);
@@ -447,7 +449,7 @@ bool ss22_host_frame(void)
             if (eng_ui_is_open()) { present(); if (!vs.vsync) SDL_Delay(12); }
             else SDL_Delay(10);
         }
-        if (!paused && !eng_ui_is_open()) eng_vsync_resync(&vs);
+        if (!paused && !eng_ui_is_open()) { eng_vsync_resync(&vs); fprintf(stderr, "[HOST] back to the game\n"); }
     }
     return true;
 }

@@ -179,16 +179,78 @@ static uint32_t tmattr_h(uint32_t unit)
     if (unit == 7) return 0;
     return g_ss22.tilemapattr[unit];
 }
+/* THE TEXT LAYER'S X SCROLL, LINE BY LINE (MAME update_text_rowscroll: "alpines changes x scroll mid-screen"). The scanline IRQ (posirq,
+ * syscon line 1) fires at line 2 * tilemapattr[4] from the start of the vblank; Alpine Surfer's handler writes a new x scroll there and
+ * the next line into [4], line after line, which slides READY / GO! in and out a row of pixels at a time. Each x-scroll write keeps the
+ * old value for the screen rows already drawn (up to the line of the posirq being handled), so the layer is drawn with one x scroll per
+ * row. A game that never uses the posirq writes before any row is "drawn" (rs_vpos 0): one scroll for the whole frame, as before. */
+uint16_t g_ss22_rowscroll[480];
+static int rs_lastrow, rs_vpos, posirq_last = -1;
+static void rs_update(void)
+{
+    const int y = rs_vpos > 480 ? 480 : rs_vpos;
+    for (int i = rs_lastrow; i < y; i++) g_ss22_rowscroll[i] = g_ss22.tilemapattr[0];
+    if (y > rs_lastrow) rs_lastrow = y;
+}
+int g_ss22_rowscroll_valid;                                                /* (a live run: not a dump replay) */
+void ss22_posirq_frame_end(void) { rs_vpos = 480; rs_update(); g_ss22_rowscroll_valid = 1; }          /* the rest of the rows: the scroll as it stands (before the picture is taken) */
+void ss22_posirq_frame_start(void) { rs_vpos = 0; rs_lastrow = 0; posirq_last = -1; }
+/* the posirqs that fall in slice s of n (the frame from the vblank start, 525 lines), each delivered at its line, in order */
+void ss22_posirq_slice(int s, int n, void (*deliver)(void))
+{
+    static int off = -1; if (off < 0) { const char *e = getenv("SS22_NO_POSIRQ"); off = e && *e && *e != '0'; }   /* (a comparison: the old engine, no scanline IRQ) */
+    if (off) return;
+    const int l0 = s * 525 / n, l1 = (s + 1) * 525 / n;
+    for (int guard = 0; guard < 600; guard++) {
+        const int target = 2 * (int)g_ss22.tilemapattr[4];
+        if (target < l0 || target >= l1 || target <= posirq_last) return;
+        posirq_last = target;
+        rs_vpos = target - 45 < 0 ? 0 : target - 45;                       /* VBEND: the vblank is the first 45 lines */
+        if (!(g_hw.irq_enabled & 2u)) return;
+        ss22_hw_scanline();
+        deliver();
+    }
+}
 static void tmattr_wh(uint32_t unit, uint32_t d, uint32_t m)
 {
     unit &= 7;
+    if (unit == 0) rs_update();                                              /* the rows so far keep the old x scroll */
     g_ss22.tilemapattr[unit] = (uint16_t)((g_ss22.tilemapattr[unit] & ~m) | (d & m));
 }
 
-/* namcos22s_vics_control_r/w: 32-bit registers; reg 0 reads 0, the four size regs read without their busy bit */
+/* THE VICS IS A DMA (C395; MAME PR #16658, gm-matthew, 2026-11). The game writes its sprites into VICS RAM (0x900000) during the frame; in the
+ * vblank the VICS copies up to four blocks of it into the sprite chip's RAM (C374, 0x980000) or its attribute RAM (0x9A0000), and the sprite
+ * chip draws its own list from there -- so a VICS game's sprites are seen one frame after it wrote them, as on the board. Each block is four
+ * registers at 0x940040 + 16*n: [0] bits 31..28 a transfer is pending (cleared when it is done: Dirt Dash waits on it), bit 24 = to attribute
+ * RAM, bits 15..0 the size in bytes; [2] the source in VICS RAM; [3] the destination. This replaces drawing the two VICS sets straight from VICS
+ * RAM with guessed counts and the per-game fixes (vics_count_in_list, vics_linked), which SS22_VICS_DMA=0 brings back for a comparison. */
+int ss22_vics_dma_on(void)
+{
+    if (g_ss22_vics_dma < 0) { const char *e = getenv("SS22_VICS_DMA"); g_ss22_vics_dma = !(e && *e && atoi(e) == 0); }
+    return g_ss22_vics_dma;
+}
+void ss22_vics_dma(void)
+{
+    if (!ss22_vics_dma_on()) return;
+    for (int r = 0x40; r < 0x80; r += 0x10) {
+        const uint32_t c = g_ss22.vics_ctl[r / 4];
+        if (!(c & 0xF0000000u)) continue;
+        uint32_t size = c & 0xFFFEu;
+        const uint32_t src = g_ss22.vics_ctl[(r + 8) / 4] & 0xFFFEu, dst = g_ss22.vics_ctl[(r + 12) / 4] & 0xFFFEu;
+        if (src + size > SS22_VICS_SIZE) size = SS22_VICS_SIZE - src;
+        uint8_t *d; uint32_t lim;
+        if (c & 0x01000000u) { d = g_ss22.sprite + 0x20000u; lim = 0xA00u; }      /* attribute RAM, 0x9A0000-0x9A09FF */
+        else                 { d = g_ss22.sprite;            lim = 0x8000u; }      /* sprite RAM, 0x980000-0x987FFF */
+        if (dst < lim) { if (dst + size > lim) size = lim - dst; memcpy(d + dst, g_ss22.vics + src, size); }
+        g_ss22.vics_ctl[r / 4] = c & ~0xF0000000u;
+    }
+}
+
+/* namcos22s_vics_control_r/w: 32-bit registers; reg 0 reads 0. (Without the DMA, SS22_VICS_DMA=0, the four size regs read without their busy bit.) */
 static uint32_t vicsctl_h(uint32_t unit)
 {
     uint32_t r = g_ss22.vics_ctl[unit & 0x1F];
+    if (ss22_vics_dma_on()) return (unit & 0x1F) ? r : 0;
     switch ((unit & 0x1F) * 4) {
     case 0x00: return 0;
     case 0x40: case 0x50: case 0x60: case 0x70: return r & 0x7FFFFFFFu;
@@ -219,6 +281,9 @@ static void poly_wh(uint32_t unit, uint32_t d, uint32_t m)
     unit &= SS22_POLY_WORDS - 1;
     if (m & 0x00FF0000u) { m |= 0xFF000000u; d = (uint32_t)((int32_t)(d << 8) >> 8); }   /* signed24 */
     g_ss22.poly[unit] = (g_ss22.poly[unit] & ~m) | (d & m);
+    { static long lo = -2, hi, f0, f1; if (lo == -2) { lo = -1; const char *e = getenv("SS22_POLYWATCH"); if (e) sscanf(e, "%lx:%lx:%ld:%ld", &lo, &hi, &f0, &f1); }   /* debug: SS22_POLYWATCH=lo:hi:f0:f1 (word index hex, frames) */
+      extern uint32_t rr_frame; unsigned ss22_run_slice(void);
+      if (lo >= 0 && (long)unit >= lo && (long)unit <= hi && (long)rr_frame >= f0 && (long)rr_frame <= f1) fprintf(stderr, "[PW68K] f%u s%u poly[%X] = %06X\n", rr_frame, ss22_run_slice(), unit, g_ss22.poly[unit] & 0xFFFFFF); }
 }
 
 /* the EEPROM: an 8-bit device on lanes D31-D24 and D15-D8 (umask32 0xff00ff00): byte n of the

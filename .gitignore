@@ -133,6 +133,7 @@ __pycache__/
 /alpiner/*.pcode
 /alpiner/*.log
 /alpiner/run.out
+/alpiner/*.out
 /alpiner/*.nv
 /alpiner/*.cfg
 /alpiner/*.rec
@@ -144,7 +145,7 @@ __pycache__/
 /acedriver/gen_supp/known.txt
 /acedriver/build/
 
-# Alpine Racer 2 (alpinr2/): game files, the translation's working files, test output
+# Alpine Racer 2 (alpinr2/): game files, the translation's working files made by LuKa-86, test output
 /alpinr2/extracted/
 /alpinr2/gen/
 /alpinr2/build/
@@ -159,7 +160,7 @@ __pycache__/
 /alpinr2/*.rec
 /alpinr2/*.wav
 
-# Alpine Surfer (alpines/): game files, the translation's working files, test output
+# Alpine Surfer (alpines/): game files, the translation's working files made by LuKa-86, test output
 /alpines/extracted/
 /alpines/gen/
 /alpines/build/
@@ -173,7 +174,7 @@ __pycache__/
 /alpines/*.rec
 /alpines/*.wav
 
-# Aqua Jet (aquajet/): game files, the translation's working files, test output
+# Aqua Jet (aquajet/): game files, the translation's working files made by LuKa-86, test output
 /aquajet/extracted/
 /aquajet/gen/
 /aquajet/build/
@@ -187,14 +188,29 @@ __pycache__/
 /aquajet/*.rec
 /aquajet/*.wav
 
-# Gunmen Wars (gunwars/): game files, the translation's working files, test output
+# Panic Park (panicprk/): game files and the translation's working files (made from YOUR ROM), test output
+/panicprk/extracted/
+/panicprk/gen/
+/panicprk/build/
+/panicprk/roms/
+/panicprk/*.pcode
+/panicprk/*.cfg
+/panicprk/*.nv
+/panicprk/*.rec
+/panicprk/*.ppm
+
+# Gunmen Wars (gunwars/): game files, the translation's working files made by LuKa-86, test output
 /gunwars/extracted/
 /gunwars/gen/
 /gunwars/build/
 /gunwars/build_watch/
 /gunwars/*.pcode
+/gunwars/roms/
+/gunwars/*.cfg
+/gunwars/*.nv
+/gunwars/*.rec
 
-# Air Combat 22 (airco22/): game files, the translation's working files, test output
+# Air Combat 22 (airco22/): game files, the translation's working files made by LuKa-86, test output
 /airco22/extracted/
 /airco22/gen/
 /airco22/build/
@@ -209,7 +225,7 @@ __pycache__/
 /airco22/*.wav
 /airco22/*.png
 
-# Ace Driver: Victory Lap (victlap/): game files, the translation's working files, test output
+# Ace Driver: Victory Lap (victlap/): game files, the translation's working files made by LuKa-86, test output
 /victlap/extracted/
 /victlap/gen/
 /victlap/build/
@@ -226,11 +242,29 @@ __pycache__/
 /victlap/tests/
 /crszone/captures/
 
-# Rapid River (rapidrvr/): game files, the translation's working files, test output
+# Rapid River (rapidrvr/): game files, the translation's working files made by LuKa-86, test output
 /rapidrvr/extracted/
 /rapidrvr/gen/
 /rapidrvr/build/
 /rapidrvr/*.pcode
+
+# Ridge Racer (ridgerac/): game files, the translation's working files, test output
+/ridgerac/extracted/
+/ridgerac/gen/
+/ridgerac/build/
+/ridgerac/run*/
+/ridgerac/*.bin
+/ridgerac/*.pcode
+/ridgerac/*.log
+/ridgerac/*.out
+/ridgerac/*.nv
+/ridgerac/*.nv.tmp
+/ridgerac/*.cfg
+/ridgerac/*.rec
+/ridgerac/*.png
+/ridgerac/captures/
+/ridgerac/screenshots/
+/ridgerac/recordings/
 
 # Final Furlong (finfurl/): game files, the translation's working files, test output
 /finfurl/extracted/
@@ -238,6 +272,42 @@ __pycache__/
 /finfurl/build/
 /finfurl/*.pcode
 /finfurl/build_cfg.log
+/finfurl/roms/
+/finfurl/*.cfg
+/finfurl/*.nv
+/finfurl/*.rec
+/finfurl/*.log
+
+# Downhill Bikers (downhill/): game files and the translation's working files (made from YOUR ROM), test output
+/downhill/extracted/
+/downhill/gen/
+/downhill/build/
+/downhill/roms/
+/downhill/*.pcode
+/downhill/*.cfg
+/downhill/*.nv
+/downhill/*.rec
+/downhill/*.ppm
+/downhill/*.out
+/downhill/*.log
+
+# 500 GP (500gp/): game files and the translation's working files (made from YOUR ROM), test output
+/500gp/extracted/
+/500gp/gen/
+/500gp/build/
+/500gp/roms/
+/500gp/*.pcode
+/500gp/*.cfg
+/500gp/*.nv
+/500gp/*.rec
+/500gp/*.ppm
+/500gp/*.out
+/500gp/*.log
+
+# The Linux packages (packaging/linux/release-linux.sh)
+/release/
+build-linux/
+build-linux.log
 
 # Starblade (starblad/): game files, the translation's working files, test output
 /starblad/extracted/
@@ -279,3 +349,25 @@ __pycache__/
 /winrun/*.nv
 /winrun/*.cfg
 /winrun/*.rec
+
+# Solvalou (solvalou/): game files, the translation's working files, test output
+/solvalou/extracted/
+/solvalou/gen/
+/solvalou/build/
+/solvalou/run*/
+/solvalou/*.bin
+/solvalou/*.pcode
+/solvalou/*.log
+/solvalou/*.nv
+/solvalou/*.cfg
+
+# Air Combat (aircomb/): game files, the translation's working files, test output
+/aircomb/extracted/
+/aircomb/gen/
+/aircomb/build/
+/aircomb/run*/
+/aircomb/*.bin
+/aircomb/*.pcode
+/aircomb/*.log
+/aircomb/*.nv
+/aircomb/*.cfg

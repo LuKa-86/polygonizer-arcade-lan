@@ -24,7 +24,12 @@ static uint16_t shifter[2];
 int s23_ctl_read(uint32_t p, int size, uint32_t *v)
 {
     if (size != 2 || p < 0x0D000002u || p > 0x0D000006u || (p & 1)) return 0;
-    if (p == 0x0D000002u) { *v = s23_ctl_dsw | (s23_irq_is(S23_SRC_C361) ? 0x400u : 0); return 1; }
+    if (p == 0x0D000002u) { *v = s23_ctl_dsw | (s23_irq_is(S23_SRC_C361) ? 0x400u : 0);
+        /* SUPER SYSTEM 23 (500 GP): the IP5 handler (500 GP 0x8009A48C) reads two ACTIVE-LOW request bits here -- bit 13 the C422 (the cabinet
+         * link), bit 14 the device at 0x0E008000 (not fitted to a 500 GP cabinet: never asking). Both 0, as before, sent the game into that
+         * device's handler after the link's first interrupt, waiting for ever with interrupts off (0x800A80A4) */
+        if (s23_game.super23) *v |= 0x4000u | (s23_irq_is(S23_SRC_C422) ? 0 : 0x2000u);
+        return 1; }
     const int k = p == 0x0D000006u;
     *v = (shifter[k] & 0x800) ? 0xFFFFu : 0x0000u;
     shifter[k] = (uint16_t)(shifter[k] << 1 | 1);

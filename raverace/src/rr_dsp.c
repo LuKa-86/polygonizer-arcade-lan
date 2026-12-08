@@ -91,6 +91,7 @@ static bool load_pointrom(const char *dir)
     }
     g_pointrom_words = n;
     free(b);
+    if (g_rr_game->points_fixup) g_rr_game->points_fixup(g_pointrom, n, dir);
     return true;
 }
 

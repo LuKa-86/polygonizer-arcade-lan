@@ -4,6 +4,7 @@
 #include "rr_mem.h"
 #include "rr_hw.h"
 #include "rr_lifted.h"
+#include "rr_input.h"
 
 /* A player's first run: every chip taken out of MAME's zips by name, size and CRC (engine/romzip.c), the list as
  * ../acedriver/tools/setup_roms.py's GAMES["ridgera2"] plus the sound BIOS. */
@@ -73,6 +74,18 @@ static void r2_link_cabinet_set(int n)
     const uint32_t at[4] = { 0x9800, 0x9810, 0x9812, 0x9814 };
     for (int i = 0; i < 4; i++) { g_rr.wram[at[i]] = (uint8_t)(v[i] >> 8); g_rr.wram[at[i] + 1] = (uint8_t)v[i]; }
 }
+/* LINKED OUT OF THE BOX: each linked cabinet takes its own LINK ID (the cabinet number) and its own car colour (1 blue, 2 yellow, ...),
+ * so no test-menu visit is needed. On a first run the settings block is still blank (r2_opt_set leaves the EEPROM then) and the game
+ * copies its settings over the RAM at start-up, so this is checked every frame while linked and put right whenever it differs. */
+#include "link_host.h"
+static void r2_car_set(int i);
+static void r2_link_frame(void)
+{
+    if (!link_host_on()) return;
+    const int want = (link_host_id() + 1) & 7;
+    if ((g_rr.wram[0x685C] & 7) != want) r2_link_cabinet_set(want);
+    if ((g_rr.wram[0x685D] & 7) != ((want - 1) & 7)) r2_car_set((want - 1) & 7);
+}
 static const char *const r2_cars[] = { "BLUE", "YELLOW", "RED", "GREEN", "BLUE (white)", "YELLOW (2)", "RED (orange)", "GREEN (dark)" };
 static void r2_car_set(int i) { if (i >= 0 && i < 8) r2_opt_set(0x1D, (uint8_t)i); }
 static int r2_car_get(void) { return g_rr.wram[0x685D] & 7; }
@@ -120,6 +133,22 @@ static const rr_debug_t r2_debug[] = {
     { "Leave (DIP switch off)",       DEBUG_DSW_LEAVE, "Turn the DIP switch off again: the game goes back to attract." },
 };
 
+/* EXTRA CAMERAS (rr_game_t.cams): the two chase views of MAME's cheat file ("Camera 1" / "Camera 2"), on the View button. The cabinet
+ * only has the cockpit view. Measured over a coined race (2026-11-26): 0x10008570 / 0x10008574 are the camera's offset (0 in the
+ * cockpit; the start's fly-by animates them), and the word 0x10000C28 (0x0007 from boot on) is the WORLD's priority band -- the
+ * rear-view mirror is drawn only while it is 6 or 7. The cheats write 0 there, which hides the mirror but puts the whole scene in
+ * band 0, the band the widescreen HUD and the texture filter take for HUD pieces: in 16:9 the car and the track broke into pieces
+ * pushed to the sides, and the 3D texture filter switched off (in 4:3 too). Band 5 hides the mirror and keeps the world out of the
+ * HUD's band (bands 1..5 measured: the same picture, mirror gone). Leaving a chase view puts back 0 / 0 and the saved band (the
+ * cockpit and its mirror at once). Only while the race HUD is up, so the attract demos and the menus keep their own cameras. */
+static const rr_cam_t r2_cams[] = {
+    { "chase (near)", 3, { { 0x10008570, 0x013700F0 }, { 0x10008574, 0x0000FFFD }, { 0x10000C28, 0x00050000 } } },
+    { "chase (far)",  3, { { 0x10008570, 0x000901A0 }, { 0x10008574, 0x07C0FFBE }, { 0x10000C28, 0x00050000 } } },
+};
+static const rr_cam_word_t r2_cam_restore[] = { { 0x10008570, 0 }, { 0x10008574, 0 }, { 0x10000C28, RR_CAM_SAVED } };
+static bool r2_racing(void) { return (g_rr.text[(1 * 64 + 3) * 2] << 8 | g_rr.text[(1 * 64 + 3) * 2 + 1]) == 0x5331; }   /* the TIME label (r2_hud_marks) */
+static const char *const r2_act_label[RR_ACT_N] = { [RR_VIEW] = "Camera (extra views)" };
+
 static const rr_game_t r2 = {
     .name = "ridgera2", .title = "Ridge Racer 2", .cfg_file = "r2_controls.cfg", .nv_file = "r2_eeprom.nv", .entry = L_CCD0,
     .prg = { "rrs2_prguu.6d", "rrs2_prgum.8d", "rrs2_prglm.2d", "rrs2_prgll.4d" },  /* ROM_LOAD32_BYTE offsets 0, 1, 2, 3 */
@@ -143,6 +172,7 @@ static const rr_game_t r2 = {
     .hud_marks = r2_hud_marks, .n_hud_marks = 3,
     .ffb_synth = r2_ffb,
     .link_payload = 0x22, .link_tx_reg6 = 1, .link_ring = 1,          /* the C139 sender 0x1BF38 / receiver 0x1BFEC (frame 0x22 + length 0x24 + checksum) */
+    .frame_hook = r2_link_frame,                      /* linked: this cabinet's LINK ID and car colour, kept right every frame */
     .link_id_addr = 0x1000685C,                       /* & 7: this cabinet's link number (0x1C110) */
     .freeplay_set = r2_freeplay_set, .freeplay_get = r2_freeplay_get, .link_cabinet_set = r2_link_cabinet_set,
     .cars = r2_cars, .ncars = 8, .car_set = r2_car_set, .car_get = r2_car_get,
@@ -150,5 +180,7 @@ static const rr_game_t r2 = {
     .debug_dsw = 0x80000000u,                         /* the byte at 0x50000000, bit 7 */
     .debug_mode_addr = 0x10000804, .debug_state_addr = 0x10000806, .debug_cursor_addr = 0x10000808,
     .debug_mode = 2, .debug_menu_state = 2,
+    .cams = r2_cams, .ncams = 2, .cam_restore = r2_cam_restore, .ncam_restore = 3, .cam_allowed = r2_racing,
+    .act_label = r2_act_label,
 };
 const rr_game_t *g_rr_game = &r2;

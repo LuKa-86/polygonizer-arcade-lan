@@ -38,7 +38,7 @@ chips run different programs at the same addresses, so cybsled generates one fun
 import argparse, os, re, sys
 
 ap = argparse.ArgumentParser()
-ap.add_argument('--game', required=True, choices=['pc', 'rr', 'tw', 'dd', 'tc', 'cs', 'sb', 'am', 'de', 'wr', 'wrgp', 'wr91'])
+ap.add_argument('--game', required=True, choices=['pc', 'rr', 'tw', 'dd', 'tc', 'cs', 'sb', 'sv', 'ac', 'am', 'de', 'wr', 'wrgp', 'wr91'])
 ap.add_argument('--roms', required=True)
 ap.add_argument('--cov', action='append', default=[])
 ap.add_argument('--out')
@@ -77,6 +77,24 @@ elif a.game == 'sb':
     rom = bytearray(2 * len(u)); rom[0::2] = u; rom[1::2] = l
     main_block = 0x20468
     prog_base = 0x8000
+elif a.game == 'ac':
+    # Air Combat (System 21, aircomb/, US AC2): the C67 programs in the MASTER 68000's ROM as Starblade's (ROM_LOAD16_BYTE ac2-mpr-u.3j
+    # even / ac2-mpr-l.1j odd): the master DSP's block at 0x38326 (0xFAC words), the slave DSP's at 0x3A280 (0xF26 words).
+    b = open(os.path.join(a.roms, 'c67.bin'), 'rb').read()
+    bios_img = {i: w for i, w in enumerate(words_be(b[:0x2000]))}
+    u = open(os.path.join(a.roms, 'ac2-mpr-u.3j'), 'rb').read(); l = open(os.path.join(a.roms, 'ac2-mpr-l.1j'), 'rb').read()
+    rom = bytearray(2 * len(u)); rom[0::2] = u; rom[1::2] = l
+    main_block = 0x38326
+    prog_base = 0x8000
+elif a.game == 'sv':
+    # Solvalou (System 21, solvalou/): Cyber Sled's C67 programs in the DATA ROM (ROM_LOAD16_BYTE sv1-data-u even / -l odd), not the
+    # master ROM as Starblade: master DSP block at data 0xEE000 (0xF0A words, Cyber Sled's), slave DSP block at 0xEFE16 (0xE44, Cyber Sled's 1E16).
+    b = open(os.path.join(a.roms, 'c67.bin'), 'rb').read()
+    bios_img = {i: w for i, w in enumerate(words_be(b[:0x2000]))}
+    u = open(os.path.join(a.roms, 'sv1-data-u.bin'), 'rb').read(); l = open(os.path.join(a.roms, 'sv1-data-l.bin'), 'rb').read()
+    rom = bytearray(2 * len(u)); rom[0::2] = u; rom[1::2] = l
+    main_block = 0xEE000
+    prog_base = 0x8000
 elif a.game in ('de', 'wr', 'wrgp', 'wr91'):
     # Driver's Eyes (System 21, driveyes/): ONE plain TMS320C25 (MAME namcos21_dsp, no internal ROM) in external program mode; the
     # master 68000 copies 0x1000 words from its program ROM (de2-mp-ub.3j even / de2-mp-lb.1j odd) at 0x19D34 to program 0 (68000
@@ -102,7 +120,13 @@ elif a.game == 'tc':
     # Time Crisis (Super System 22): the assembled 68K program (timecris/tools/setup_roms.py: four 1 MB chips ROM_LOAD32_BYTE). The upload routine
     # (0xBBA3C..) copies the master program's block at 0xABA8C to polygon RAM 0xC00C00 before it writes 0xFF to syscon 0x1C; a second block at
     # 0xBB616 follows the handshake (the slave's, as in Rave Racer / Ace Driver). --main-rom timecris_main.bin
-    rom = open(a.main_rom, 'rb').read() if a.main_rom else open(os.path.join(os.path.dirname(os.path.abspath(a.roms)), 'timecris_main.bin'), 'rb').read()
+    mr = a.main_rom or os.path.join(os.path.dirname(os.path.abspath(a.roms)), 'timecris_main.bin')
+    if os.path.exists(mr):
+        rom = open(mr, 'rb').read()
+    else:   # no timecris_main.bin (a tree set up before it existed): the same image from the chips, ts2verb.4 -> byte 0 ... .1 -> byte 3
+        chips = [open(os.path.join(a.roms, f'ts2verb.{k}'), 'rb').read() for k in (4, 3, 2, 1)]
+        rom = bytearray(4 * len(chips[0]))
+        for k in range(4): rom[k::4] = chips[k]
     main_block = 0xABA8C
 elif a.game == 'am':
     # Armadillo Racing (Super System 22): am2vera.rom1..4, ROM_LOAD32_BYTE (rom4 = byte 0 ... rom1 = byte 3). The master program's count word is at
@@ -126,9 +150,16 @@ else:
     # (FUN_000318BE), the test-mode programs' at FUN_00006DA2's call sites
     if a.main_rom and os.path.exists(a.main_rom):
         rom = open(a.main_rom, 'rb').read()
-    else:   # from the chips, as the game loads them (src/rr_mem.c rr_load_program)
-        lanes = [open(os.path.join(a.roms, n), 'rb').read() for n in
-                 ('rv2_prguub.6d', 'rv2_prgumb.8d', 'rv2_prglmb.2d', 'rv2_prgllb.4d')]
+    else:   # from the chips, as the game loads them (src/rr_mem.c rr_load_program): THIS board's prguu / prgum / prglm / prgll, whatever the
+            # set calls them (Rave Racer rv2_prguub.6d, Ace Driver ad2_prguu.6d, Cyber Commando cy1prguu.6d, Ridge Racer 2 rrs2_prguu.6d ...)
+        import glob
+        def lane(tag):
+            hits = sorted(glob.glob(os.path.join(a.roms, f'*{tag}*')))
+            if len(hits) != 1:
+                sys.exit(f'c25_translate: no {a.main_rom or "<game>_main.bin"} and {len(hits)} "*{tag}*" chips in {a.roms}: '
+                         f'run the game\'s tools/setup_roms.py (build.sh) once')
+            return open(hits[0], 'rb').read()
+        lanes = [lane(t) for t in ('prguu', 'prgum', 'prglm', 'prgll')]
         rom = bytearray(4 * len(lanes[0]))
         for k in range(4): rom[k::4] = lanes[k]
     main_block = 0x31A68
@@ -137,7 +168,7 @@ if a.game in ('de', 'wr', 'wrgp', 'wr91'): blocks = []                # its one 
 
 images = {'bios': bios_img}                  # tag -> {program address: word}
 for ca in blocks:
-    cnt = ((rom[ca] << 8) | rom[ca + 1]) + (0 if a.game in ('cs', 'sb') else 1)
+    cnt = ((rom[ca] << 8) | rom[ca + 1]) + (0 if a.game in ('cs', 'sb', 'sv', 'ac') else 1)
     if not 0 < cnt <= 0xC000: sys.exit(f'bad master program size {cnt} at {ca:X}')
     images[f'{ca:X}'] = {prog_base + i: w for i, w in enumerate(words_be(rom[ca + 2: ca + 2 + 2 * cnt]))}
 cnt = len(images[f'{main_block:X}']) if f'{main_block:X}' in images else 0
@@ -252,7 +283,7 @@ dispatch = []
 for tag, img in images.items():
     seeds = set(cov[tag])
     if tag == 'bios': seeds |= {0x0000, 0x0002, 0x0004, 0x0006, 0x0018, 0x001A, 0x001C, 0x001E}
-    elif a.game in ('cs', 'sb'):
+    elif a.game in ('cs', 'sb', 'sv', 'ac'):
         # the C67 BIOS enters an uploaded program at its first word, and forwards the chip's vectors (INT0/1/2 at 2/4/6, TINT/RINT/
         # XINT/TRAP at 0x18..0x1E) to `B` entries at program+2..+0xE: a per-image walk cannot follow the BIOS's jumps there
         seeds |= {prog_base + 2 * k for k in range(8)}

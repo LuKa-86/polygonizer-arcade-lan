@@ -53,6 +53,7 @@
     GLF(glFrustum) \
     GLF(glGenTextures) \
     GLF(glGetError) \
+    GLF(glGetFloatv) \
     GLF(glGetIntegerv) \
     GLF(glGetString) \
     GLF(glLineWidth) \
@@ -73,11 +74,13 @@
     GLF(glScissor) \
     GLF(glShadeModel) \
     GLF(glTexCoord2f) \
+    GLF(glTexCoord4f) \
     GLF(glTexCoordPointer) \
     GLF(glTexEnvf) \
     GLF(glTexEnvi) \
     GLF(glTexEnvfv) \
     GLF(glTexImage2D) \
+    GLF(glTexParameterf) \
     GLF(glTexParameteri) \
     GLF(glTexSubImage2D) \
     GLF(glTranslatef) \

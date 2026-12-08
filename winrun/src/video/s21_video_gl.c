@@ -234,7 +234,9 @@ bool s21_video_draw_gl(int x, int y, int w, int h)
     glBindTexture(GL_TEXTURE_2D, t2d);
     const int w2d = s21v_gl2d_w();                    /* 496, or 496 + 2E in widescreen (s21_video.c) */
     if (w2d != t2d_w) { glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w2d, S21_H, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL); t2d_w = w2d; }
-    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w2d, S21_H, GL_RGBA, GL_UNSIGNED_BYTE, s21v_gl2d());
+    { static int no2d = -1; static uint8_t *zero; if (no2d < 0) no2d = getenv("WR_NO2D") != NULL;   /* tests: the polygons alone (a logo cut out clean) */
+      if (no2d && !zero) { const size_t n = (size_t)(S21_W + 512) * S21_H; zero = calloc(n, 4); for (size_t i = 0; i < n; i++) zero[i * 4 + 2] = zero[i * 4 + 3] = 255; }   /* op 0xFFFF: the polygon's pen; no polygon: pen 0 */
+      glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w2d, S21_H, GL_RGBA, GL_UNSIGNED_BYTE, no2d ? zero : s21v_gl2d()); }
     p_active(GL_TEXTURE2);
     glBindTexture(GL_TEXTURE_2D, tpal);
     glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 256, 128, GL_RGB, GL_UNSIGNED_BYTE, s21v_palrgb());

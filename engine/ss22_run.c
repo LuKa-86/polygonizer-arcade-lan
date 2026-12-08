@@ -73,6 +73,7 @@ void rd_budget_out(void);
  * A linked copy keeps its own EEPROM (<lname>_eeprom_cabN.nv) and log (<game>_cabN.log), so copies can share one folder. */
 static void link_raise(void) { ss22_hw_sci_irq(); }
 static void link_deliver(void) { if (!ss22_env_active()) rr_deliver_irqs(ss22_hw_irq_level); }
+static void posirq_deliver(void) { rr_deliver_irqs(ss22_hw_irq_level); }
 
 #ifdef RR_TRACE
 /* <tag>_PCRING=<frame>: at that frame, the 68K's hottest PCs over its last 8192 instructions (where is it stuck?). Trace build only. */
@@ -177,6 +178,16 @@ static void on_fatal(const char *why)
              "Please report it with %s -- they replay this session up to the crash.",
              g_ss22_game->name, why, kept[0] ? kept : g_ss22_game->logname);
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, g_ss22_game->name, msg, NULL);
+}
+/* a start that fails after the ROM check: in a window say so (a double-clicked game used to just vanish), the details are in the log */
+static int start_failed(const char *what)
+{
+    if (win_scale) {
+        char msg[512];
+        snprintf(msg, sizeof msg, "%s could not start: %s.\n\nDetails are in %s, beside the program.", g_ss22_game->name, what, fatal_log ? fatal_log : g_ss22_game->logname);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, g_ss22_game->name, msg, NULL);
+    }
+    return 2;
 }
 static void rep_read(void)
 {
@@ -356,7 +367,7 @@ static void dump_state(void)
         fwrite(g_ss22.text, 1, SS22_TEXT_SIZE, f);
         fclose(f);
     }
-    if (dump_wram_only) return;
+    if (dump_wram_only && !getenv("SS22_DUMP_ALL")) return;   /* (SS22_DUMP_ALL: with --dump-every, shared and poly RAM too) */
     snprintf(p, sizeof p, "%s/shared_f%u.bin", dump_dir, rr_frame);
     f = fopen(p, "wb");
     if (f) { fwrite(g_ss22.shared, 1, SS22_SHARED_SIZE, f); fclose(f); }
@@ -406,7 +417,8 @@ void rr_tick(void)
     link_host_slice();                                    /* and the link chip */
     if (g_ss22_link_on) ss22_link_slice();                /* --link: the C139's clock and its interrupt (engine/ss22_link.c) */
     if ((serial_acc += 100) >= 60 * SLICES) { serial_acc -= 60 * SLICES; ss22_dsp_serial(); }
-    if (++slice % SLICES) return;
+    if (++slice % SLICES) { if (!ss22_env_active()) ss22_posirq_slice((int)(slice % SLICES), SLICES, posirq_deliver); return; }   /* the scanline IRQs of the slice about to run */
+    ss22_posirq_frame_end();                              /* the text layer's rows not yet drawn take the x scroll as it stands */
     if (ftime_on < 0) { ftime_on = getenv("ENG_FTIME") != NULL; if (ftime_on) { extern int g_perf_enabled; g_perf_enabled = 1; } }
     if (ftime_on) {
         double t0 = ft_now();
@@ -469,12 +481,15 @@ void rr_tick(void)
         ft_bake = g_perf_bake; ft_clip = g_perf_clip; ft_gl = g_perf_gl;
         ft_draws = g_bb_draws; ft_binds = g_bb_binds;
     }
+    ss22_vics_dma();                                       /* the VICS's blocks into the sprite chip, after this frame's picture (ss22_board.c) */
     ss22_dsp_vblank();                                     /* INT0, when the game has enabled the DSP IRQs */
     vblank_slices = 2;
     if (!ss22_env_active()) {                            /* a trace oracle lands the interrupts itself */
         ss22_hw_vblank();
         rr_deliver_irqs(ss22_hw_irq_level);
     }
+    ss22_posirq_frame_start();                             /* a new frame: no text row drawn yet */
+    if (!ss22_env_active()) ss22_posirq_slice(0, SLICES, posirq_deliver);
     {   static long lead_cfg = -1;                       /* the master's vblank work before the 68K's vblank handler (ss22_game.dsp_vblank_lead) */
         if (lead_cfg < 0) lead_cfg = getenv("SS22_DSP_LEAD") ? atol(getenv("SS22_DSP_LEAD")) : g_ss22_game->dsp_vblank_lead;
         if (lead_cfg > 0) { g_ss22_in_vblank = true; ss22_dsp_run(lead_cfg); dsp_lead = lead_cfg; } }
@@ -570,6 +585,9 @@ int ss22_main(int argc, char **argv, const ss22_game *g)
     /* First run: take the ROMs out of MAME's zip if the ROM folder is incomplete (the shared engine/romzip.c) -- how the installed
      * packages and the Windows build are set up; chips unzipped loose into roms/ work too. */
     if (eng_romzip_missing(rom_dir, g->roms, g->n_roms) && !strcmp(rom_dir, "extracted") && !eng_romzip_missing("roms", g->roms, g->n_roms)) rom_dir = "roms";
+    /* started from its build folder (a double click on build/<game>.exe: Windows runs it there, engine/win_startup.c): the game's
+     * own extracted/, one folder up, where the source build's setup put the ROMs */
+    if (eng_romzip_missing(rom_dir, g->roms, g->n_roms) && !strcmp(rom_dir, "extracted") && !eng_romzip_missing("../extracted", g->roms, g->n_roms)) rom_dir = "../extracted";
     if (eng_romzip_missing(rom_dir, g->roms, g->n_roms)) {
         char err[512], *base = SDL_GetBasePath();
         const char *zips[8] = { g->zip };
@@ -598,7 +616,7 @@ int ss22_main(int argc, char **argv, const ss22_game *g)
         return 0;
     }
     ss22_board_use(g->board);
-    if (!ss22_load_program(rom_dir)) return 2;
+    if (!ss22_load_program(rom_dir)) return start_failed("the program ROMs could not be read");
     ss22_hw_init(rom_dir);
     if (cab > 0) {
         if (g->link_id_byte < 0) { fprintf(stderr, "[%s] link play: %s's cabinet number is not known yet\n", g->tag, g->name); return 2; }
@@ -637,7 +655,7 @@ int ss22_main(int argc, char **argv, const ss22_game *g)
         if (g->link_id_written) g->link_id_written();
         fprintf(stderr, "[LINK] cabinet %d: the game's own ID set to %d (change it in the test menu)\n", link_host_id() + 1, (link_host_id() & 3) + 1);
     }
-    if (!ss22_dsp_init(rom_dir)) return 2;
+    if (!ss22_dsp_init(rom_dir)) return start_failed("the 3D DSP could not start");
     if (!ss22_snd_init(rom_dir)) fprintf(stderr, "[%s] no sound MCU: the game will read no inputs\n", g->tag);
     ss22_env_init(getenv(envname));                     /* dev trace build only */
     if (win_scale || shot_dir) {                        /* video: a window, or offscreen for --shots */
@@ -648,7 +666,7 @@ int ss22_main(int argc, char **argv, const ss22_game *g)
             ss22_snd_mix_load();
             eng_ui_set_mixer(&mixer);
         }
-        if (!video_on) { fprintf(stderr, "[%s] no picture: video could not start\n", g->tag); if (win_scale) return 2; }
+        if (!video_on) { fprintf(stderr, "[%s] no picture: video could not start\n", g->tag); if (win_scale) return start_failed("the video (OpenGL window) could not start"); }
     }
     if (g_link_mute) eng_audio_set_volume(0);
     link_host_gather(title, ss22_host_active() ? SDL_GL_GetCurrentWindow() : NULL, ss22_host_active() ? eng_ui_set_hint : NULL,

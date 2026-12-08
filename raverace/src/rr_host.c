@@ -219,6 +219,33 @@ void rr_host_set_draw(int level)
     fprintf(stderr, "[HOST] draw distance: %s\n", draw_label[g_cfg_draw]);
 }
 
+/* TEXTURE FILTER (3D polygons only): 0 = off, the board's NEAREST; 1 bilinear, 2 sharp bilinear, 3 trilinear, 4 sharp trilinear. The setting
+ * is g_eng_tex_filter (engine/tex_bake.h); the polygons that are the HUD (rr_gl.c) and the text, sprite and tilemap layers are never filtered.
+ * ENG_TEX_FILTER=0..4 and ENG_TEX_ANISO override for a run. */
+void rr_host_set_texfilter(int mode)
+{
+    static const char *const nm[5] = { "off", "bilinear", "sharp", "trilinear", "sharp-trilinear" };
+    g_cfg_texfilter = mode < 0 ? 0 : mode > 4 ? 4 : mode;
+    save_opt("texture_filter", nm[g_cfg_texfilter]);
+    fprintf(stderr, "[HOST] 3D texture filter: %s\n", nm[g_cfg_texfilter]);
+}
+/* THE 2D EFFECTS (Display > Effects): a game's explosion polygons (rr_game_t.fx_tex) drawn bilinear instead of the board's NEAREST, whatever
+ * the 3D texture filter says. ENG_FX_FILTER=0|1 overrides for a run. */
+void rr_host_set_fxfilter(int on)
+{
+    extern int g_cfg_fxfilter;
+    g_cfg_fxfilter = on ? 1 : 0;
+    save_opt("effects_filter", g_cfg_fxfilter ? "on" : "off");
+    fprintf(stderr, "[HOST] 2D effects: %s\n", g_cfg_fxfilter ? "smooth" : "off");
+}
+void rr_host_set_texaniso(int level)
+{
+    g_cfg_texaniso = level >= 16 ? 16 : level >= 8 ? 8 : level >= 4 ? 4 : level >= 2 ? 2 : 0;
+    char b[8]; snprintf(b, sizeof b, g_cfg_texaniso ? "%d" : "off", g_cfg_texaniso);
+    save_opt("texture_aniso", b);
+    fprintf(stderr, "[HOST] anisotropic filtering: %s\n", b);
+}
+
 void rr_host_set_hud_edges(int on)
 {
     extern int g_eng_hud_edges_on;
@@ -338,6 +365,7 @@ static void apply_fullscreen(void) { apply_fullscreen_(1); }
 static void apply_fullscreen_(int from_menu)
 {
     eng_mg_cancel();
+    if (g_cfg_fullscreen) { void rr_view_place(SDL_Window *, bool); rr_view_place(win, true); }   /* RR_SCREEN: onto its monitor first (src/rr_view.c) */
     if (g_cfg_winmode < 0 || g_cfg_winmode > 2) g_cfg_winmode = g_cfg_fullscreen ? 1 : 0;
     g_cfg_fullscreen = g_cfg_winmode != 0;
     if (g_cfg_winmode == 2) {
@@ -374,6 +402,7 @@ static void apply_fullscreen_(int from_menu)
         SDL_SetWindowSize(win, rr_host_win_w(k), rr_host_win_h(k));
         SDL_SetWindowPosition(win, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
     }
+    { void rr_view_place(SDL_Window *, bool); rr_view_place(win, g_cfg_fullscreen); }   /* RR_SCREEN=L/C/R (src/rr_view.c) */
 }
 static void save_opt(const char *k, const char *v) { rr_input_set_option(g_rr_game->cfg_file, k, v); }
 
@@ -401,6 +430,7 @@ bool rr_host_open(int scale)
     }
     if (g_cfg_winmode < 0) g_cfg_winmode = g_cfg_fullscreen ? 1 : 0;
     g_cfg_fullscreen = g_cfg_winmode != 0;
+    { void rr_view_settings(void); rr_view_settings(); }   /* RR_SCREEN: a plain 4:3 picture, so the three screens meet (src/rr_view.c) */
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     eng_ffb_start();                                 /* before the joysticks, or Windows never lists a wheel as haptic (engine/eng_ffb.h) */
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMECONTROLLER) != 0) { fprintf(stderr, "[HOST] SDL: %s\n", SDL_GetError()); return false; }
@@ -797,6 +827,7 @@ void rr_host_message(const char *const *lines, int n)
 bool rr_host_frame(void)
 {
     if (!win) return true;
+    { static int placed; if (placed < 3 && ++placed) { void rr_view_place(SDL_Window *, bool); rr_view_place(win, g_cfg_fullscreen); } }   /* RR_SCREEN: its place, once settled (src/rr_view.c) */
     { const char *g = mode_guard(); if (g) { if (rr_ui_is_open()) rr_ui_set_open(false); rr_ui_set_hint(g, 2); } }
     { static long at = -2; extern uint32_t rr_frame;          /* RR_CAPTURE_AT=<frame>: a glitch capture at that frame (tests F9) */
       if (at == -2) { const char *e = getenv("RR_CAPTURE_AT"); at = e ? atol(e) : -1; }
@@ -892,7 +923,17 @@ bool rr_host_frame(void)
         const bool tw = g_rr_game->twin_stick;           /* the twin-stick cabinet's buttons are its own Controls rows (twin_stick.c) */
         set_bit(0x0001, tw ? ts_held(TW_GUN) : held(RR_SHIFT_DOWN));
         set_bit(0x0002, tw ? ts_held(TW_MISSILE) : held(RR_SHIFT_UP));
-        set_bit(0x0040, tw ? ts_held(TW_VIEW) : held(RR_VIEW));
+        if (!tw && g_rr_game->ncams) {                     /* our fork: the View button cycles the game's extra cameras (rr_cam_cycle) */
+            extern void rr_cam_cycle(void);
+            static bool was; const bool v = held(RR_VIEW);
+            if (v && !was) rr_cam_cycle();
+            was = v;
+        } else if (!tw && g_rr_game->view_bit) {           /* Ridge Racer Full Scale's ignition key: the game wants it held 60 frames, so a tap holds it 1.5 s */
+            static int hold;
+            if (held(RR_VIEW)) hold = 90;
+            set_bit(g_rr_game->view_bit, hold > 0);
+            if (hold > 0) hold--;
+        } else set_bit(0x0040, tw ? ts_held(TW_VIEW) : held(RR_VIEW));
 
         if (g_rr_game->twin_stick) { twin_stick_inputs(); goto inputs_done; }
         /* an analog source out of its deadzone wins; keys/buttons ramp like MAME's KEYDELTA */
@@ -923,6 +964,7 @@ bool rr_host_frame(void)
         else ramp(&g_hw.brake, held(RR_BRAKE) ? gm->brake_max : 0, 0, gm->brake_max, gm->brake_delta);
     inputs_done: ;
     }
+    { void rr_view_sync(void); rr_view_sync(); }      /* several screens: the centre sends these controls, a side takes the centre's (src/rr_view.c) */
     wheel_motor(paused || rr_ui_is_open());
     if (link_host_catch_up()) return true;           /* linked and behind the set: this frame is not drawn and not waited for (engine/link_host.c) */
 

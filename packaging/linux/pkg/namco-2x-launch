@@ -1,52 +1,42 @@
 #!/bin/sh
-# Installed-package launcher for the Namco System 2x decompilations (System 22 / Super 22; Cyber Sled is System 21, Time Crisis 2 and Crisis Zone System 23, Angler King Super System 23).
-#   namco-2x-launch prop [0-3] [args]     Prop Cycle (a number = straight to that level)
-#   namco-2x-launch rave [1-9] [args]     Rave Racer (a number = window scale)
-#   namco-2x-launch tokyo [1-9] [args]    Tokyo Wars (a number = window scale)
-#   namco-2x-launch dirt [1-9] [args]     Dirt Dash (a number = window scale)
-#   namco-2x-launch am [1-9] [args]       Armadillo Racing (a number = window scale; the mouse is the trackball)
-#   namco-2x-launch tc [1-9] [args]       Time Crisis (a number = window scale; the mouse is the gun)
-#   namco-2x-launch ace [1-9] [args]      Ace Driver (a number = window scale)
-#   namco-2x-launch cc [1-9] [args]       Cyber Commando (a number = window scale)
-#   namco-2x-launch r2 [1-9] [args]       Ridge Racer 2 (a number = window scale)
-#   namco-2x-launch cs [1-9] [args]       Cyber Sled (a number = window scale)
-#   namco-2x-launch tc2 [1-9] [args]      Time Crisis 2 (a number = window scale; the mouse is the gun)
-#   namco-2x-launch csz [1-9] [args]      Crisis Zone (a number = window scale; the mouse is the gun)
-#   namco-2x-launch ak [1-9] [args]       Angler King (a number = window scale; the mouse aims the rod)
-# Options for any game (GitHub #85), with or without the window-scale number:
-#   --fullscreen                          start fullscreen
-#   --set KEY=VALUE                       any setting of the game's settings file, for this run only, e.g.
-#                                         --set widescreen=1 --set volume=50 --set frame_rate=60 (repeat as needed)
-# Time Crisis 2 / Crisis Zone also take (two copies on one PC, a LAN game set up from a launcher):
-#   --host | --join | --server ADDR       host a LAN game / join one found on the LAN / connect to a server, at start-up
-#   --name NAME | --instance N | --pos X,Y[,SCALE]   online name / a second copy's own settings / the window's place and size
-# Each game plays from its own folder under ~/.local/share/namco-2x-systems/ (or the older
-# ~/.local/share/namco22/ when that exists, so 0.6 settings and scores carry over), which holds
-# its roms/, the unpacked chips, the settings, scores and recordings. The ROM zips
-# (MAME sets) go in that roms/ folder; ~/Downloads is checked on first start.
-# AppImage: zips next to the .AppImage (or in a roms/ folder beside it) are found too,
-# and PORTABLE MODE -- a folder named namco-2x-systems-data (or the older namco22-data) next to the .AppImage, or the AppImage standard's
-# <name>.AppImage.home -- keeps everything there instead of ~/.local/share (one disk for a Steam Deck and a PC).
+# The launcher of the Linux packages (.deb and AppImage) of the Namco System 2x decompilations: every game of this fork.
+#   namco-2x-launch GAME [1-9] [--fullscreen] [--set KEY=VALUE ...]
+#   namco-2x-launch                      the list of games
+# GAME is one of the names in games.list (beside this script): prop, rave, tokyo, dirt, am, tc, ace, vl, rr1, r2, cc, cyc, ac, al, a2, af,
+# aj, cs, rapid, ff, gunmen, panic, dh, tc2, csz, ak, mx, gp -- or the game's folder name (panicprk, motoxgo ...).
+#   a number                             the window's size (Prop Cycle: 0-3 = straight to that level)
+#   --fullscreen                         start fullscreen
+#   --set KEY=VALUE                      any line of the game's settings file, for this run only (repeat as needed), e.g. --set widescreen=1
+#   --host | --join | --server ADDR | --name NAME | --instance N | --pos X,Y[,SCALE]    (the LAN games, as the Windows version)
+# Anything else is passed to the program as it is.
+#
+# Each game plays from its own folder under ~/.local/share/namco-2x-systems/<game>/ (roms/, the unpacked chips, settings, scores).
+# The ROM zips (MAME sets) go in that roms/ folder; ~/Downloads and ~ are checked on the first start.
+# AppImage: zips next to the .AppImage (or in a roms/ folder beside it) are found too, and PORTABLE MODE -- a folder named
+# namco-2x-systems-data next to the .AppImage, or the AppImage standard's <name>.AppImage.home -- keeps everything there instead.
 LIB=${NAMCO2X_LIB:-${NAMCO22_LIB:-/usr/lib/namco-2x-systems}}      # an AppImage points this at its own copy
-game="$1"; [ $# -gt 0 ] && shift
-extra=""                                    # optional companion zips, copied when present (never "missing")
-case "$game" in
-    prop|propcycle) title="Prop Cycle"; dir=propcycle; zips="propcycl.zip" ;;
-    rave|raverace)  title="Rave Racer"; dir=raverace;  zips="raverace.zip namcoc74.zip" ;;
-    tokyo|tokyowar|tokyowars|tw) title="Tokyo Wars"; dir=tokyowar; zips="tokyowar.zip" ;;
-    dirt|dirtdash|dd) title="Dirt Dash"; dir=dirtdash; zips="dirtdash.zip"; extra="dirtdasha.zip" ;;   # a SPLIT MAME set keeps the
-                                                    # DT2 Ver.A program chips (dt2vera.1/.2) in dirtdasha.zip (GitHub #8)
-    am|adillor|armadillo|armadilloracing) title="Armadillo Racing"; dir=adillor; zips="adillor.zip" ;;
-    tc|timecris|timecrisis|crisis) title="Time Crisis"; dir=timecris; zips="timecris.zip" ;;
-    ace|acedriver|ad) title="Ace Driver"; dir=acedriver; zips="acedrive.zip namcoc74.zip" ;;
-    cc|cybrcomm|cybercommando|commando) title="Cyber Commando"; dir=cybrcomm; zips="cybrcomm.zip namcoc74.zip" ;;
-    r2|ridgera2|ridgeracer2|rr2) title="Ridge Racer 2"; dir=ridgera2; zips="ridgera2.zip namcoc74.zip" ;;
-    cs|cybsled|cybersled|sled) title="Cyber Sled"; dir=cybsled; zips="cybsled.zip namcoc67.zip namcoc68.zip" ;;
-    tc2|timecrs2|timecrisis2|crisis2) title="Time Crisis 2"; dir=tc2; zips="timecrs2.zip"; extra="namco_tssio.zip" ;;
-    csz|crszone|crisiszone|zone) title="Crisis Zone"; dir=crszone; zips="crszone.zip"; extra="namco_csz1.zip" ;;
-    ak|aking|anglerking|angler) title="Angler King"; dir=aking; zips="aking.zip" ;;
-    *) sed -n '2,26p' "$0" | sed 's/^# \?//'; exit 1 ;;
-esac
+LIST="$LIB/games.list"
+[ -f "$LIST" ] || { echo "namco-2x-launch: $LIST is missing" >&2; exit 1; }
+game="${1:-}"; [ $# -gt 0 ] && shift
+
+usage() {
+    echo "usage: namco-2x-launch GAME [window size] [--fullscreen] [--set KEY=VALUE ...]"
+    echo
+    grep -v '^#' "$LIST" | while IFS='|' read -r keys folder target bin app icon data title zips extra style desc; do
+        [ -n "$keys" ] && printf '  %-8s %s\n' "${keys%%,*}" "$title"
+    done
+}
+[ -z "$game" ] && { usage; exit 1; }
+
+# the game's line: its keys, or its data folder's name
+line=$(grep -v '^#' "$LIST" | while IFS='|' read -r keys folder target bin app icon data title zips extra style desc; do
+    case ",$keys,$data," in *",$game,"*) printf '%s\n' "$keys|$folder|$target|$bin|$app|$icon|$data|$title|$zips|$extra|$style|$desc"; break ;; esac
+done)
+[ -n "$line" ] || { echo "namco-2x-launch: no game called '$game'" >&2; usage >&2; exit 1; }
+IFS='|' read -r keys folder target bin app icon dir title zips extra style desc <<EOF
+$line
+EOF
+
 # $APPIMAGE is the .AppImage's own path (set by the AppImage runtime, also with --appimage-extract-and-run)
 appdir=""; [ -n "${APPIMAGE:-}" ] && appdir=$(dirname "$APPIMAGE")
 # the folders are named namco-2x-systems since 0.7; one named namco22 (0.6 and before) is used when it is there, so nothing is lost
@@ -55,9 +45,7 @@ if [ -n "$pdir" ]; then
     data="$pdir/$dir"                                  # portable: the folder travels with the AppImage
     echo "[launch] portable mode: $data" >&2
 elif [ -n "${APPIMAGE:-}" ] && { [ -d "$APPIMAGE.home" ] || [ -d "${APPIMAGE%.AppImage}.home" ]; }; then
-    # the AppImage standard's portable folder, GitHub #23: <name>.AppImage.home (or <name>.home, as users name it). The
-    # runtime moves $HOME into it, but the user who tried it still found the data under ~/.local/share (an
-    # $XDG_DATA_HOME in the environment, or a runtime without the feature), so the launcher looks for it itself.
+    # the AppImage standard's portable folder: <name>.AppImage.home (or <name>.home, as users name it)
     h="$APPIMAGE.home"; [ -d "$h" ] || h="${APPIMAGE%.AppImage}.home"
     data="$h/namco-2x-systems/$dir"; [ ! -d "$data" ] && [ -d "$h/namco22/$dir" ] && data="$h/namco22/$dir"
     echo "[launch] portable mode: $data" >&2
@@ -72,28 +60,36 @@ else
 fi
 mkdir -p "$data/roms" || exit 1
 cd "$data" || exit 1
-
 hidden=" ~/.local is hidden: press Ctrl+H in a file manager."
 case "$data" in "${XDG_DATA_HOME:-$HOME/.local/share}"/*) ;; *) hidden="" ;; esac
-missing=""
-for z in $zips; do
-    [ -f "roms/$z" ] && continue
-    for s in ${appdir:+"$appdir/$z" "$appdir/roms/$z"} "$HOME/Downloads/$z" "$HOME/$z"; do
-        if [ -f "$s" ]; then cp "$s" roms/ && break; fi
+
+# copy a zip into roms/ from where players leave them; 0 = it is there
+fetch() {
+    [ -f "roms/$1" ] && return 0
+    for s in ${appdir:+"$appdir/$1" "$appdir/roms/$1"} "$HOME/Downloads/$1" "$HOME/$1"; do
+        if [ -f "$s" ]; then cp "$s" roms/ && return 0; fi
     done
-    [ -f "roms/$z" ] || missing="$missing $z"
+    return 1
+}
+# the game's own zip must be there; the board / BIOS zips that follow (namcoc74.zip, namco_asca3a.zip ...) are inside it in a merged MAME
+# set, so without them the game is started anyway and says itself what it misses
+missing=""; first=1
+for z in $zips; do                                  # "a.zip/b.zip": either one (a set and its clones)
+    ok=""; alts=$(printf %s "$z" | tr '/' ' ')
+    for a in $alts; do fetch "$a" && { ok=1; break; }; done
+    if [ -z "$ok" ]; then
+        if [ -n "$first" ]; then missing="$missing $(printf %s "$z" | sed 's|/| or |g')"
+        else echo "[launch] $(printf %s "$z" | sed 's|/| or |g') not found (fine if your $title zip already holds it)" >&2; fi
+    fi
+    first=""
 done
-for z in $extra; do
-    [ -f "roms/$z" ] && continue
-    for s in ${appdir:+"$appdir/$z" "$appdir/roms/$z"} "$HOME/Downloads/$z" "$HOME/$z"; do
-        if [ -f "$s" ]; then cp "$s" roms/ && break; fi
-    done
-done
+for z in $extra; do fetch "$z"; done
 # Once unpacked the zips are no longer needed, so only complain before that.
+others=$(printf %s "$zips" | cut -s -d" " -f2- | sed "s|/| or |g")     # the board / BIOS zips after the game's own
 if [ -n "$missing" ] && [ -z "$(ls -A extracted 2>/dev/null)" ]; then
     msg="$title needs its ROM files (no game data is included).
 
-Missing:$missing
+Missing:$missing${others:+  (with $others, unless your zip already holds it)}
 
 Copy the MAME ROM zip(s) into this folder, then start the game again:
     $data/roms${appdir:+
@@ -110,8 +106,8 @@ Copy the MAME ROM zip(s) into this folder, then start the game again:
     exit 1
 fi
 
-# the PLAY options (GitHub #85): when every argument is one of these the game starts in its window with them; anything else
-# (a headless test run, a ROM folder) is passed to the program as it is
+# the PLAY options: when every argument is one of these the game starts in its window with them; anything else (a headless test run,
+# a ROM folder) is passed to the program as it is
 q() { printf "'%s'" "$(printf %s "$1" | sed "s/'/'\\\\''/g")"; }
 split_play() {
     PLAY=1; SCALE=""; ARGS=""
@@ -126,48 +122,18 @@ split_play() {
         shift
     done
 }
-split_play "$@"
 
-case "$dir" in
-    propcycle)
-        case "${1:-}" in
-            0|1|2|3) c="$1"; shift; exec "$LIB/propcycl" extracted --autostart "$c" "$@" ;;
-            *)       PROPCYCL_NO_AUTOSTART=1 exec "$LIB/propcycl" extracted "$@" ;;
+BIN="$LIB/$bin"
+case "$style" in
+    p)  case "${1:-}" in                            # Prop Cycle: a number 0-3 = straight into that level
+            0|1|2|3) c="$1"; shift; exec "$BIN" extracted --autostart "$c" "$@" ;;
+            *)       PROPCYCL_NO_AUTOSTART=1 exec "$BIN" extracted "$@" ;;
         esac ;;
-    raverace)
-        [ "$PLAY" = 1 ] && eval "exec \"\$LIB/rr\" extracted --window $SCALE $ARGS"
-        exec "$LIB/rr" extracted "$@" ;;
-    tokyowar)
-        [ "$PLAY" = 1 ] && eval "exec \"\$LIB/tw\" extracted --window $SCALE $ARGS"
-        exec "$LIB/tw" extracted "$@" ;;
-    dirtdash)
-        [ "$PLAY" = 1 ] && eval "exec \"\$LIB/dd\" extracted --window $SCALE $ARGS"
-        exec "$LIB/dd" extracted "$@" ;;
-    adillor)
-        [ "$PLAY" = 1 ] && eval "exec \"\$LIB/am\" extracted --window $SCALE $ARGS"
-        exec "$LIB/am" extracted "$@" ;;
-    timecris)
-        [ "$PLAY" = 1 ] && eval "exec \"\$LIB/tc\" extracted --window $SCALE $ARGS"
-        exec "$LIB/tc" extracted "$@" ;;
-    acedriver)
-        [ "$PLAY" = 1 ] && eval "exec \"\$LIB/ad\" extracted --window $SCALE $ARGS"
-        exec "$LIB/ad" extracted "$@" ;;
-    cybrcomm)
-        [ "$PLAY" = 1 ] && eval "exec \"\$LIB/cc\" extracted --window $SCALE $ARGS"
-        exec "$LIB/cc" extracted "$@" ;;
-    ridgera2)
-        [ "$PLAY" = 1 ] && eval "exec \"\$LIB/r2\" extracted --window $SCALE $ARGS"
-        exec "$LIB/r2" extracted "$@" ;;
-    cybsled)
-        [ "$PLAY" = 1 ] && eval "exec \"\$LIB/cs21\" extracted --window $SCALE $ARGS"
-        exec "$LIB/cs21" extracted "$@" ;;
-    tc2)                                            # finds extracted/ and roms/ itself; it unpacks on first start
-        [ "$PLAY" = 1 ] && eval "exec \"\$LIB/tc2\" --window $SCALE $ARGS 2>\"\$data/tc2.log\""
-        exec "$LIB/tc2" "$@" ;;
-    crszone)                                        # Time Crisis 2's host: finds extracted/ and roms/ itself, unpacks on first start
-        [ "$PLAY" = 1 ] && eval "exec \"\$LIB/crszone\" --window $SCALE $ARGS 2>\"\$data/crszone.log\""
-        exec "$LIB/crszone" "$@" ;;
-    aking)                                          # the same host (aking_subtitles.txt beside the binary)
-        [ "$PLAY" = 1 ] && eval "exec \"\$LIB/aking\" --window $SCALE $ARGS 2>\"\$data/aking.log\""
-        exec "$LIB/aking" "$@" ;;
+    x)  split_play "$@"                             # the System 21 / 22 engines: the ROM folder first; they unpack roms/ into it
+        [ "$PLAY" = 1 ] && eval "exec \"\$BIN\" extracted --window $SCALE $ARGS"
+        exec "$BIN" extracted "$@" ;;
+    w)  split_play "$@"                             # the System 23 host and its ports: find extracted/ and roms/ themselves
+        [ "$PLAY" = 1 ] && eval "exec \"\$BIN\" --window $SCALE $ARGS 2>\"\$data/$bin.log\""
+        exec "$BIN" "$@" ;;
 esac
+echo "namco-2x-launch: games.list gives $title an unknown style '$style'" >&2; exit 1

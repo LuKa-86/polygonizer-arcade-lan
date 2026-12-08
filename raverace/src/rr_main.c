@@ -100,6 +100,35 @@ static int32_t  polls_per_frame = 83000;   /* 68K instructions per frame (MAME: 
 static uint32_t max_frames = 600;
 #define frame rr_frame              /* the shared runtime names the frame in its traps */
 static const char *dump_dir;
+/* EXTRA CAMERAS (rr_game_t.cams; Ridge Racer 2): g_cfg_camera 0 = the game's own view, 1..ncams = an extra one. Its words are written
+ * at every frame while it is chosen and allowed (the race); when it ends (the original chosen again, or the race over) cam_restore puts
+ * the original's words back once. The choice is kept in the game's cfg ("camera") and shown as a hint when it changes. */
+int g_cfg_camera;
+void rr_cam_cycle(void)
+{
+    const rr_game_t *g = g_rr_game;
+    if (!g->ncams) return;
+    g_cfg_camera = (g_cfg_camera + 1) % (g->ncams + 1);
+    char v[16]; snprintf(v, sizeof v, "%d", g_cfg_camera);
+    rr_input_set_option(g->cfg_file, "camera", v);
+    char h[96]; snprintf(h, sizeof h, "Camera: %s", g_cfg_camera ? g->cams[g_cfg_camera - 1].name : "original (cockpit)");
+    rr_ui_set_hint(h, 120);
+    fprintf(stderr, "[CAM] %s\n", h);
+}
+static void rr_cam_frame(void)
+{
+    const rr_game_t *g = g_rr_game;
+    if (!g->ncams) return;
+    static int applied; static uint32_t saved[8];
+    { static int env = -1; if (env < 0) { const char *e = getenv("RR_CAMERA"); env = e ? atoi(e) : 0; if (e) g_cfg_camera = env; } }   /* RR_CAMERA=n: a run's camera (tests; headless reads no cfg) */
+    int want = g_cfg_camera >= 0 && g_cfg_camera <= g->ncams ? g_cfg_camera : 0;
+    if (want && g->cam_allowed && !g->cam_allowed()) want = 0;
+    if (want && !applied) for (int i = 0; i < g->ncam_restore && i < 8; i++) saved[i] = rr_read(g->cam_restore[i].addr, 4);
+    if (!want && applied) for (int i = 0; i < g->ncam_restore && i < 8; i++)
+        rr_write(g->cam_restore[i].addr, 4, g->cam_restore[i].val == RR_CAM_SAVED ? saved[i] : g->cam_restore[i].val);
+    applied = want;
+    if (want) { const rr_cam_t *c = &g->cams[want - 1]; for (int i = 0; i < c->n; i++) rr_write(c->w[i].addr, 4, c->w[i].val); }
+}
 static const char *shot_dir;          /* --shots DIR EVERY: a PPM every EVERY frames */
 static uint32_t shot_every;
 
@@ -303,8 +332,9 @@ void rr_tick(void)
         /* headless: draw every frame (RR_GL_DRAWALL=1) so --perf counts the GL
          * cost too; glFinish so it is the GPU's time, not just the submission */
         static int drawall = -1;
-        if (drawall < 0) { const char *e = getenv("RR_GL_DRAWALL"); drawall = e && *e == '1'; }
-        if (drawall && !windowed) { rr_gl_draw(gl_w, gl_h); glFinish(); }
+        static long drawfrom = -1;   /* RR_GL_DRAWFROM=F (with RR_GL_DRAWALL=1): draw only from frame F on -- a slow software GL reaches a late scene sooner */
+        if (drawall < 0) { const char *e = getenv("RR_GL_DRAWALL"); drawall = e && *e == '1'; e = getenv("RR_GL_DRAWFROM"); drawfrom = e ? atol(e) : 0; }
+        if (drawall && !windowed && (long)frame >= drawfrom) { rr_gl_draw(gl_w, gl_h); glFinish(); }
     }
 #ifdef RR_ORACLE
     else if (!g_rr_gl) rr_video_frame(rr_dsp_slave_active());
@@ -335,7 +365,28 @@ void rr_tick(void)
               unsigned a, v; int s, n = 0; if (sscanf(q, ":%x:%d:%x%n", &a, &s, &v, &n) != 3 || !n) break;
               pa[np] = a; ps[np] = s; pv[np] = v; np++; e = q + n; if (*e == ',') e++; else break; } }
       for (int i = 0; i < np; i++) if (frame >= pf[i] && frame <= pt[i]) rr_write(pa[i], ps[i], pv[i]); }
+    rr_cam_frame();
+    { static long every = -2; static uint32_t la[8]; static int nla;   /* RR_LOGWORDS=every:addr,addr,...: 32-bit words, every N frames (tests) */
+      if (every == -2) { every = -1; const char *e = getenv("RR_LOGWORDS");
+          if (e) { char *q; every = strtol(e, &q, 0); while (*q == ':' || *q == ',') { if (nla < 8) la[nla++] = (uint32_t)strtoul(q + 1, &q, 16); else break; } } }
+      if (every > 0 && frame % (uint32_t)every == 0) { fprintf(stderr, "[WORDS] f%u", frame); for (int i = 0; i < nla; i++) fprintf(stderr, " %08X=%08X", la[i], rr_read(la[i], 4)); fprintf(stderr, "\n"); } }
     for (int i = 0; i < n_steer; i++) if (frame >= (uint32_t)test_steer[i].at) g_hw.steer = (uint16_t)test_steer[i].value;
+    { static FILE *sf; static int init; static long nf = -1; static char ln[256];   /* RR_INSCRIPT=<file>: headless inputs per frame, lines
+      * "<frame> steer=V gas=V brake=V test=0|1 in=MASK:BITS ...", each applied at its frame and kept (test-menu and select-screen checks) */
+      if (!init) { init = 1; const char *e = getenv("RR_INSCRIPT"); if (e) sf = fopen(e, "r"); }
+      while (sf) {
+          if (nf < 0) { if (!fgets(ln, sizeof ln, sf)) { fclose(sf); sf = NULL; break; } if (ln[0] == '#' || sscanf(ln, "%ld", &nf) != 1) { nf = -1; continue; } }
+          if ((uint32_t)nf > frame) break;
+          for (char *t = strtok(ln, " \t\n"); t; t = strtok(NULL, " \t\n")) {
+              unsigned v, m;
+              if (sscanf(t, "steer=%i", &v) == 1) g_hw.steer = (uint16_t)v;
+              else if (sscanf(t, "gas=%i", &v) == 1) g_hw.gas = (uint16_t)v;
+              else if (sscanf(t, "brake=%i", &v) == 1) g_hw.brake = (uint16_t)v;
+              else if (sscanf(t, "test=%u", &v) == 1) { if (v) g_hw.inputs &= (uint16_t)~0x0400; else g_hw.inputs |= 0x0400; }
+              else if (sscanf(t, "in=%x:%x", &m, &v) == 2) g_hw.inputs = (uint16_t)((g_hw.inputs & ~m) | (v & m));
+          }
+          nf = -1;
+      } }
     for (int i = 0; i < n_adc; i++) if (frame >= (uint32_t)test_adc[i].at) g_hw.adc[test_adc[i].idx & 3] = (uint8_t)test_adc[i].value;
     { static long pf = -2; if (pf == -2) { const char *e = getenv("RR_TEST_PLAY"); pf = e ? atol(e) : -1; }   /* RR_TEST_PLAY=F (twin-stick games, headless
       * tests): from frame F the gun pulses and both sticks turn left / centre / right in turn, so a match runs (with --coin);
@@ -345,6 +396,7 @@ void rr_tick(void)
           const int t = getenv("RR_TEST_FIREONLY") ? 0 : (int)((frame / 90) % 4);
           g_hw.adc[0] = (uint8_t)(t == 1 ? 0x47 : t == 3 ? 0xB7 : 0x7F); g_hw.adc[1] = (uint8_t)(t == 1 ? 0xB7 : t == 3 ? 0x47 : 0x7F);
           g_hw.adc[2] = 0x7F; g_hw.adc[3] = 0x7F; } }
+    if (!windowed) { void rr_view_sync(void); rr_view_sync(); }   /* headless: the several-screens controls here (a window does it in src/rr_host.c) */
     if (windowed) {
         if (frame % 120 == 0) rr_hw_eeprom_save();     /* the test menu's settings and the records, once the game has changed them */
         do {
@@ -373,13 +425,17 @@ void rr_tick(void)
     rr_input_frame(frame);                         /* replay overrides, recorder logs */
     if (perf_on) t_frame_start = now_ms();
     if (windowed && shot_dir && shot_every && frame % shot_every == 0) rr_host_screenshot(shot_dir);
-    else if (shot_dir && shot_every && frame % shot_every == 0) {
+    else if (shot_dir && shot_every && frame % shot_every == 0 && (!getenv("RR_GL_DRAWFROM") || (long)frame >= atol(getenv("RR_GL_DRAWFROM")))) {
         char p[1024]; snprintf(p, sizeof p, "%s/f%05u.ppm", shot_dir, frame);
         if (g_rr_gl && gl_ok && !windowed) { rr_gl_draw(gl_w, gl_h); rr_gl_write_ppm(p, gl_w, gl_h); }
 #ifdef RR_ORACLE
         else if (!g_rr_gl) rr_video_write_ppm(p);
 #endif
     }
+    { extern int g_objlog_gate; static long o0 = -2, o1; if (o0 == -2) { const char *e = getenv("RR_OBJLOG_FRAMES"); o0 = -1; if (e) sscanf(e, "%ld:%ld", &o0, &o1); }
+      if (o0 >= 0) g_objlog_gate = (long)frame + 1 >= o0 && (long)frame + 1 < o1; }   /* RR_OBJLOG_FRAMES=a:b (tests): ENG_OBJLOG only in those frames */
+    { extern const uint32_t *g_rr_last_pc; static int pcl = -1; if (pcl < 0) pcl = getenv("RR_PCLOG") != NULL;   /* RR_PCLOG=1 (tests): where the */
+      if (pcl && frame % 60 == 0 && g_rr_last_pc) fprintf(stderr, "     pc %06X (before the vblank)\n", *g_rr_last_pc); }   /* program was */
     vblank_slices = 2;
     rr_dsp_vblank();
     if (!rr_env_active()) rr_hw_vblank();      /* (a trace oracle refreshes at MAME's own vblank interrupt: rr_env.c) */
@@ -416,6 +472,8 @@ void rr_tick(void)
                 frame, rr_n_traps, g_rr.n_unmapped, g_rr.n_romwrite, rr_n_irq[1], rr_n_irq[2], rr_n_irq[3], rr_n_irq[4], rr_n_irq[5], rr_n_irq[6], rr_n_irq[7],
                 g_hw.irq_enabled, (unsigned)get_sr());
     if (frame % 60 == 0) { char b[256]; rr_dsp_debug(b, sizeof b); fprintf(stderr, "     %s\n", b); }
+    { extern const uint32_t *g_rr_last_pc; static int pcl = -1; if (pcl < 0) pcl = getenv("RR_PCLOG") != NULL;   /* RR_PCLOG=1 (tests): the instruction last started */
+      if (pcl && frame % 60 == 0 && g_rr_last_pc) fprintf(stderr, "     pc %06X\n", *g_rr_last_pc); }
     if (frame >= max_frames) {
         dump_state();
         perf_report();
