@@ -188,10 +188,9 @@ static game_t games[] = {                 /* (add_link_ways adds to it at start-
       "Keys: 5 coin (2 per credit)  \xC2\xB7  arrows steer  \xC2\xB7  X gas  \xC2\xB7  Z brake  \xC2\xB7  Q / E shift  \xC2\xB7  C view  \xC2\xB7  Esc menu", NULL,
       2, { M_SOLO_FULL("roms"), M_SOLO_WIN("roms", "") } },
     { "downhill", "Downhill Bikers", "1997", "Downhill Bikers", "DownhillBikers.exe",
-      "Mountain bike racing for a single cabinet.",
-      "Keys: 5 coin  \xC2\xB7  1 start  \xC2\xB7  Up pedal  \xC2\xB7  Left / Right steer  \xC2\xB7  Z / X brakes  \xC2\xB7  Esc menu", NULL,
-      2, { { "Full screen", "The normal choice for a cabinet.", true, 1, { { "--window --fullscreen", NULL } } },
-           { "Window", "The same in a window.", false, 1, { { "--window", NULL } } } } },
+      "Mountain bike racing for up to 4 linked cabinets (set up in the game's Esc menu, Network page).",
+      "Keys: 5 coin  \xC2\xB7  1 start  \xC2\xB7  Up pedal  \xC2\xB7  Left / Right steer  \xC2\xB7  Z / X brakes  \xC2\xB7  Esc menu", "downhill.cfg",
+      8, { S23_NET_MODES("DH_LINK", "23580") } },
     { "driveyes", "Driver's Eyes", "1990", "Driver's Eyes", "DriversEyes.exe",
       "Formula racing on three screens side by side, from one PC. New in this package.",
       "Keys: 5 coin (3 per credit)  \xC2\xB7  arrows steer, gas and brake  \xC2\xB7  A / Q gear up / down  \xC2\xB7  Ctrl green button  \xC2\xB7  Esc menu", NULL,
@@ -240,7 +239,8 @@ static game_t games[] = {                 /* (add_link_ways adds to it at start-
     { "propcycl", "Prop Cycle", "1996", "Prop Cycle", "PropCycle.exe",
       "Pedal-powered flying for a single cabinet. The original project's build.",
       "Keys: 5 coin  \xC2\xB7  Enter start  \xC2\xB7  arrows steer and lean  \xC2\xB7  Esc menu", NULL,
-      1, { { "Play", "Opens the game. Choose full screen or a window in its Esc menu or with F11: it remembers.", true, 1, { { "", NULL } } } } },
+      2, { { "Full screen", "The normal choice for a cabinet.", true, 1, { { "--set window_mode=1", NULL } } },   /* this run only: */
+           { "Window", "The same in a window.", false, 1, { { "--set window_mode=0", NULL } } } } },        /* its own menu setting is kept */
     { "rapidrvr", "Rapid River", "1997", "Rapid River", "RapidRiver.exe",
       "White-water rafting for a single cabinet. New in this package.",
       "Keys: 5 coin (2 per credit)  \xC2\xB7  1 start  \xC2\xB7  Up paddle  \xC2\xB7  Left / Right steer  \xC2\xB7  Esc menu", NULL,

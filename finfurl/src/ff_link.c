@@ -1,5 +1,5 @@
 /*
- * ff_link.c -- FINAL FURLONG'S CABINET LINK (our fork), also Motocross Go!'s and 500 GP's (LINK_* below, set in their CMakeLists.txt). Up to 4 cabinets, each board's C422 on an RS-422 RING: a cabinet's messages go to
+ * ff_link.c -- FINAL FURLONG'S CABINET LINK (our fork), also Motocross Go!'s, 500 GP's and Downhill Bikers' (LINK_* below, set in their CMakeLists.txt). Up to 4 cabinets, each board's C422 on an RS-422 RING: a cabinet's messages go to
  * the next one, which passes each on (the game's own driver does that), round to where it started. Here each PC models its C422 (below,
  * in place of the engine's cable-less one while linked) and the ring's cables are carried over UDP to the next PC.
  *
@@ -77,6 +77,15 @@ extern uint32_t rr_frame;
 #define LINK_PCB_ADDR 0
 #define LINK_IDLE 1
 #define LINK_SEAT_ADDR 0x1EA1C0                   /* the same setting (driver 0x80020B5C; the test menu 0x80062488) */
+#elif defined LINK_GAME_DH
+#define LINK_MAGIC "DHL"
+#define LINK_ENV "DH_LINK"
+#define LINK_PORT 23500
+#define LINK_TITLE "DOWNHILL BIKERS  -  CABINET LINK"
+#define LINK_PCB_ADDR 0
+#define LINK_IDLE 1
+#define LINK_SEAT_ADDR 0x37DD62                   /* GAME OPTIONS' PCB ID (16-bit, & 3): the driver copies it to its PCB ID byte gp-0x60F0
+                                                   * (0x8005D8A4, 0x8005D5EC; the game 0x80017258), the COMMUNICATION page prints it */
 #endif
 #ifndef LINK_MAGIC
 #define LINK_MAGIC "FFL"
