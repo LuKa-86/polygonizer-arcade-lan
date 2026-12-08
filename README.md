@@ -2,30 +2,97 @@
   <img src="docs/images/arcade-lan-header.jpg" alt="Polygonizer - four linked Tokyo Wars cabinets" width="100%">
 </p>
 
-# Polygonizer
+<h1 align="center">Polygonizer</h1>
 
-**An unofficial fan project, not affiliated with Bandai Namco.**
+<p align="center">
+  <b>Namco's 1990s 3D arcade games, running natively on a PC.</b><br>
+  Built to put a modern PC in place of a failing board inside a real cabinet, with linked cabinets racing and
+  fighting each other over a network the way the original boards did over their link cable.
+</p>
 
-*Named after "Polygonizer", Namco's own name for System 21, its first 3D polygon board: every game here comes
-from that 1990s line of boards (System 21, 22, Super 22, Gorgon and System 23).*
+<p align="center">
+  <img src="https://img.shields.io/badge/games-35-e4002b?style=for-the-badge" alt="35 games">
+  <img src="https://img.shields.io/badge/boards-System%2021%20%C2%B7%2022%20%C2%B7%20Super%2022%20%C2%B7%20Gorgon%20%C2%B7%2023-1f6feb?style=for-the-badge" alt="Boards: System 21, 22, Super 22, Gorgon, 23">
+  <img src="https://img.shields.io/badge/cabinet%20link-over%20LAN-f2a900?style=for-the-badge" alt="Cabinet link over LAN">
+  <img src="https://img.shields.io/badge/licence-MIT-2ea043?style=for-the-badge" alt="MIT licence">
+</p>
+
+<p align="center">
+  <a href="#the-games">The games</a> &nbsp;·&nbsp;
+  <a href="#setting-up">Setting up</a> &nbsp;·&nbsp;
+  <a href="#the-cabinet-link-all-new-in-this-fork">Cabinet link</a> &nbsp;·&nbsp;
+  <a href="#version-history">Version history</a> &nbsp;·&nbsp;
+  <a href="#building">Building</a>
+</p>
+
+> *Named after "Polygonizer", Namco's own name for System 21, its first 3D polygon board. Every game here comes from
+> that line of boards: System 21, 22, Super 22, Gorgon and System 23.*
+
+**An unofficial fan project, not affiliated with Bandai Namco.** **You need your own copy of the games:** this
+repository contains no ROMs or game data.
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/gallery/tokyowar.jpg" alt="Tokyo Wars"><br><sub><b>Tokyo Wars</b> · 4 linked</sub></td>
+    <td align="center"><img src="docs/images/gallery/raverace.jpg" alt="Rave Racer"><br><sub><b>Rave Racer</b> · 4 linked</sub></td>
+    <td align="center"><img src="docs/images/gallery/ridgerac.jpg" alt="Ridge Racer"><br><sub><b>Ridge Racer</b></sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/gallery/solvalou.jpg" alt="Solvalou"><br><sub><b>Solvalou</b> · overhead panel</sub></td>
+    <td align="center"><img src="docs/images/gallery/starblad.jpg" alt="Starblade"><br><sub><b>Starblade</b> · cabinet lamps</sub></td>
+    <td align="center"><img src="docs/images/gallery/aircomb.jpg" alt="Air Combat"><br><sub><b>Air Combat</b> · System 21</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/gallery/driveyes.jpg" alt="Driver's Eyes"><br><sub><b>Driver's Eyes</b> · three screens</sub></td>
+    <td align="center"><img src="docs/images/gallery/crszone.jpg" alt="Crisis Zone"><br><sub><b>Crisis Zone</b> · widescreen</sub></td>
+    <td align="center"><img src="docs/images/gallery/timecrs2.jpg" alt="Time Crisis II"><br><sub><b>Time Crisis II</b> · twin cabinet</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/gallery/propcycl.jpg" alt="Prop Cycle"><br><sub><b>Prop Cycle</b></sub></td>
+    <td align="center"><img src="docs/images/gallery/alpinr2.jpg" alt="Alpine Racer 2"><br><sub><b>Alpine Racer 2</b> · 2 linked</sub></td>
+    <td align="center"><img src="docs/images/gallery/finfurl.jpg" alt="Final Furlong"><br><sub><b>Final Furlong</b> · 4 linked</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/gallery/gunwars.jpg" alt="Gunmen Wars"><br><sub><b>Gunmen Wars</b> · 3 linked</sub></td>
+    <td align="center"><img src="docs/images/gallery/panicprk.jpg" alt="Panic Park"><br><sub><b>Panic Park</b></sub></td>
+    <td align="center"><img src="docs/images/gallery/aking.jpg" alt="Angler King"><br><sub><b>Angler King</b> · English captions</sub></td>
+  </tr>
+</table>
+
+## Highlights
+
+- **35 games on one launcher**, from 1988's Winning Run to 1999's Crisis Zone. Pick a game and the way to play it
+  (one cabinet, linked cabinets, a window, three screens), and the cabinet can start straight into it at power-on.
+- **Cabinet link over a network**: up to 4 cabinets race or fight together, each one a PC, the way the original boards
+  linked by cable. Tested across real PCs, not just on one machine.
+- **Made for real cabinets**: the cabinets' own controls (wheels, guns, levers, flight sticks), lamps, vibration,
+  Solvalou's overhead panel and light bar, Driver's Eyes on three monitors.
+- **Better than the board, if you want it**: widescreen, texture filtering (bilinear to anisotropic 16x), CRT and
+  curved-screen effects. Every addition has an off switch, and the original look is always one setting away.
+- **Native code, not emulation**: each game's program is translated to C from your own ROMs, so it runs at full
+  speed on ordinary hardware.
+
+## Where it comes from
 
 **A fork of [namco22-decompile](https://github.com/spacestate1/namco22-decompile) by
-[spacestate1](https://github.com/spacestate1).**
-
-namco22-decompile rebuilds Namco's 1990s 3d arcade games (System 21, 22, Gorgon and 23) so they run natively on a PC. All of that
-work is spacestate1's. The [LuKa-86](https://github.com/LuKa-86/polygonizer-arcade-lan)'s fork puts those games into real cabinets: a PC in place of the original boards, the
-cabinets linked over a wired network the way the boards were linked by their cable, starting by themselves when the
-cabinet is switched on, added full decompiled version of two Namco Gorgon (early System 23 family) games (Rapid River and Final Furlong), one new System 23 game (Gunmen Wars), all other Super System 22 games (Air Combat 22, Alpine Racer, Alpine Racer 2, Alpine Surfer, Aqua Jet, Cyber Cycles) and one new System 22 game (Ace Driver: Victory Lap). My fork added a full decompiled version of Ridge Racer (based on latest "ridgerac" main romset of MAME v0.289), a full decompiled version of Panic Park (based on latest "panicprk" main romset of MAME v0.289), a full decompiled version of Downhill Bikers (based on latest "downhillu" + "downhill" main romset of MAME v0.289), various game fixes (especially on Prop Cycle, that now have full attract mode and correct replay working) and introduce new filter options on texture game (bilinear/sharp bilinear/trilinear or sharp trilinear+anisotropic 2x-4x-8x-16x). In this fork all Namco System 22/Super System 22 games and Namco Gorgon/System 22.5 are decompiled! Huge respect and thanks to spacestate1 and LuKa-86; please star and support
+[spacestate1](https://github.com/spacestate1).** namco22-decompile rebuilds Namco's 1990s 3D arcade games so they run
+natively on a PC, and all of that groundwork is spacestate1's. Huge respect and thanks: please star and support
 [the original project](https://github.com/spacestate1/namco22-decompile), and use it for playing at home or online.
 
-**You need your own copy of the games.** This repository contains no ROMs or game data.
+- **This fork** puts the games into real cabinets: a PC in place of the boards, linked cabinets over a wired network,
+  and the cabinet starting by itself at power-on. It adds the System 21 games (Starblade, Solvalou, Air Combat,
+  Driver's Eyes, the three Winning Runs), the Gorgon games (Rapid River, Final Furlong), Gunmen Wars, every Super System
+  22 game (Air Combat 22, Alpine Racer, Alpine Racer 2, Alpine Surfer, Aqua Jet, Cyber Cycles), Ace Driver: Victory Lap
+  and Ridge Racer 2.
+- **[PantaRei1983's fork](https://github.com/PantaRei1983/namco2x-decompile-custom)**, merged in, adds Ridge Racer,
+  Panic Park, Downhill Bikers and 500 GP, the texture filters, and a set of game fixes (Prop Cycle's full attract mode
+  and working replays among them).
 
 ## Why this exists
 
-The original boards in these cabinets are 25 to 30 years old. They fail, spares are scarce, and a linked set is only as
-good as its weakest board. The LuKa-86's project started as a way to **restore a 4-player linked Tokyo Wars set-up** and has
-grown into a way to **keep other Namco machines of that era running** with a modern PC in each cabinet. My project starts as a way to **fix some bugs present in the original repo (especially Prop Cycle)**, try to decompile new games on these system (Ridge Racer, Panic Park and Downhill Bikers at the moment) and added **new graphics options likes texture and Sprite 2d effects filtering**.
-
+The original boards in these cabinets are 25 to 30 years old. They fail, spares are scarce, and a linked set is only
+as good as its weakest board. The project started as a way to **restore a 4-player linked Tokyo Wars set-up**, and has
+grown into a way to **keep other Namco machines of that era running** with a modern PC in each cabinet.
 
 > **Project status:** a hobby project, with no regular updates or support.
 > Bug reports and pull requests are welcome but may not get picked up. You are welcome to fork it under the same licence
@@ -33,22 +100,33 @@ grown into a way to **keep other Namco machines of that era running** with a mod
 
 <p align="center">
   <img src="docs/images/launcher.png" alt="The launcher: the games, and the ways to play the chosen one" width="85%">
+  <br><sub>The launcher: every game, and the ways to play the one you pick.</sub>
 </p>
 
 ## The games
 
 **Linked** means cabinets on the network play together, as the original boards did over their link cable.
 **New** means the game is not in the original project: this fork ported it.
-Sorted by board, oldest first (System 21, System 22, Super 22, Gorgon, System 23), then by name.
+**PantaRei** means the port comes from [PantaRei1983's fork](https://github.com/PantaRei1983/namco2x-decompile-custom), merged in.
+Sorted by board, oldest first (System 21, System 22, Super 22, Gorgon, System 23, Super System 23), then by name.
 
 | Game | Year | Board | Cabinets | |
 |---|---|---|---|---|
+| **Air Combat** | 1992 | System 21 | 1 | **New** port; the original jet-fighter game, before Air Combat 22 |
 | **Cyber Sled** | 1993 | System 21 | 2, linked | Hover-tank battles; **cabinet link** is new (the original links only online) |
+| **Driver's Eyes** | 1990 | System 21 | 1, three screens | **New** port; formula racing across three monitors from one PC |
+| **Solvalou** | 1991 | System 21 | 1 | **New** port; Xevious in 3D, with the deluxe cabinet's overhead panel and light bar |
+| **Starblade** | 1991 | System 21 | 1 | **New** port; space-battle gun game, with cabinet lamps and vibration |
+| **Winning Run** | 1988 | System 21 | 1 | **New** port; Namco's first polygon racer |
+| **Winning Run Suzuka Grand Prix** | 1989 | System 21 | linked | **New** port |
+| **Winning Run '91** | 1991 | System 21 | linked | **New** port |
 | **Ace Driver** | 1994 | System 22 | linked | Linked races; the link is **new** (the original project's build plays solo). More than 4 cabinets is experimental |
 | **Ace Driver: Victory Lap** | 1996 | System 22 | up to 4, linked | **New** port. Up to 8 is in the code but not yet reliable |
 | **Cyber Commando** | 1994 | System 22 | 2, linked | Robot battles; the link is **new** |
 | **Cyber Cycles** | 1995 | System 22 | up to 4, linked | **New** port |
 | **Rave Racer** | 1995 | System 22 | up to 4, linked | Linked races |
+| **Ridge Racer** | 1993 | System 22 | 1 | **PantaRei** port; the first Ridge Racer |
+| **Ridge Racer 2** | 1994 | System 22 | up to 4, linked | **New** port |
 | **Air Combat 22** | 1995 | Super 22 | 1 | **New** port; jet-fighter missions |
 | **Alpine Racer** | 1995 | Super 22 | 1 | **New** port |
 | **Alpine Racer 2** | 1996 | Super 22 | 2, linked | **New** port; head-to-head races, party mode |
@@ -61,11 +139,14 @@ Sorted by board, oldest first (System 21, System 22, Super 22, Gorgon, System 23
 | **Tokyo Wars** | 1996 | Super 22 | up to 4, linked | Team tank battles |
 | **Final Furlong** | 1997 | Gorgon (System 23 family) | up to 4, linked | **New** port; horse racing on a rocking horse |
 | **Rapid River** | 1997 | Gorgon (System 23 family) | 1 | **New** port; white-water rafting |
-| **Angler King** | 1998 | Super System 23 | 1 | Sea fishing with rod and reel; its captions are redrawn in English in the game's own style; the original project's game on this fork's System 23 engine |
-| **Motocross Go!** | 1997 | System 23 | 1 | Motocross racing, three courses and two bikes; the original project's game on this fork's System 23 engine |
 | **Crisis Zone** | 1999 | System 23 | 1 | Built by this fork, with widescreen and graphics fixes |
+| **Downhill Bikers** | 1997 | System 23 | 1 | **PantaRei** port; mountain-bike racing |
 | **Gunmen Wars** | 1998 | System 23 + GMEN | up to 3, linked | **New** port; team shoot-outs, NamCam photo from a webcam, party mode |
+| **Motocross Go!** | 1997 | System 23 | 1 | Motocross racing, three courses and two bikes; the original project's game on this fork's System 23 engine |
+| **Panic Park** | 1998 | System 23 | 1, two players | **PantaRei** port; party mini-games |
 | **Time Crisis II** | 1997 | System 23 | 2, the twin cabinet | Left and right sides linked for two players; party mode |
+| **500 GP** | 1998 | Super System 23 | up to 4, linked | **PantaRei** port; motorbike Grand Prix racing |
+| **Angler King** | 1998 | Super System 23 | 1 | Sea fishing with rod and reel; its captions are redrawn in English in the game's own style; the original project's game on this fork's System 23 engine |
 
 Every linked game has been tested linking several copies on one PC. Tokyo Wars, Rave Racer, Cyber Cycles,
 Time Crisis II and Gunmen Wars have also been tested linking across three real PCs.
@@ -125,7 +206,7 @@ Time Crisis II and Gunmen Wars have also been tested linking across three real P
   polygons drawn.
 - **Menus:** quick clicks and touchpad taps are no longer lost; a controller's D-pad moves one row, not two.
 
-### New games, Texture filters and fixes from my namco22-decompile fork
+### New games, texture filters and fixes from PantaRei1983's fork
 
 - **Ridge Racer (new port, System 22) -- fully playable:** MAME's `ridgerac` set (World, RR2 Ver.B), on the Ridge Racer 2 / Rave Racer runtime, with the
   master DSP and sound MCU interpreted (as Victory Lap). Two fixes it needed, shared by every 68020 port:
