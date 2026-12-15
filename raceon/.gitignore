@@ -1,0 +1,17 @@
+# Game files are yours and never belong in git.
+/extracted/
+/roms/
+*.zip
+# Made from the ROMs (the translation) or by the build and the game.
+/gen/
+/build/
+/run*/
+*.pcode
+*.bin
+*.log
+*.nv
+*.cfg
+*.rec
+cmake.err
+/captures/
+__pycache__/

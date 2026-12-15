@@ -131,7 +131,7 @@ void ss22_draw(int fw, int fh)
                 glColor4f(1, 1, 1, 1);
                 glBegin(GL_QUADS);
                 glTexCoord2f(0, 0); glVertex2f(x0, 0); glTexCoord2f(1, 0); glVertex2f(x1, 0);
-                glTexCoord2f(1, 1); glVertex2f(x1, y1); glTexCoord2f(0, 1); glVertex2f(x0, y1);   /* flipped back: Luke saw it upside down */
+                glTexCoord2f(1, 1); glVertex2f(x1, y1); glTexCoord2f(0, 1); glVertex2f(x0, y1);   /* flipped back: the user saw it upside down */
                 glEnd();
                 glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
                 glDisable(GL_TEXTURE_2D);

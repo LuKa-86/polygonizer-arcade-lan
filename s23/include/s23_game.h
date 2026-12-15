@@ -160,7 +160,7 @@ typedef struct {
                                                    * 1 its score / lives can (over the flames of Fire Panic), 0 the PANIC PARK plate (over the monitor's NEEDED
                                                    * picture) -- as the arcade footage and TeknoParrot show them ($S23_VPPRIO=4; 5 = only 0 in front) */
     int vp_hide0;                                 /* 1 = an entry whose viewport state (0x46) word 3 ends in 0 is not drawn ($S23_VPHIDE) */
-    int win_layer;                                /* 1 = what is drawn through a window (a viewport smaller than the screen) goes over every full-screen polygon of
+    int win_layer;                                /* (2 = only the window's own models on top, not the stretches after it: Race On!'s mirror) 1 = what is drawn through a window (a viewport smaller than the screen) goes over every full-screen polygon of
                                                    * the stretches of the list before it (Panic Park: the NEEDED picture's ball, z 4500, behind the monitor's
                                                    * face, z 3000, by depth; the window sits in that face) ($S23_WINLAYER) */
     float win_zref;                               /* > 0: a model drawn through a narrower projection (a window's) sorts at z * its scale / win_zref -- its depth
@@ -203,6 +203,19 @@ typedef struct {
     uint8_t sub_p7;                               /* what the sub-CPU reads on port 7 (MAME: timecrs2 0, crszone 0x80) */
     const char *data_rom[2][2];                   /* the data ROMs: [half][high, low] byte-interleaved */
     int npt; const char *pt_rom[4][2];            /* the point ROM chip pairs [high, low] */
+    int text_checker;                             /* 1 = the TEXT layer's screen-door checker (2 x 2 cells) drawn 50% see-through (src/s23_render.c text_checker):
+                                                   * Race On!'s GAME OVER plate. Off with s23_stencil_checker, as stencil_blend */
+    int stencil_blend;                          /* 1 = a STENCIL polygon (the game's screen-door checker in the C412 SRAM, read per texel) is drawn 50%
+                                                   * see-through instead: Race On!'s GAME OVER is a checker of texels magnified ~4x -- big squares here, a blend
+                                                   * on the cabinet's CRT (the user, 2026-12-08: "looks bad"). Off: s23_stencil_checker = 1 (src/s23_render.c) */
+    int pal_state46;                            /* 1 = Race On!: the C435 state 4.6 (MAME: unknown) picks each CAR's paint palette -- it is sent before a car's
+                                                   * models, and their polygons whose ROM palette is 0x60-0x77 (the car bodies; no scenery uses them) take it.
+                                                   * Without it every car of one model wore that model's ROM palette: wrong pens, a mottled body (the user, 2026-12-08) */
+    int lmode2_ambient;                         /* 1 = a polygon of light mode 2 is as bright as its entry's AMBIENT (state 4.8, 0x40 = full) plus
+                                                   * POWER (4.7) x its light word / 256 -- MAME draws mode 2 at full. Race On!'s car select dims the
+                                                   * cars not chosen this way (ambient 0x14, the chosen 0x40; the user's cabinet photo). $S23_LMODE2=0 off */
+    int pt_straight;                            /* 1 = Race On!'s point ROMs: the "l" chip is the HIGH half and neither is byte-swapped (each 32-bit
+                                                   * word = l[0] l[1] h[0] h[1]): its model table then reads 0x00001D81 ... as the other games' */
     const char *ccrl, *ccrh, *cg[4];              /* texture tile maps and tiles */
     int ccrl_half;                                /* 1 = the low tile map (ccrl) is a 2 MB chip, mirrored (Panic Park; GORgON always): MAME textilemapl 0x200000 */
     const char *spr[4];                           /* GORgON: the sprite tile ROMs (4 MB each, 32x32 8-bit tiles), NULL elsewhere */

@@ -1,0 +1,34 @@
+POLYGONIZER ON LINUX AND macOS
+==============================
+
+This is the same package as the Windows one: the launcher (Polygonizer), every game in
+games/<Game>/, and READ ME.txt for the games, their keys and the ROM zips each one needs.
+The Linux and macOS builds are NEW in this release and have been built on
+GitHub's build machines only, not yet played on real Linux or Mac hardware. Reports welcome
+on the project's GitHub issues page.
+
+What is different from Windows
+------------------------------
+- The programs have no ".exe" on the end (games/Rave Racer/RaveRacer-LAN, and so on).
+- advanced/ holds a .sh script for every way to play, in place of the .bat files.
+- The Windows firewall file and the "LAN test" folder are Windows only. Linked play uses
+  the same UDP ports; allow them in your own firewall if it blocks them.
+- Race On!'s NamCam photo (webcam or photo file) is Windows only for now; the game itself plays.
+
+Linux
+-----
+1. Install SDL2 once:
+       Debian / Ubuntu / Mint:  sudo apt install libsdl2-2.0-0
+       Fedora:                  sudo dnf install SDL2
+       Arch / SteamOS desktop:  sudo pacman -S sdl2
+2. Put each game's MAME zips in games/<Game>/roms (see READ ME.txt).
+3. Start the launcher:  ./Polygonizer   (or double-click it in your file manager).
+Built on Ubuntu 22.04 for 64-bit PCs (x86_64); any newer distribution should run it.
+
+macOS (Apple Silicon: M1 and later)
+-----------------------------------
+SDL2 is included in lib/, nothing to install. The programs are not signed by Apple, so
+macOS blocks them the first time. Once, in Terminal, in this folder:
+       xattr -dr com.apple.quarantine .
+then start the launcher with  ./Polygonizer
+Put each game's MAME zips in games/<Game>/roms (see READ ME.txt).

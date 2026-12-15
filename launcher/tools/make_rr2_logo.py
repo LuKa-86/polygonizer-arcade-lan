@@ -1,15 +1,19 @@
-"""Ridge Racer 2's launcher logo: the RR1 logo with RR2's red "2" lifted from its title screen and set behind it, as on the RR2 title."""
-import sys
+"""Ridge Racer 2's launcher logo: the RR1 logo with RR2's red "2" lifted from its title screen and set behind it, as on the RR2 title.
+
+  make_rr2_logo.py TITLE.ppm OUT.bmp     TITLE: RR2's title screen as a headless shot, 2560x1920, text layer off
+"""
+import os, sys
 from collections import deque
 import numpy as np
 from PIL import Image, ImageFilter
 
-sys.path.insert(0, r'D:/Games/Emulation/Namco System 22 Decomp/polygonizer-source/launcher/tools')
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 from make_pictures import write_bmp32, trim
 
-TITLE = r'C:/Users/luke_/AppData/Local/Temp/r2_b/f00300.ppm'          # RR2 title, 2560x1920, text layer off
-RR1 = r'D:/Games/Emulation/Namco System 22 Decomp/polygonizer-source/launcher/pictures/ridgerac_logo.bmp'
-OUT = sys.argv[1]
+TITLE = sys.argv[1]
+RR1 = os.path.join(HERE, '..', 'pictures', 'ridgerac_logo.bmp')
+OUT = sys.argv[2]
 
 t = np.asarray(Image.open(TITLE).convert('RGB')).astype(int)
 X0, Y0, X1, Y1 = 1500, 300, 2560, 1300                                   # the 2's area (right of the lettering)

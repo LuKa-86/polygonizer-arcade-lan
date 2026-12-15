@@ -11,13 +11,15 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/games-35-e4002b?style=for-the-badge" alt="35 games">
+  <img src="https://img.shields.io/badge/games-36-e4002b?style=for-the-badge" alt="36 games">
+  <img src="https://img.shields.io/badge/runs_on-Windows%20%C2%B7%20Linux%20%C2%B7%20macOS-6e7681?style=for-the-badge" alt="Runs on Windows, Linux, macOS">
   <img src="https://img.shields.io/badge/boards-System%2021%20%C2%B7%2022%20%C2%B7%20Super%2022%20%C2%B7%20Gorgon%20%C2%B7%2023-1f6feb?style=for-the-badge" alt="Boards: System 21, 22, Super 22, Gorgon, 23">
   <img src="https://img.shields.io/badge/cabinet%20link-over%20LAN-f2a900?style=for-the-badge" alt="Cabinet link over LAN">
   <img src="https://img.shields.io/badge/licence-MIT-2ea043?style=for-the-badge" alt="MIT licence">
 </p>
 
 <p align="center">
+  <a href="#download"><b>Download</b></a> &nbsp;·&nbsp;
   <a href="#the-games">The games</a> &nbsp;·&nbsp;
   <a href="#setting-up">Setting up</a> &nbsp;·&nbsp;
   <a href="#the-cabinet-link-all-new-in-this-fork">Cabinet link</a> &nbsp;·&nbsp;
@@ -58,6 +60,21 @@ repository contains no ROMs or game data.
     <td align="center"><img src="docs/images/gallery/aking.jpg" alt="Angler King"><br><sub><b>Angler King</b> · English captions</sub></td>
   </tr>
 </table>
+
+## Download
+
+**[Get the latest release](https://github.com/LuKa-86/polygonizer-arcade-lan/releases/latest)**: one package per system,
+each with the launcher and every game.
+
+| System | Package | Notes |
+|---|---|---|
+| **Windows** 10 / 11, 64-bit | `Polygonizer-<version>-windows.zip` | The tested one: what runs in the cabinets |
+| **Linux**, 64-bit PC | `Polygonizer-<version>-linux-x86_64.tar.gz` | New: needs SDL2 (`sudo apt install libsdl2-2.0-0`) |
+| **macOS**, Apple Silicon | `Polygonizer-<version>-macos-arm64.tar.gz` | New: SDL2 included; not signed by Apple (see the package's READ ME FIRST) |
+
+Unpack it, put each game's MAME ROM zips in `games/<Game>/roms` (the package's `READ ME.txt` lists them), and start
+`Polygonizer`. The Linux and Mac packages are built on GitHub's own build machines and have not yet been played on
+real Linux or Mac hardware: reports are welcome on the [issues page](https://github.com/LuKa-86/polygonizer-arcade-lan/issues).
 
 ## Highlights
 
@@ -148,14 +165,15 @@ Every game is grouped by its board, oldest board first, then sorted by name.
   <tr><td><b>Rapid River</b></td><td>1997</td><td><sub>1 cabinet</sub></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>White-water rafting</td></tr>
   <tr><th colspan="5" align="left"><br>System 23 <sub>· 1997 to 1999 · 6 games</sub></th></tr>
   <tr><td><b>Crisis Zone</b></td><td>1999</td><td><sub>1 cabinet</sub></td><td><img src="https://img.shields.io/badge/original_project-6e7681?style=flat-square" alt="From the original project"></td><td>Gun game; widescreen and graphics fixes</td></tr>
-  <tr><td><b>Downhill Bikers</b></td><td>1997</td><td><sub>1 cabinet</sub></td><td><img src="https://img.shields.io/badge/PantaRei1983-8957e5?style=flat-square" alt="From PantaRei1983's fork"></td><td>Mountain-bike racing</td></tr>
+  <tr><td><b>Downhill Bikers</b></td><td>1997</td><td><img src="https://img.shields.io/badge/link-up_to_4-1f6feb?style=flat-square" alt="Link: up to 4"></td><td><img src="https://img.shields.io/badge/PantaRei1983-8957e5?style=flat-square" alt="From PantaRei1983's fork"></td><td>Mountain-bike racing; links up to 4 cabinets, party modes</td></tr>
   <tr><td><b>Gunmen Wars</b></td><td>1998</td><td><img src="https://img.shields.io/badge/link-up_to_3-1f6feb?style=flat-square" alt="Link: up to 3"></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>Team shoot-outs (System 23 + GMEN), NamCam photo from a webcam, party mode</td></tr>
   <tr><td><b>Motocross Go!</b></td><td>1997</td><td><sub>1 cabinet</sub></td><td><img src="https://img.shields.io/badge/original_project-6e7681?style=flat-square" alt="From the original project"></td><td>Three courses and two bikes, on this project's System 23 engine</td></tr>
   <tr><td><b>Panic Park</b></td><td>1998</td><td><sub>1 cabinet, 2 players</sub></td><td><img src="https://img.shields.io/badge/PantaRei1983-8957e5?style=flat-square" alt="From PantaRei1983's fork"></td><td>Party mini-games</td></tr>
   <tr><td><b>Time Crisis II</b></td><td>1997</td><td><img src="https://img.shields.io/badge/link-twin_cabinet-1f6feb?style=flat-square" alt="Link: twin cabinet"></td><td><img src="https://img.shields.io/badge/original_project-6e7681?style=flat-square" alt="From the original project"></td><td>Left and right sides linked for two players; party mode</td></tr>
-  <tr><th colspan="5" align="left"><br>Super System 23 <sub>· 1998 · 2 games</sub></th></tr>
+  <tr><th colspan="5" align="left"><br>Super System 23 <sub>· 1998 · 3 games</sub></th></tr>
   <tr><td><b>500 GP</b></td><td>1998</td><td><img src="https://img.shields.io/badge/link-up_to_4-1f6feb?style=flat-square" alt="Link: up to 4"></td><td><img src="https://img.shields.io/badge/PantaRei1983-8957e5?style=flat-square" alt="From PantaRei1983's fork"></td><td>Motorbike Grand Prix racing</td></tr>
   <tr><td><b>Angler King</b></td><td>1998</td><td><sub>1 cabinet</sub></td><td><img src="https://img.shields.io/badge/original_project-6e7681?style=flat-square" alt="From the original project"></td><td>Sea fishing with rod and reel; captions redrawn in English in the game's own style</td></tr>
+  <tr><td><b>Race On!</b></td><td>1998</td><td><sub>1 cabinet</sub></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>Bumper-car racing (Super System 23 + GMEN), NamCam photo from a webcam or a photo file (Windows)</td></tr>
 </table>
 
 Every linked game has been tested linking several copies on one PC. Tokyo Wars, Rave Racer, Cyber Cycles,
@@ -505,6 +523,15 @@ of `gunwars.cfg`); the game's **Network** page in its Esc menu edits them. The l
 <details>
 <summary><b>Show the version history</b></summary>
 
+- **0.12.0** (December 2026), **the first packaged release**, for **Windows, Linux and macOS**: the launcher and every
+  game now build on all three (Linux and macOS packages new and untested on real hardware). Since 0.10.3: renamed
+  **Polygonizer**; merged the original project's 0.11.0 and 0.12.0 (sound that stopped for good in nine games,
+  saves that were lost on Windows, the dotted lines on Rave Racer's and Ace Driver's road, Air Combat 22's crash at
+  the refuelling scene) and PantaRei1983's fork (Ridge Racer, Ridge Racer 2 views, Panic Park, Downhill Bikers, 500 GP,
+  texture filters). New games: **Starblade**, **Solvalou** and **Air Combat** (System 21, with the cabinet lamps and
+  overhead panel), **Driver's Eyes** (three screens), **Winning Run**, **Winning Run Suzuka GP** and **Winning Run '91**
+  (linked), **Motocross Go!** and **Race On!**. Launcher pictures and logos redone at one size, and a new launcher look.
+
 - **0.10.3, later** (November 2026): **Rapid River** and **Final Furlong** (Namco Gorgon) ports. The launcher's **Link play** switch (off by
   default), controller fixes in every game (triggers can be bound and stay analogue on pedals; the left stick moves
   through menus; pad Start skips the link wait), the launcher opens games in front and in a real window, sharper logos.
@@ -538,6 +565,8 @@ of `gunwars.cfg`); the game's **Network** page in its Esc menu edits them. The l
 - Victory Lap: 8 linked cabinets are not yet reliable, so the launcher offers up to 4.
 - Gunmen Wars: four linked cabinets are experimental (one cabinet can stall at team select); in widescreen the attract
   demo shows in 4:3.
+- Linux and macOS: new in 0.12.0 and not yet played on real hardware (built on GitHub's build machines
+  only). Race On!'s NamCam photo is Windows only for now. macOS: Apple Silicon only, and the programs are not signed.
 
 ## Building
 <details>
@@ -567,6 +596,11 @@ panicprk/build.sh panicprk.zip namco_asca3a.zip    # Panic Park
 downhill/build.sh downhill.zip namco_asca3.zip     # Downhill Bikers (split sets: add downhillu.zip)
 ./launch.sh rapid                                  # or: ./launch.sh gunmen / panic   (a number for the window size, --fullscreen)
 ```
+
+The launcher builds on Windows, Linux and macOS the same way: `cmake -S launcher -B launcher/build && cmake --build launcher/build`.
+The release packages for Linux and macOS are built by `.github/workflows/release.yml` on GitHub's machines
+(`tools/release/build_all.sh`, every build listed in `tools/release/builds.txt`, then `tools/make_arcade_kit.sh`); the
+translated programs it needs are made on the Windows build PC by `tools/release/make_inputs.py` and are never in git.
 
 The new 68020 ports are translated from each game's own program with Ghidra and this fork's translator
 (`tools/gen/lift68k.py`, `tools/gen/ghidra/`); Gunmen Wars with its MIPS translator (`tools/gen/liftmips.py`,

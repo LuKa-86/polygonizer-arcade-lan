@@ -16,6 +16,7 @@ typedef struct {
     s23_pvert pv[S23_POLY_MAXV]; int n;   /* up to 15 corners from the point ROM, + 1 per clipped edge pair */
     uint32_t zkey, index;
     int stencil, cmode, tbase, color_base, blend, prioverchar, alpha_enabled;
+    int sblend;                                        /* s23_game.stencil_blend: a stencil CHECKER (texels alternating both ways) drawn 50%; the rest of the mask cuts as usual */
     int vp_size_x, vp_size_y, vp_offset_x, vp_offset_y;
     int vp_ext_y;                                      /* (s23_render_entry.vp_ext_y) */
     int clip43;                                        /* widescreen: clip to the 4:3 picture (s23_render_entry.clip43) */
@@ -45,6 +46,7 @@ typedef struct {
     s23_poly polys[S23_MAX_POLYS]; int npoly;
     uint32_t order[S23_MAX_POLYS];                     /* indices into polys[], in draw order */
     uint16_t mix[640 * 480];                           /* the text layer: pen | 0x8000 where opaque, 0 where transparent */
+    uint8_t thalf[640 * 480];                          /* s23_game.text_checker: 1 = this text pixel is drawn 50% (a screen-door checker smoothed) */
     uint8_t fogtab[0x2000];                            /* depth (z * 64, i.e. zsort >> 8) -> fog level 0..255: the PCZ half expanded as Super 22's
                                                         * recalc_czram (engine/fog_hw.c recalc_bank) */
     uint16_t band[480];                                /* widescreen: a text row opaque all the way across (a letterbox band): its commonest

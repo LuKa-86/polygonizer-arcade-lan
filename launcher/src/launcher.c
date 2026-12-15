@@ -24,11 +24,35 @@
 #include <string.h>
 #include <stdbool.h>
 #include <stdarg.h>
+#include <time.h>
+#ifdef _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
 #include <tlhelp32.h>
 #include <iphlpapi.h>
+#define PS "\\"                           /* the path separator */
+#define EXE_SUFFIX ""
+#else                                     /* Linux and macOS: the same launcher, the games' programs without ".exe" */
+#include <unistd.h>
+#include <signal.h>
+#include <dirent.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <netinet/in.h>
+#ifdef __APPLE__
+#include <libproc.h>
+#endif
+#define PS "/"
+#define EXE_SUFFIX ".exe"                 /* stripped from the table's program names (game_exe) */
+#ifndef MAX_PATH
+#define MAX_PATH 4096
+#endif
+#define _stricmp strcasecmp
+#endif
 #include <SDL2/SDL.h>
 #include <SDL2/SDL_opengl.h>
 #include <SDL2/SDL_syswm.h>
@@ -46,9 +70,11 @@
 #include "../../third_party/nuklear_sdl_gl2.h"
 
 #define APP_NAME   "Polygonizer"
+#ifdef _WIN32
 #define RUN_VALUE  L"Polygonizer"         /* the HKCU Run value's name */
 /* (its names before the renames: removed when auto start is set or cleared) */
 static const wchar_t *const run_value_old[] = { L"Polygonizer Arcade LAN", L"Namco 22 Arcade LAN" };
+#endif
 
 /* ---- THE GAMES AND THE WAYS TO PLAY THEM ------------------------------------------------------------------------------
  * A way to play starts one or more copies of the game (copies on one PC: "try" and party modes), in the game's folder.
@@ -246,6 +272,11 @@ static game_t games[] = {                 /* (add_link_ways adds to it at start-
       "Keys: 5 coin (2 per credit)  \xC2\xB7  1 start  \xC2\xB7  Up paddle  \xC2\xB7  Left / Right steer  \xC2\xB7  Esc menu", NULL,
       2, { { "Full screen", "The normal choice for a cabinet.", true, 1, { { "--window --fullscreen", NULL } } },
            { "Window", "The same in a window.", false, 1, { { "--window", NULL } } } } },
+    { "raceon", "Race On!", "1998", "Race On", "RaceOn.exe",
+      "Bumper-car racing for a single cabinet, with the NamCam photo (webcam or photo file: Esc menu, Options). New in this package.",
+      "Keys: 5 coin  \xC2\xB7  1 enter  \xC2\xB7  Up gas  \xC2\xB7  Down brake  \xC2\xB7  Left / Right steer  \xC2\xB7  V view  \xC2\xB7  Esc menu", NULL,
+      2, { { "Full screen", "The normal choice for a cabinet.", true, 1, { { "--window --fullscreen", NULL } } },
+           { "Window", "The same in a window.", false, 1, { { "--window", NULL } } } } },
     { "raverace", "Rave Racer", "1995", "Rave Racer", "RaveRacer-LAN.exe",
       "Racing for up to 4 linked cabinets.",
       "Keys: 5 coin  \xC2\xB7  1 start  \xC2\xB7  arrows steer  \xC2\xB7  X accelerate  \xC2\xB7  Z brake  \xC2\xB7  Esc menu", "link.cfg",
@@ -318,8 +349,13 @@ static FILE *log_file;
 static void logm(const char *fmt, ...)
 {
     if (!log_file) return;
+#ifdef _WIN32
     SYSTEMTIME t; GetLocalTime(&t);
     fprintf(log_file, "%04d-%02d-%02d %02d:%02d:%02d  ", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+#else
+    const time_t now = time(NULL); char ts[32]; strftime(ts, sizeof ts, "%Y-%m-%d %H:%M:%S", localtime(&now));
+    fprintf(log_file, "%s  ", ts);
+#endif
     va_list a; va_start(a, fmt); vfprintf(log_file, fmt, a); va_end(a);
     fputc('\n', log_file); fflush(log_file);
 }
@@ -329,7 +365,7 @@ static const char *board_text(const game_t *g)
     static const struct { const char *id, *text; } t[] = {
         { "aircomb", "System 21" }, { "cybsled", "System 21" }, { "solvalou", "System 21" }, { "starblad", "System 21" }, { "driveyes", "System 21" }, { "winrun", "System 21" }, { "winrungp", "System 21" }, { "winrun91", "System 21" }, { "acedrive", "System 22" }, { "victlap", "System 22" }, { "cybrcomm", "System 22" }, { "cybrcycc", "System 22" },
         { "raverace", "System 22" }, { "rapidrvr", "Gorgon" }, { "finfurl", "Gorgon" }, { "timecrs2", "System 23" }, { "crszone", "System 23" }, { "motoxgo", "System 23" }, { "aking", "Super System 23" }, { "500gp", "Super System 23" }, { "ridgerac", "System 22" }, { "ridgera2", "System 22" }, { "panicprk", "System 23" }, { "downhill", "System 23" },
-        { "gunwars", "System 23 + GMEN" } };
+        { "gunwars", "System 23 + GMEN" }, { "raceon", "Super System 23 + GMEN" } };
     for (size_t i = 0; i < sizeof t / sizeof *t; i++) if (!strcmp(g->id, t[i].id)) return t[i].text;
     return "Super 22";
 }
@@ -344,8 +380,24 @@ static const char *cabinets_text(const game_t *g)
     for (size_t i = 0; i < sizeof t / sizeof *t; i++) if (!strcmp(g->id, t[i].id)) return t[i].text;
     return "Single cabinet";
 }
-static void game_dir(const game_t *g, char *out, size_t n) { snprintf(out, n, "%sgames\\%s", base, g->folder); }
-static void game_exe(const game_t *g, char *out, size_t n) { snprintf(out, n, "%sgames\\%s\\%s", base, g->folder, g->exe); }
+static void game_dir(const game_t *g, char *out, size_t n) { snprintf(out, n, "%sgames" PS "%s", base, g->folder); }
+/* the table's program name as it is on this system: "RaveRacer-LAN.exe" on Windows, "RaveRacer-LAN" on Linux and macOS */
+static const char *exe_name(const game_t *g)
+{
+    static char b[128]; snprintf(b, sizeof b, "%s", g->exe);
+    const size_t n = strlen(b), k = strlen(EXE_SUFFIX);
+    if (k && n > k && !_stricmp(b + n - k, EXE_SUFFIX)) b[n - k] = 0;
+    return b;
+}
+static void game_exe(const game_t *g, char *out, size_t n) { snprintf(out, n, "%sgames" PS "%s" PS "%s", base, g->folder, exe_name(g)); }
+static bool file_exists(const char *p)
+{
+#ifdef _WIN32
+    return GetFileAttributesA(p) != INVALID_FILE_ATTRIBUTES;
+#else
+    struct stat st; return stat(p, &st) == 0;
+#endif
+}
 
 static struct { int auto_game, auto_mode, delay, restart, windowed, tests, link; } S = { -1, 0, 10, 1, 0, 0, 0 };
 /* LINK PLAY: a game started on its own (Full screen / Window / a TC2 side) is never linked; its "Link: " ways look for the other
@@ -419,6 +471,42 @@ static void cfg_save(void)
     fclose(f);
 }
 
+#ifndef _WIN32
+/* Linux: an XDG autostart entry (~/.config/autostart/polygonizer.desktop); macOS: a LaunchAgent (~/Library/LaunchAgents) */
+static bool run_key_set(bool on)
+{
+    const char *home = getenv("HOME"); if (!home) return false;
+    char p[MAX_PATH];
+#ifdef __APPLE__
+    snprintf(p, sizeof p, "%s/Library/LaunchAgents", home); mkdir(p, 0755);
+    snprintf(p, sizeof p, "%s/Library/LaunchAgents/org.polygonizer.launcher.plist", home);
+#else
+    const char *xdg = getenv("XDG_CONFIG_HOME");
+    if (xdg && *xdg) snprintf(p, sizeof p, "%s/autostart", xdg); else { snprintf(p, sizeof p, "%s/.config", home); mkdir(p, 0755); snprintf(p, sizeof p, "%s/.config/autostart", home); }
+    mkdir(p, 0755);
+    strncat(p, "/polygonizer.desktop", sizeof p - strlen(p) - 1);
+#endif
+    bool ok;
+    if (!on) ok = remove(p) == 0 || !file_exists(p);
+    else {
+        FILE *f = fopen(p, "w"); ok = f != NULL;
+        if (f) {
+#ifdef __APPLE__
+            fprintf(f, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
+                       "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\"><dict>\n"
+                       "<key>Label</key><string>org.polygonizer.launcher</string>\n"
+                       "<key>ProgramArguments</key><array><string>%s" APP_NAME "</string><string>--auto</string></array>\n"
+                       "<key>RunAtLoad</key><true/>\n</dict></plist>\n", base);
+#else
+            fprintf(f, "[Desktop Entry]\nType=Application\nName=" APP_NAME "\nExec=\"%s" APP_NAME "\" --auto\nPath=%s\nX-GNOME-Autostart-enabled=true\n", base, base);
+#endif
+            ok = fclose(f) == 0;
+        }
+    }
+    logm("start-up entry %s (%s): %s", on ? "set" : "removed", p, ok ? "ok" : "FAILED");
+    return ok;
+}
+#else
 /* Windows starts the launcher at sign-in when auto start is on: HKCU\Software\Microsoft\Windows\CurrentVersion\Run */
 static bool run_key_set(bool on)
 {
@@ -439,6 +527,7 @@ static bool run_key_set(bool on)
     logm("Windows start-up entry %s: %s", on ? "set" : "removed", r == ERROR_SUCCESS ? "ok" : "FAILED");
     return r == ERROR_SUCCESS;
 }
+#endif
 
 /* ---- THE GAMES' OWN SETTINGS FILES: one key across every game that has it (link lights, session recordings) ---------- */
 static bool cfg_get(const char *path, const char *key, char *val, size_t n)
@@ -469,14 +558,14 @@ static void cfg_set(const char *path, const char *key, const char *val)
     f = fopen(path, "w"); if (!f) return;
     fputs(buf, f); fprintf(f, "%s=%s\n", key, val); fclose(f);
 }
-static void cfg_path(const game_t *g, char *out, size_t n) { snprintf(out, n, "%sgames\\%s\\%s", base, g->folder, g->cfg); }
+static void cfg_path(const game_t *g, char *out, size_t n) { snprintf(out, n, "%sgames" PS "%s" PS "%s", base, g->folder, g->cfg); }
 /* lights: "off" or a corner (default bottom-left); lights_was remembers the corner while off. record: on (default) / off */
 static bool all_on(const char *key, const char *dflt)
 {
     for (int i = 0; i < NGAMES; i++) {
         if (!games[i].cfg) continue;
         char p[MAX_PATH], v[64]; cfg_path(&games[i], p, sizeof p);
-        if (GetFileAttributesA(p) == INVALID_FILE_ATTRIBUTES) continue;
+        if (!file_exists(p)) continue;
         if (!cfg_get(p, key, v, sizeof v)) snprintf(v, sizeof v, "%s", dflt);
         if (strcmp(v, "off")) return true;
     }
@@ -498,7 +587,11 @@ static void all_set(const char *key, bool on)
 }
 
 /* ---- STARTING A GAME, AND WATCHING IT -------------------------------------------------------------------------------- */
+#ifdef _WIN32
 static HANDLE procs[MAXCOPY]; static int nprocs;
+#else
+static pid_t procs[MAXCOPY]; static int nprocs;
+#endif
 static int run_game = -1, run_mode;
 /* a way's arguments as run: a window way also says "not full screen" for this run (--set: engine/eng_args.h) -- a game whose own
  * settings remember full screen opened full screen from the Window button; its settings file is not changed */
@@ -508,15 +601,80 @@ static const char *way_args(const char *a)
     snprintf(b, sizeof b, "%s%s", a, strstr(a, "--window") && !strstr(a, "--fullscreen") ? " --set window_mode=0" : "");
     return b;
 }
+#ifndef _WIN32
+/* Linux / macOS: each copy is a child process (fork + exec) in the game's folder, with the copy's own environment settings */
 static bool launch(int gi, int mi)
 {
     const game_t *g = &games[gi]; const way_t *m = &g->m[mi];
     char dir[MAX_PATH], exe[MAX_PATH];
     game_dir(g, dir, sizeof dir); game_exe(g, exe, sizeof exe);
-    if (GetFileAttributesA(exe) == INVALID_FILE_ATTRIBUTES) { logm("cannot start %s: %s is missing", g->name, exe); return false; }
+    if (!file_exists(exe)) { logm("cannot start %s: %s is missing", g->name, exe); return false; }
     nprocs = 0;
     if (m->n == 1 && link_file(g)) {
-        char p[MAX_PATH]; snprintf(p, sizeof p, "%sgames\\%s\\%s", base, g->folder, link_file(g));
+        char p[MAX_PATH]; snprintf(p, sizeof p, "%sgames" PS "%s" PS "%s", base, g->folder, link_file(g));
+        cfg_set(p, "link", m->link ? "on" : "off");
+    }
+    for (int c = 0; c < m->n; c++) {
+        char args[512]; snprintf(args, sizeof args, "%s", way_args(m->c[c].args));
+        char *argv[32]; int argc = 0; argv[argc++] = exe;
+        for (char *t = strtok(args, " "); t && argc < 31; t = strtok(NULL, " ")) argv[argc++] = t;
+        argv[argc] = NULL;
+        const pid_t pid = fork();
+        if (pid == 0) {                                      /* the child */
+            if (chdir(dir) != 0) _exit(127);
+            if (m->n > 1) setenv("N22_ONE_PC", "1", 1);     /* copies on one PC: the games pace by timer, not vsync (engine/eng_vsync.h) */
+            if (m->c[c].env) { char envs[512]; snprintf(envs, sizeof envs, "%s", m->c[c].env);
+                for (char *t = strtok(envs, ";"); t; t = strtok(NULL, ";")) { char *eq = strchr(t, '='); if (eq) { *eq = 0; setenv(t, eq + 1, 1); } } }
+            execv(exe, argv);
+            _exit(127);
+        }
+        if (pid < 0) { logm("cannot start %s", exe); continue; }
+        procs[nprocs++] = pid;
+        logm("started %s - %s: %s %s", g->name, m->label, exe, way_args(m->c[c].args));
+        if (c + 1 < m->n) SDL_Delay(300);
+    }
+    if (!nprocs) return false;
+    run_game = gi; run_mode = mi;
+    return true;
+}
+/* is any copy of this game's program running (ours, or one the game started itself)? Linux: /proc/<pid>/exe; macOS: proc_pidpath */
+static bool game_running(int gi)
+{
+    char want[MAX_PATH], path[MAX_PATH]; game_exe(&games[gi], want, sizeof want);
+    { char r[MAX_PATH]; if (realpath(want, r)) snprintf(want, sizeof want, "%s", r); }
+#ifdef __APPLE__
+    pid_t pids[4096]; const int n = proc_listallpids(pids, sizeof pids) ;
+    for (int i = 0; i < n; i++) if (pids[i] > 0 && proc_pidpath(pids[i], path, sizeof path) > 0 && !strcmp(path, want)) return true;
+#else
+    DIR *d = opendir("/proc"); if (!d) return false;
+    bool found = false;
+    for (struct dirent *e; !found && (e = readdir(d)); ) {
+        if (e->d_name[0] < '0' || e->d_name[0] > '9') continue;
+        char l[64]; snprintf(l, sizeof l, "/proc/%s/exe", e->d_name);
+        const ssize_t k = readlink(l, path, sizeof path - 1);
+        if (k > 0) { path[k] = 0; if (!strcmp(path, want)) found = true; }
+    }
+    closedir(d);
+    return found;
+#endif
+    return false;
+}
+static bool ours_running(void)
+{
+    bool any = false;
+    for (int i = 0; i < nprocs; i++) if (procs[i] > 0) { if (waitpid(procs[i], NULL, WNOHANG) == 0) any = true; else procs[i] = 0; }
+    return any;
+}
+#else
+static bool launch(int gi, int mi)
+{
+    const game_t *g = &games[gi]; const way_t *m = &g->m[mi];
+    char dir[MAX_PATH], exe[MAX_PATH];
+    game_dir(g, dir, sizeof dir); game_exe(g, exe, sizeof exe);
+    if (!file_exists(exe)) { logm("cannot start %s: %s is missing", g->name, exe); return false; }
+    nprocs = 0;
+    if (m->n == 1 && link_file(g)) {
+        char p[MAX_PATH]; snprintf(p, sizeof p, "%sgames" PS "%s" PS "%s", base, g->folder, link_file(g));
         cfg_set(p, "link", m->link ? "on" : "off");
     }
     if (m->n > 1) SetEnvironmentVariableA("N22_ONE_PC", "1");   /* copies on one PC: the games pace by timer, not vsync (engine/eng_vsync.h) */
@@ -571,6 +729,7 @@ static BOOL CALLBACK find_game_win(HWND h, LPARAM lp)
     for (int i = 0; i < nprocs; i++) if (GetProcessId(procs[i]) == pid) { *(HWND *)lp = h; return FALSE; }
     return TRUE;
 }
+#endif
 /* back in front when the game closes: the game had the focus and is gone, so Windows refuses SetForegroundWindow (the launcher
  * stayed behind) -- unless this process sent the last input: a tap of Alt, the usual way round the lock */
 /* THE SCREEN. Full screen = a borderless window ONE PIXEL TALLER than the monitor: the monitor's signal is never changed, and a graphics
@@ -601,6 +760,18 @@ static void screen_follow(SDL_Window *w)
     logm("the screen is now %d x %d at %d,%d", b.w, b.h, b.x, b.y);
     screen_apply(w);
 }
+#ifndef _WIN32
+static void screen_log(void)                         /* into launcher.log: each screen SDL sees */
+{
+    for (int d = 0; d < SDL_GetNumVideoDisplays(); d++) {
+        SDL_DisplayMode dm; SDL_Rect b;
+        if (SDL_GetCurrentDisplayMode(d, &dm) != 0 || SDL_GetDisplayBounds(d, &b) != 0) continue;
+        logm("screen %d: %s, %dx%d at %d Hz, at %d,%d", d, SDL_GetDisplayName(d) ? SDL_GetDisplayName(d) : "?", dm.w, dm.h, dm.refresh_rate, b.x, b.y);
+    }
+}
+static void take_focus(SDL_Window *w) { SDL_ShowWindow(w); SDL_RaiseWindow(w); }
+static void forget_procs(void) { nprocs = 0; }
+#else
 /* into launcher.log: what a report of a display problem needs. "saved" = the mode Windows goes back to after a program changed it */
 static void screen_log(void)
 {
@@ -631,7 +802,67 @@ static void take_focus(SDL_Window *w)
 }
 static HWND game_window(void) { HWND h = NULL; EnumWindows(find_game_win, (LPARAM)&h); return h; }
 static void forget_procs(void) { for (int i = 0; i < nprocs; i++) CloseHandle(procs[i]); nprocs = 0; }
+#endif
 
+#ifndef _WIN32
+/* ---- LINUX / macOS: the .sh launchers (the .bat files' twins), this PC's addresses ------------------------------------ */
+static void write_advanced(const char *dir)
+{
+    mkdir(dir, 0755);
+    for (int gi = 0; gi < NGAMES; gi++) {
+        const game_t *g = &games[gi];
+        for (int mi = 0; mi < g->nmodes; mi++) {
+            const way_t *m = &g->m[mi];
+            if (m->link) continue;                        /* (a script cannot write the game's link setting) */
+            char lab[128]; int n = 0;                     /* "PARTY: 2 players" -> "PARTY - 2 players" */
+            for (const char *c = m->label; *c && n < (int)sizeof lab - 3; c++) {
+                if (*c == ':') { lab[n++] = ' '; lab[n++] = '-'; }
+                else if (!strchr("\\/*?\"<>|", *c)) lab[n++] = *c;
+            }
+            lab[n] = 0;
+            char p[MAX_PATH]; snprintf(p, sizeof p, "%s/%s - %s.sh", dir, g->folder, lab);
+            FILE *f = fopen(p, "w"); if (!f) continue;
+            fprintf(f, "#!/bin/sh\n# %s - %s\n# %s\n# This does the same as the button in " APP_NAME ". (Written by \"" APP_NAME " --write-advanced\".)\n",
+                    g->name, m->label, m->hint);
+            fprintf(f, "cd \"$(dirname \"$0\")/../games/%s\" || exit 1\n", g->folder);
+            if (m->n > 1) fprintf(f, "export N22_ONE_PC=1   # several copies on one PC: they pace by timer, not vsync\n");
+            for (int c = 0; c < m->n; c++) {
+                fprintf(f, "\n");
+                char e[512] = ""; if (m->c[c].env) snprintf(e, sizeof e, "%s", m->c[c].env);
+                fprintf(f, "env");
+                for (char *t = strtok(e, ";"); t; t = strtok(NULL, ";")) fprintf(f, " '%s'", t);
+                fprintf(f, " \"./%s\" %s &\n", exe_name(g), way_args(m->c[c].args));
+                if (c + 1 < m->n) fprintf(f, "sleep 0.3\n");
+            }
+            fprintf(f, "wait\n");
+            fclose(f);
+            chmod(p, 0755);
+        }
+    }
+    char p[MAX_PATH]; snprintf(p, sizeof p, "%s/About these files.txt", dir);
+    FILE *f = fopen(p, "w");
+    if (f) {
+        fprintf(f, "ABOUT THESE FILES\n=================\n\nEach .sh file here starts one game in one way, exactly like the matching button in\n"
+                   APP_NAME ". They are for desktop shortcuts, other front ends and scripts.\n\n"
+                   "They are named  <game> - <way to play>.sh  and only work from this folder inside the\npackage (they find the games in ../games).\n\n"
+                   "The launcher writes them again with:  ./" APP_NAME " --write-advanced <folder>\n");
+        fclose(f);
+    }
+}
+static int my_addresses(char out[][48], int max)
+{
+    struct ifaddrs *all; int n = 0;
+    if (getifaddrs(&all) != 0) return 0;
+    for (struct ifaddrs *a = all; a && n < max; a = a->ifa_next) {
+        if (!a->ifa_addr || a->ifa_addr->sa_family != AF_INET || !(a->ifa_flags & IFF_UP) || (a->ifa_flags & IFF_LOOPBACK)) continue;
+        const unsigned char *b = (const unsigned char *)&((struct sockaddr_in *)a->ifa_addr)->sin_addr;
+        if (b[0] == 169 && b[1] == 254) continue;
+        snprintf(out[n++], 48, "%u.%u.%u.%u (%.24s)", b[0], b[1], b[2], b[3], a->ifa_name);
+    }
+    freeifaddrs(all);
+    return n;
+}
+#else
 /* ---- WINDOWS: write the .bat launchers, this PC's addresses ---------------------------------------------------------- */
 static void write_advanced(const char *dir)
 {
@@ -695,6 +926,7 @@ static int my_addresses(char out[][48], int max)
     free(aa);
     return n;
 }
+#endif
 
 /* ---- DRAWING ----------------------------------------------------------------------------------------------------------- */
 static struct nk_context *ctx;
@@ -731,9 +963,9 @@ static GLuint load_bmp(const char *p, int *w, int *h)
 static void load_pictures(void)
 {
     for (int i = 0; i < NGAMES; i++) {
-        char p[MAX_PATH]; snprintf(p, sizeof p, "%sgames\\%s\\picture.bmp", base, games[i].folder);
+        char p[MAX_PATH]; snprintf(p, sizeof p, "%sgames" PS "%s" PS "picture.bmp", base, games[i].folder);
         pics[i] = load_bmp(p, &pic_w[i], &pic_h[i]);
-        snprintf(p, sizeof p, "%sgames\\%s\\logo.bmp", base, games[i].folder);
+        snprintf(p, sizeof p, "%sgames" PS "%s" PS "logo.bmp", base, games[i].folder);
         logos[i] = load_bmp(p, &logo_w[i], &logo_h[i]);
     }
 }
@@ -741,9 +973,18 @@ static void fonts(float h)
 {
     struct nk_font_atlas *atlas;
     nk_sdl_font_stash_begin(&atlas);
+#ifdef _WIN32
     const char *reg = "C:\\Windows\\Fonts\\segoeui.ttf", *semi = "C:\\Windows\\Fonts\\seguisb.ttf";   /* Segoe UI 400 and 600 (no bold) */
-    if (GetFileAttributesA(semi) == INVALID_FILE_ATTRIBUTES) semi = reg;
-    bool have = GetFileAttributesA(reg) != INVALID_FILE_ATTRIBUTES;
+#elif defined __APPLE__
+    const char *reg = "/System/Library/Fonts/Supplemental/Arial.ttf", *semi = "/System/Library/Fonts/Supplemental/Arial Bold.ttf";
+#else                                     /* DejaVu Sans: Debian / Ubuntu, Fedora, Arch */
+    static const char *const regs[] = { "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf" };
+    static const char *const semis[] = { "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/dejavu-sans-fonts/DejaVuSans-Bold.ttf", "/usr/share/fonts/TTF/DejaVuSans-Bold.ttf" };
+    const char *reg = regs[0], *semi = semis[0];
+    for (int i = 0; i < 3; i++) if (file_exists(regs[i])) { reg = regs[i]; semi = semis[i]; break; }
+#endif
+    if (!file_exists(semi)) semi = reg;
+    bool have = file_exists(reg);
     const float k = h / 1080.0f;
     if (have) {
         f_title = nk_font_atlas_add_from_file(atlas, semi, 44 * k, NULL);   /* the product name, the countdown */
@@ -814,7 +1055,7 @@ static int auto_next(int dir)
 static Uint64 run_since;                          /* when the game was started (the launcher waits for its window) */
 static void start_mode(int g, int m, bool from_auto)
 {
-    if (!launch(g, m)) { char b[160]; snprintf(b, sizeof b, "%s could not start. Check that games\\%s\\%s is there.", games[g].name, games[g].folder, games[g].exe); say(b); screen = SC_MENU; return; }
+    if (!launch(g, m)) { char b[160]; snprintf(b, sizeof b, "%s could not start. Check that games" PS "%s" PS "%s is there.", games[g].name, games[g].folder, exe_name(&games[g])); say(b); screen = SC_MENU; return; }
     auto_session = from_auto;
     screen = SC_RUNNING; run_since = SDL_GetTicks64();
 }
@@ -1171,10 +1412,24 @@ static void draw(int W, int H, SDL_Window *win)
 }
 
 /* ---- MAIN --------------------------------------------------------------------------------------------------------------- */
+static void fail_box(const char *msg)
+{
+#ifdef _WIN32
+    MessageBoxA(NULL, msg, APP_NAME, MB_ICONERROR);
+#else
+    fprintf(stderr, APP_NAME ": %s\n", msg);
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, APP_NAME, msg, NULL);
+#endif
+}
 int main(int argc, char **argv)
 {
+#ifdef _WIN32
     GetModuleFileNameA(NULL, base, MAX_PATH);
     { char *s = strrchr(base, '\\'); if (s) s[1] = 0; }
+#else
+    { char *b = SDL_GetBasePath(); snprintf(base, sizeof base, "%s", b ? b : "./"); SDL_free(b); }   /* with a trailing '/' */
+    signal(SIGCHLD, SIG_DFL);
+#endif
     add_link_ways();                                                     /* before anything reads the ways (the settings, --list) */
     bool want_auto = false;
     const char *shot = NULL; int shot_screen = SC_MENU, shot_game = 0, shot_focus = 0;   /* --shot FILE.bmp [menu|ways|settings] [game]: a picture of one screen */
@@ -1202,12 +1457,12 @@ int main(int argc, char **argv)
 
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0");
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");    /* real pixels on a scaled Windows desktop, as the games */
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) { MessageBoxA(NULL, SDL_GetError(), APP_NAME, MB_ICONERROR); return 1; }
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) { fail_box(SDL_GetError()); return 1; }
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     SDL_DisplayMode dm; SDL_GetDesktopDisplayMode(0, &dm);
     SDL_Window *win = SDL_CreateWindow(APP_NAME, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, shot ? 1600 : dm.w * 3 / 4, shot ? 900 : dm.h * 3 / 4,
                                        SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
-    if (!win) { MessageBoxA(NULL, SDL_GetError(), APP_NAME, MB_ICONERROR); return 1; }
+    if (!win) { fail_box(SDL_GetError()); return 1; }
     if (!shot) { if (!S.windowed) screen_apply(win); screen_log(); }
     SDL_GLContext gl = SDL_GL_CreateContext(win); SDL_GL_MakeCurrent(win, gl); SDL_GL_SetSwapInterval(1);
     ctx = nk_sdl_init(win);
@@ -1261,8 +1516,12 @@ int main(int argc, char **argv)
             logm("countdown over: starting %s - %s", games[S.auto_game].name, games[S.auto_game].m[S.auto_mode].label);
             start_mode(S.auto_game, S.auto_mode, true);
         } else if (screen == SC_RUNNING && SDL_GetWindowFlags(win) & SDL_WINDOW_SHOWN) {
+#ifdef _WIN32
             HWND gw = game_window();                                     /* hide once the game's window is up, and give it the focus */
             if (gw || now - run_since > 20000) { if (gw) SetForegroundWindow(gw); SDL_HideWindow(win); }
+#else
+            if (now - run_since > 3000) SDL_HideWindow(win);              /* (no cross-program window lookup here: out of the way after 3 s) */
+#endif
         }
         if (screen == SC_RUNNING) {                                      /* the watchdog: every second */
             if (now >= next_check) {

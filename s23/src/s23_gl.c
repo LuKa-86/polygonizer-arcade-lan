@@ -76,6 +76,8 @@ static const char *fs_poly =
     "uniform sampler2D t_fog; uniform int u_fog, u_seam;\n"
     "in vec3 v_uvs; flat in vec4 v_par; flat in vec4 v_clip; flat in vec2 v_ext; flat in vec4 v_uvb;\n"
     "uint b8(vec4 t, int c) { return uint(t[c] * 255.0 + 0.5); }\n"
+    "bool sten_hid(uint tx, uint ty) { uint offs = ((ty << 6u) | (tx >> 4u)) & 0x1FFFFu; vec4 s = texelFetch(t_sten, ivec2(int(offs & 511u), int(offs >> 9u)), 0);\n"
+    "  uint w = b8(s, 0) | (b8(s, 3) << 8u); return ((w >> ((tx & 15u) ^ 15u)) & 1u) == 0u; }\n"   /* the C412 stencil: a 0 bit hides the texel */
     "uniform int u_filt, u_aniso, u_shmax, u_uvclamp;\n"                                   /* the optional 3D texture filter for polygons without the no-filter flag (1024): 1 bilinear, 2 trilinear-like (u_aniso 0) or anisotropic (u_aniso = 2..16), 3 sharp bilinear, 4 sharp trilinear */
     "uint tex_pen(uint tx, uint ty) {\n"                               /* the pen at texel (tx, ty): tile map, its flips, the texture ROM -- ty already holds the polygon's tbase */
     "  uint id = ((tx >> 4u) & 0xFFu) | ((ty << 4u) & 0x1FFF00u);\n"
@@ -114,18 +116,17 @@ static const char *fs_poly =
     "  int fl = int(v_par.w);\n"
     "  uint tx = uint(int(v_uvs.x)), ty = uint(int(v_uvs.y));\n"
     "  if (u_uvclamp != 0) { tx = uint(clamp(int(floor(v_uvs.x)), int(v_uvb.x), int(v_uvb.z))); ty = uint(clamp(int(floor(v_uvs.y)), int(v_uvb.y), int(v_uvb.w))); }\n"   /* (s23_game.uv_clamp) */
+    "  bool sb = false;\n"                                                /* a stencil checker texel (bit 16: s23_poly.sblend): drawn 50% */
     "  if ((fl & 1) != 0) {\n"                                            /* the stencil: a 0 bit in the C412 SRAM hides the pixel */
-    "    uint offs = ((ty << 6u) | (tx >> 4u)) & 0x1FFFFu;\n"
-    "    vec4 s = texelFetch(t_sten, ivec2(int(offs & 511u), int(offs >> 9u)), 0);\n"
-    "    uint w = b8(s, 0) | (b8(s, 3) << 8u);\n"
-    "    if (((w >> ((tx & 15u) ^ 15u)) & 1u) == 0u) discard;\n"
+    "    bool hid = sten_hid(tx, ty);\n"
+    "    if ((fl & 65536) != 0 && sten_hid(tx + 1u, ty) != hid && sten_hid(tx, ty + 1u) != hid) sb = true; else if (hid) discard;\n"
     "  }\n"
     "  if (u_seam != 0) { float e = v_ext.x; gl_FragColor = vec4(fract(e * 0.137), fract(e * 0.311), fract(e * 0.0731), 1.0); return; }\n"   /* S23_SEAMTEST: coverage */
     "  uint ptx = tx, pty = ty;\n"                                      /* the photo page: page-relative texel */
     "  ty += uint(v_par.z);\n"
     "  float oz = gl_FragCoord.w;\n"                                      /* 1/z: what the software renderer interpolates */
     "  if (u_near != 0) {\n"                                              /* EXACT DEPTH pre-pass: the nearest opaque pixel, its object and band */
-    "    if ((fl & 2) != 0 || (u_alpha != 255 && (fl & 4) != 0) || (fl & 512) != 0 || (fl & 2048) != 0) discard;\n"
+    "    if ((fl & 2) != 0 || sb || (u_alpha != 255 && (fl & 4) != 0) || (fl & 512) != 0 || (fl & 2048) != 0) discard;\n"
     "    gl_FragDepth = clamp(0.5 + log2(max(oz, 1e-30)) / 256.0, 0.0, 1.0);\n"
     "    int e = int(v_ext.x);\n"
     "    gl_FragColor = vec4(float(e & 255) / 255.0, float((e >> 8) & 255) / 255.0, v_ext.y / 255.0, (fl & 256) != 0 ? 0.75 : 1.0); return;\n"   /* alpha 0.75: s23_game.depth_role 1 */
@@ -196,7 +197,7 @@ static const char *fs_poly =
     "  if (u_pfade != 0 && (fl & 32768) == 0) col = (col * u_pcol) >> 8;\n"   /* bit 15: s23_poly.nopfade */
     "  if (u_ff != 255) col = (col * u_ff + u_fcol * (256 - u_ff)) >> 8;\n"
     "  bool ua = u_alpha != 255 && (fl & 16384) == 0 && ((fl & 4) != 0 || int(pen) == u_alpha_pen);\n"
-    "  float al = ua ? float(u_alpha) / 256.0 : ((fl & 2) != 0 ? 0.5 : 1.0);\n"
+    "  float al = ua ? float(u_alpha) / 256.0 : ((fl & 2) != 0 || sb ? 0.5 : 1.0);\n"
     "  gl_FragColor = vec4(vec3(col) / 255.0, al);\n"
     "}\n";
 static const char *vs_text =
@@ -205,7 +206,7 @@ static const char *vs_text =
     "void main() { gl_Position = a_pos; }\n";
 static const char *fs_text =
     "#version 130\n"
-    "uniform sampler2D t_mix, t_pal, t_prio, t_band, t_wrap;\n"
+    "uniform sampler2D t_mix, t_pal, t_prio, t_band, t_wrap, t_half;\n"
     "uniform int u_ex, u_scale, u_h, u_pass, u_fade, u_ff, u_alpha, u_amask, u_c12, u_c13;\n"
     "uniform ivec3 u_fcol;\n"
     "uniform int u_nts; uniform int u_td[6]; uniform ivec4 u_ts[6];\n"   /* text-layer shifts (widescreen HUD): rect x0,y0,x1,y1 moved by td (up to 6) */
@@ -247,7 +248,7 @@ static const char *fs_text =
     "  ivec3 col = ivec3(texelFetch(t_pal, ivec2(int(pen & 255u), int(pen >> 8u)), 0).rgb * 255.0 + 0.5);\n"
     "  if (u_fade != 0) col = (col * u_ff + u_fcol * (256 - u_ff)) >> 8;\n"
     "  bool ua = u_alpha != 255 && (int(pen & 15u) == u_amask || (int(pen & 255u) >= u_c12 && int(pen & 255u) <= u_c13));\n"
-    "  gl_FragColor = vec4(vec3(col) / 255.0, ua ? float(u_alpha) / 256.0 : 1.0);\n"
+    "  gl_FragColor = vec4(vec3(col) / 255.0, (ua ? float(u_alpha) / 256.0 : 1.0) * ((px.x >= 0 && px.x < 640 && texelFetch(t_half, ivec2(px.x, px.y), 0).r > 0.0) ? 0.5 : 1.0));\n"   /* (thalf holds 1, i.e. 1/255 here) */
     "}\n";
 
 static const char *fs_gamma =
@@ -261,7 +262,7 @@ static const char *fs_gamma =
 static int ok, scale = 1, ex, fbw, fbh;                  /* ex: widescreen margin each side, in board pixels (0 = 4:3) */
 static GLuint prog_poly, prog_text, prog_gamma, vbo, quad_vbo, t_out, fbo_out, t_lut;
 static GLint ug[2];
-static GLuint t_wrap, t_fog, t_band, t_rom, t_map, t_pal, t_sten, t_mix, t_col, t_prio, fbo_col, fbo_prio;
+static GLuint t_wrap, t_fog, t_band, t_rom, t_map, t_pal, t_sten, t_mix, t_half, t_col, t_prio, fbo_col, fbo_prio;
 static GLint up[32], ut[24];
 static GLuint t_near, t_nearz, fbo_near;
 static GLuint t_photo; static int photo_gen_up = -1;   /* the photo page (s23_photo_tex) and the version uploaded */          /* the exact-depth pre-pass target: nearest object / band (colour), its 1/z (depth) */
@@ -374,7 +375,7 @@ int s23_gl_init(void)
                                 "t_near", "t_nearz", "u_near", "u_depth", "u_keep", "t_photo", "u_photo", "t_fog", "u_fog", "u_fogc", "u_seam", "u_filt", "u_aniso", "u_shmax", "u_uvclamp" };   /* (the fog: the author's 0.10, after ours) */
     for (int i = 0; i < 29; i++) up[i] = p_glGetUniformLocation(prog_poly, pn[i]);
     static const char *tn[] = { "t_mix", "t_pal", "t_prio", "u_scale", "u_h", "u_pass", "u_fade", "u_ff", "u_alpha", "u_amask", "u_c12", "u_c13", "u_fcol", "u_ex", "t_band",
-                                "u_nts", "u_ts", "u_td", "u_unused18", "u_unused19", "u_nst", "u_st0", "u_st1", "t_wrap" };
+                                "u_nts", "u_ts", "u_td", "t_half", "u_unused19", "u_nst", "u_st0", "u_st1", "t_wrap" };
     for (int i = 0; i < 24; i++) ut[i] = p_glGetUniformLocation(prog_text, tn[i]);
 
     const uint8_t *texrom; const uint32_t *tm; const uint8_t *tattr;
@@ -391,6 +392,7 @@ int s23_gl_init(void)
     t_pal = texture(GL_RGBA8, 256, 128, GL_BGRA, NULL);
     t_sten = texture(GL_LUMINANCE8_ALPHA8, 512, 256, GL_LUMINANCE_ALPHA, NULL);
     t_mix = texture(GL_LUMINANCE8_ALPHA8, 640, 480, GL_LUMINANCE_ALPHA, NULL);
+    t_half = texture(GL_LUMINANCE8, 640, 480, GL_LUMINANCE, NULL);   /* s23_game.text_checker: the half-see-through text pixels */
     t_band = texture(GL_LUMINANCE8_ALPHA8, 480, 1, GL_LUMINANCE_ALPHA, NULL);
     t_wrap = texture(GL_RGBA8, 480, 2, GL_RGBA, NULL);   /* b->wrap: row 0 the left strip, row 1 the right */
     t_lut = texture(GL_RGB8, 256, 1, GL_RGB, NULL);
@@ -432,7 +434,7 @@ static int fill_vertices(const s23_built *b)
         for (int q = 0; q < wsn && full && !wst; q++) if (p->model == wsl[q]) wst = 1;
         const float stretch = wst ? (320.0f + (float)ex) / 320.0f : 1.0f;   /* (s23_game.h wide_stretch) */
         const int ccl = full ? -ex : cl, ccr = full ? 640 + ex : cr;
-        const float flags = (float)(p->stencil | p->blend << 1 | p->alpha_enabled << 2 | (p->prioverchar & 7) << 3 | (p->boost != 0) << 6 | p->fog << 7 | p->role << 8 | p->flat << 10 | p->nodepth << 11 | (p->solid & 3) << 12 | p->noalpha << 14 | p->nopfade << 15);   /* bits 8-9: s23_game.depth_role; bit 10: a screen-flat polygon (s23_poly.flat: direct, or an immediate at one depth): the 3D texture filter leaves it sharp; bit 11: no depth of its own (s23_poly.nodepth): out of exact depth */   /* bit 7: the author's depth fog (bit 6 is our boost) */
+        const float flags = (float)(p->stencil | p->blend << 1 | p->alpha_enabled << 2 | (p->prioverchar & 7) << 3 | (p->boost != 0) << 6 | p->fog << 7 | p->role << 8 | p->flat << 10 | p->nodepth << 11 | (p->solid & 3) << 12 | p->noalpha << 14 | p->nopfade << 15 | p->sblend << 16);   /* bits 8-9: s23_game.depth_role; bit 10: a screen-flat polygon (s23_poly.flat: direct, or an immediate at one depth): the 3D texture filter leaves it sharp; bit 11: no depth of its own (s23_poly.nodepth): out of exact depth */   /* bit 7: the author's depth fog (bit 6 is our boost) */
         /* the polygon's uv box for the bilinear filters (fs_poly): the first texel and the last one the board shows (texel floor(u) for u
          * inside the box: ceil(max) - 1, a hair of float slack below an exact integer) */
         float bu0 = 1e30f, bv0 = 1e30f, bu1 = -1e30f, bv1 = -1e30f;
@@ -659,6 +661,7 @@ static void text_pass(const s23_built *b, int pass)
       if (ns > 1) p_glUniform4i(ut[22], l->tstretch[1][0], l->tstretch[1][1], l->tstretch[1][2], l->tstretch[1][3]); }
 #undef C4
     bind_tex(0, t_mix); bind_tex(1, t_pal); bind_tex(2, t_prio); bind_tex(3, t_band); bind_tex(4, t_wrap); p_glUniform1i(ut[23], 4);
+    bind_tex(5, t_half); p_glUniform1i(ut[18], 5);   /* (s23_game.text_checker) */
     draw_quad();
 }
 
@@ -674,6 +677,7 @@ unsigned s23_gl_draw(const s23_built *b)
     if (b->fx.fog) { glPixelStorei(GL_UNPACK_ALIGNMENT, 1); bind_tex(0, t_fog); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 256, 32, GL_LUMINANCE, GL_UNSIGNED_BYTE, b->fogtab); }
     if (f->layers & 4) {
         bind_tex(0, t_mix); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 640, 480, GL_LUMINANCE_ALPHA, GL_UNSIGNED_BYTE, b->mix);
+        bind_tex(0, t_half); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 640, 480, GL_LUMINANCE, GL_UNSIGNED_BYTE, b->thalf);
         bind_tex(0, t_band); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 480, 1, GL_LUMINANCE_ALPHA, GL_UNSIGNED_BYTE, b->band); bind_tex(0, t_wrap); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 480, 2, GL_RGBA, GL_UNSIGNED_BYTE, b->wrap);
     }
     glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE); glDisable(GL_SCISSOR_TEST); glDisable(GL_TEXTURE_2D); glDisable(GL_ALPHA_TEST);

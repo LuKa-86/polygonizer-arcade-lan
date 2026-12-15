@@ -19,6 +19,7 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 KIT="${1:?usage: tools/make_arcade_kit.sh <package folder> [<folder with your MAME zips>]}"
 ZIPS="$2"
 STRIP="$(command -v strip || true)"
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) X=.exe ;; *) X= ;; esac   # Linux / macOS: the same package, programs without ".exe"
 mkdir -p "$KIT/games"
 
 # game folder | program in the package | build | zips it needs (space separated)
@@ -47,6 +48,7 @@ GAMES=(
   "Ridge Racer 2|RidgeRacer2.exe|ridgera2/build/r2.exe|ridgera2.zip namcoc74.zip|ridgera2"
   "Panic Park|PanicPark.exe|panicprk/build/panicprk.exe|panicprk.zip namco_asca3a.zip|panicprk"
   "Downhill Bikers|DownhillBikers.exe|downhill/build/downhill.exe|downhill.zip namco_asca3.zip|downhill"
+  "Race On|RaceOn.exe|raceon/build/raceon.exe|raceon.zip namco_asca5.zip|raceon"
   "Starblade|Starblade.exe|starblad/build/cs21.exe|starblad.zip namcoc67.zip namcoc68.zip|starblad"
   "Solvalou|Solvalou.exe|solvalou/build/cs21.exe|solvalou.zip namcoc67.zip namcoc68.zip|solvalou"
   "Air Combat|AirCombat.exe|aircomb/build/cs21.exe|aircomb.zip namcoc67.zip namcoc68.zip|aircomb"
@@ -63,15 +65,17 @@ GAMES=(
 AUTHOR_RELEASE="${AUTHOR_RELEASE:-$ROOT/../download-0.9.3/windows-release}"   # windows-release-<ver>.zip from github.com/spacestate1/namco22-decompile
 for g in "${GAMES[@]}"; do
     IFS='|' read -r folder exe build zips pic <<< "$g"
+    [ -z "$X" ] && { exe="${exe%.exe}"; build="${build%.exe}"; }
     src="$ROOT/$build"; [ "${build#@}" != "$build" ] && src="$AUTHOR_RELEASE/${build#@}"   # @: the author's release
     if [ ! -f "$src" ]; then echo "  $folder: no $src (left out)"; continue; fi
     d="$KIT/games/$folder"; mkdir -p "$d"
-    cp "$src" "$d/$exe"; [ -n "$STRIP" ] && [ "$src" = "$ROOT/$build" ] && "$STRIP" "$d/$exe"   # (ours: the debug symbols are 5-8x the program)
+    cp "$src" "$d/$exe"; [ -n "$STRIP" ] && [ "$src" = "$ROOT/$build" ] && (cd "$d" && "$STRIP" "$exe")   # (from inside the folder: a "'" in its name broke the path for strip.exe)
+    # (ours: the debug symbols are 5-8x the program)
     [ "$folder" = "Prop Cycle" ] && [ -d "$AUTHOR_RELEASE/mesa" ] && cp -r "$AUTHOR_RELEASE/mesa" "$d/"           # its software OpenGL, for a PC without a graphics driver
     # Starblade: its settings, gun calibrated, 1 coin 1 credit -- the program drops a coin on START, so it plays free AND shows its attract
     # mode (the game's own FREE PLAY never leaves the title). Made headless: starblad/build/freeplay.nv; never over a cabinet's own
     [ "$folder" = "Starblade" ] && [ -f "$ROOT/starblad/build/freeplay.nv" ] && [ ! -f "$d/sb21.nv" ] && cp "$ROOT/starblad/build/freeplay.nv" "$d/sb21.nv"
-    [ "$folder" = "Starblade" ] && cp "$ROOT/packaging/starblade/Jump to crash.bat" "$d/"   # replays crash.rec to 10 s before the crash
+    [ "$folder" = "Starblade" ] && [ -n "$X" ] && cp "$ROOT/packaging/starblade/Jump to crash.bat" "$d/"   # replays crash.rec to 10 s before the crash
     [ "$folder" = "Angler King" ] && cp "$ROOT/aking/aking_subtitles.txt" "$d/"   # its English subtitles (read beside the program)
     [ "$folder" = "Crisis Zone" ] && [ -d "$AUTHOR_RELEASE/hotr" ] && mkdir -p "$d/hotr" && cp "$AUTHOR_RELEASE/hotr/README.txt" "$AUTHOR_RELEASE/hotr/crszone.txt" "$d/hotr/"   # gun recoil (Hook of the Reaper)
     cp "$ROOT/launcher/pictures/$pic.bmp" "$d/picture.bmp"
@@ -89,16 +93,21 @@ for g in "${GAMES[@]}"; do
     echo "  $folder: $exe${have:+, roms:$have}"
 done
 
-L="$ROOT/launcher/build/Polygonizer.exe"
+L="$ROOT/launcher/build/Polygonizer$X"
 if [ -f "$L" ]; then
-    cp "$L" "$KIT/"; [ -n "$STRIP" ] && "$STRIP" "$KIT/Polygonizer.exe"
-    rm -rf "$KIT/advanced"; "$KIT/Polygonizer.exe" --write-advanced "$(cygpath -w "$KIT/advanced")"
-    echo "  launcher + advanced\\ ($(ls "$KIT/advanced" | wc -l) .bat files)"
+    cp "$L" "$KIT/"; [ -n "$STRIP" ] && "$STRIP" "$KIT/Polygonizer$X"
+    rm -rf "$KIT/advanced"
+    if [ -n "$X" ]; then "$KIT/Polygonizer.exe" --write-advanced "$(cygpath -w "$KIT/advanced")"; else "$KIT/Polygonizer" --write-advanced "$KIT/advanced"; fi
+    echo "  launcher + advanced/ ($(ls "$KIT/advanced" | wc -l) files)"
 else
-    echo "  (no launcher build: launcher/build/Polygonizer.exe)"
+    echo "  (no launcher build: launcher/build/Polygonizer$X)"
 fi
 cp "$ROOT/packaging/arcade-lan-kit/READ ME.txt" "$KIT/"
-cp "$ROOT/packaging/arcade-lan-kit/Allow through firewall.bat" "$KIT/"   # one Windows Firewall rule per program, run once as administrator
-mkdir -p "$KIT/LAN test"; cp "$ROOT/packaging/arcade-lan-kit/LAN test"/* "$KIT/LAN test/"   # link tests on several real PCs (copied over: never wipes the results folder)
+if [ -n "$X" ]; then
+    cp "$ROOT/packaging/arcade-lan-kit/Allow through firewall.bat" "$KIT/"   # one Windows Firewall rule per program, run once as administrator
+    mkdir -p "$KIT/LAN test"; cp "$ROOT/packaging/arcade-lan-kit/LAN test"/* "$KIT/LAN test/"   # link tests on several real PCs (copied over: never wipes the results folder)
+else
+    cp "$ROOT/packaging/arcade-lan-kit/READ ME FIRST - Linux and macOS.txt" "$KIT/"
+fi
 echo "Package ready: $KIT"
 [ -n "$ZIPS" ] || echo "Put each game's MAME zips in games\\<Game>\\roms (see READ ME.txt)."

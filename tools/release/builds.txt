@@ -1,0 +1,40 @@
+# Every program in the release package: source folder | build folder | extra CMake settings.
+# Used by tools/release/build_all.sh (the Linux and macOS release builds) and tools/release/make_inputs.py.
+# The package itself (which program goes where) is tools/make_arcade_kit.sh's GAMES list.
+tokyowar|tokyowar/build|
+raverace|raverace/build|
+acedriver|acedriver/build|
+victlap|victlap/build|
+tc2|tc2/build|
+cybrcycc|cybrcycc/build|
+cybrcomm|cybrcomm/build|
+adillor|adillor/build|
+alpiner|alpiner/build|
+alpinr2|alpinr2/build|
+alpines|alpines/build|
+airco22|airco22/build|
+aquajet|aquajet/build|
+cybsled|cybsled/build|-DS21_OPM_ORACLE=OFF
+gunwars|gunwars/build|
+rapidrvr|rapidrvr/build|
+finfurl|finfurl/build|
+aking|aking/build|
+motoxgo|motoxgo/build|
+500gp|500gp/build|
+ridgerac|ridgerac/build|
+ridgera2|ridgera2/build|
+panicprk|panicprk/build|
+downhill|downhill/build|
+raceon|raceon/build|
+starblad|starblad/build|-DS21_OPM_ORACLE=OFF
+solvalou|solvalou/build|-DS21_OPM_ORACLE=OFF
+aircomb|aircomb/build|-DS21_OPM_ORACLE=OFF
+driveyes|driveyes/build|-DS21_OPM_ORACLE=OFF
+winrun|winrun/build-winrun|-DS21_OPM_ORACLE=OFF -DWR_SET=winrun
+winrun|winrun/build-winrungp|-DS21_OPM_ORACLE=OFF -DWR_SET=winrungp
+winrun|winrun/build-winrun91|-DS21_OPM_ORACLE=OFF -DWR_SET=winrun91
+crszone|crszone/build|
+dirtdash|dirtdash/build|
+.|build|-DPROPCYCL_DEV_TOOLS=OFF -DPROPCYCL_WERROR=OFF
+timecris|timecris/build|
+launcher|launcher/build|

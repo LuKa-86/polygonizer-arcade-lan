@@ -57,6 +57,10 @@ void s23_render_init(const char *dir)
     for (int c = 0; c < s23_game.npt; c++) {         /* the game's point ROM chip pairs (include/s23_game.h): 3 on Time Crisis 2, 4 on Crisis Zone */
         /* MAME ROM_LOAD32_WORD_SWAP into a big-endian 32-bit region: the "h" chip's 16-bit words are the high halves, byte-swapped */
         ok &= load(dir, s23_game.pt_rom[c][0], h, 0x400000) & load(dir, s23_game.pt_rom[c][1], l, 0x400000);
+        if (s23_game.pt_straight)
+            for (uint32_t k = 0; k < 0x200000; k++)
+                ptrom[c * 0x200000 + k] = (uint32_t)(l[2 * k] << 8 | l[2 * k + 1]) << 16 | (uint32_t)(h[2 * k] << 8 | h[2 * k + 1]);
+        else
         for (uint32_t k = 0; k < 0x200000; k++)
             ptrom[c * 0x200000 + k] = (uint32_t)(h[2 * k + 1] << 8 | h[2 * k]) << 16 | (uint32_t)(l[2 * k + 1] << 8 | l[2 * k]);
     }
@@ -173,12 +177,40 @@ static void project(pvert *v, int vp_size_x, int vp_size_y, float fov)
     v->y = (float)vp_size_y - fov * v->y;
     v->p[0] = 1.0f / v->p[0];
 }
+int s23_vp_front_now = -1;                            /* >= 0: this frame's $S23_VPPRIO mode, set by a game's list hook (Race On!'s select screens: 4) */
+int s23_stencil_checker;                              /* 1 = s23_game.stencil_blend off: the screen-door checker as the game draws it (a game's menu; $S23_STENCILMASK=1) */
+__attribute__((constructor)) static void stencil_env(void) { if (getenv("S23_STENCILMASK")) s23_stencil_checker = 1; }
+/* s23_game.text_checker: the text layer's SCREEN-DOOR checker (2 x 2-pixel cells, alternately drawn and see-through: Race On!'s GAME OVER
+ * plate) smoothed -- a cell whose four neighbours are all the other way is a checker cell: drawn ones keep their pen, see-through ones take
+ * the pen beside them, and all are marked half (thalf: 50% over the picture, both renderers). Off with s23_stencil_checker (the menu). */
+static void text_checker(uint16_t *mix, uint8_t *half)
+{
+    memset(half, 0, 640 * 480);
+    if (!s23_game.text_checker || s23_stencil_checker) return;
+    static uint8_t cell[240][320];                       /* the cells as the game drew them (the fill below must not feed back) */
+    for (int cy = 0; cy < 240; cy++) for (int cx = 0; cx < 320; cx++) cell[cy][cx] = (mix[cy * 2 * 640 + cx * 2] & 0x8000) != 0;
+    #define TC_ON(cx, cy) cell[cy][cx]
+    for (int cy = 1; cy < 239; cy++)
+        for (int cx = 1; cx < 319; cx++) {
+            const int on = TC_ON(cx, cy);
+            if (TC_ON(cx - 1, cy) == on || TC_ON(cx + 1, cy) == on || TC_ON(cx, cy - 1) == on || TC_ON(cx, cy + 1) == on) continue;
+            const uint16_t pen = on ? 0 : mix[cy * 2 * 640 + (cx - 1) * 2];
+            for (int dy = 0; dy < 2; dy++) for (int dx = 0; dx < 2; dx++) {
+                const int k = (cy * 2 + dy) * 640 + cx * 2 + dx;
+                if (!on) mix[k] = pen;
+                half[k] = 1;
+            }
+        }
+    #undef TC_ON
+}
 static void effects(poly *p, int color_for_alpha, int type_bit21, int h, int nofog)
 {
     p->fog = !nofog;                                      /* the bit above the 7-bit palette: no depth fog (Super 22's C-fog gate) */
     p->alpha_enabled = (color_for_alpha & 0x7F) != GFX.alpha_color || type_bit21;
     p->blend = (h >> 10) & 1;
-    p->prioverchar = 2;                                   /* text covered by a polygon is drawn again over it (MAME: 2 for polygons) */
+    { extern int s23_stencil_checker; p->sblend = s23_game.stencil_blend && !s23_stencil_checker && p->stencil; }   /* (s23_game.h stencil_blend: only the mask's
+     * checker parts -- the whole polygon at 50% turned Race On!'s cut-out trees into green boxes and its car glass see-through, the user, 2026-12-09) */
+    p->prioverchar = 2;                                  /* text covered by a polygon is drawn again over it (MAME: 2 for polygons) */
 }
 /* the near plane: MAME's 0.0001; $S23_ZNEAR=<z> tries another (TEST ONLY, Crisis Zone's close-up smoke, crszone/PLAN.md) */
 static float znear(void) { static float z = -1; if (z < 0) { S23_SS_ENV(z); const char *e = getenv("S23_ZNEAR"); z = e ? (float)atof(e) : s23_game.znear > 0.f ? s23_game.znear : 0.0001f; } return z; }
@@ -309,11 +341,12 @@ static int finish(poly *p, const s23_render_entry *e, int hsort, uint32_t polysh
           const int win = e->vp_size_x != 320 || e->vp_size_y != 240 || e->vp_offset_x || e->vp_offset_y;
           if (e->seg != wl_seg) { if (wl_seg >= 0 && wl_segwin) wl_nwin++; wl_seg = e->seg; wl_segwin = 0; }
           if (win) wl_segwin = 1;
-          layer = wl_nwin + win; if (layer > 5) layer = 5;
+          layer = wl == 2 ? win : wl_nwin + win; if (layer > 5) layer = 5;   /* 2: only what is drawn THROUGH a window goes on top (Race On!'s mirror) */
       }
-      if (vm == 4) p->zkey |= (uint32_t)(e->vp_prio & 7) << 25;
-      else if (vm == 5 && (e->vp_prio & 7) == 0) layer = 6;
-      if (vm != 4 && (wl || vm == 5)) p->zkey |= (uint32_t)(7 - layer) << 25; }
+      extern int s23_vp_front_now; const int vmx = s23_vp_front_now >= 0 ? s23_vp_front_now : vm;   /* (a game's list hook: this frame's mode) */
+      if (vmx == 4) p->zkey |= (uint32_t)(e->vp_prio & 7) << 25;
+      else if (vmx == 5 && (e->vp_prio & 7) == 0) layer = 6;
+      if (vmx != 4 && (wl || vmx == 5)) p->zkey |= (uint32_t)(7 - layer) << 25; }
     p->index = (uint32_t)GNPOLY;
     p->vp_size_x = e->vp_size_x; p->vp_size_y = e->vp_size_y; p->vp_offset_x = e->vp_offset_x; p->vp_offset_y = e->vp_offset_y; p->vp_ext_y = e->vp_ext_y;
     p->clip43 = e->clip43;
@@ -363,7 +396,8 @@ static void render_model(const s23_render_entry *e)
         const uint32_t type = data[offs++], h = data[offs++];
         const int cmode = (int)((type & 0x70000000u) >> (s23_game.cmode_shift29 ? 29 : 28));   /* (s23_game.h: 500 GP's jumbotrons) */
         const int tbase = (int)(((type & 0x0F000000u) >> 24) << 12 | (type >> 31) << 16);
-        const int color = (int)((h >> 24) & 0x7F), lmode = (int)((type >> 19) & 3), ne = (int)((type >> 8) & 15), stencil = (int)((h >> 11) & 1);
+        int color = (int)((h >> 24) & 0x7F); const int lmode = (int)((type >> 19) & 3), ne = (int)((type >> 8) & 15), stencil = (int)((h >> 11) & 1);
+        if (s23_game.pal_state46 && e->pal46 && color >= 0x60 && color <= 0x77) color = e->pal46 & 0x7F;   /* (s23_game.h pal_state46) */
         uint32_t polyshift = 0;
         if (type & 0x1000) polyshift = data[offs++];
         uint32_t light = 0, extptr = 0;
@@ -398,6 +432,9 @@ static void render_model(const s23_render_entry *e)
             pv[i].p[3] = 64;
             static const uint8_t shifts[4] = { 24, 16, 8, 0 };
             if (lmode <= 1) pv[i].p[3] = (float)((light >> shifts[i & 3]) & 0xFF);
+            else if (lmode == 2 && s23_game.lmode2_ambient) {     /* (s23_game.h lmode2_ambient) */
+                static int off = -1; if (off < 0) { const char *ev = getenv("S23_LMODE2"); off = ev && *ev == '0'; }
+                if (!off) { float s = e->light_ambient + e->light_power * (float)(light & 0xFFFF) / 256.f; pv[i].p[3] = s < 0 ? 0 : s > 64 ? 64 : s; } }
             else if (lmode == 3) {
                 const uint32_t norm = data[extptr];
                 int32_t nx = s10((norm >> 20) & 0x3FF), ny = s10((norm >> 10) & 0x3FF), nz = s10(norm & 0x3FF);
@@ -504,7 +541,7 @@ static void render_immediate(const s23_render_entry *e)
           (unsigned)q->u[0], (unsigned)q->v[0], (unsigned)q->u[1], (unsigned)q->v[1], (unsigned)q->u[2], (unsigned)q->v[2], (unsigned)q->i[0], (unsigned)q->i[1]); }
     p->blend = (int)((h >> 10) & 1);
     if (p->n >= 3 && finish(p, e, 2, q->zbias, 16, 0xFFFF, 0xFFFE0000u)) {
-        p->stencil = (int)((h >> 11) & 1); p->cmode = 0; p->tbase = 0; p->boost = boost; p->solid = 0; p->uvslack = 0; p->uvhalf = 0.f; p->noalpha = 0; p->nopfade = 0;
+        p->stencil = (int)((h >> 11) & 1); p->sblend = 0; p->cmode = 0; p->tbase = 0; p->boost = boost; p->solid = 0; p->uvslack = 0; p->uvhalf = 0.f; p->noalpha = 0; p->nopfade = 0;
         for (int i = 1; i < ne && i < 4; i++) if (q->z[i] != q->z[0]) p->flat = 0;   /* corners at different depths: 3D (s23_poly.flat) */
         /* THE PHOTO SQUARE of an immediate (Gunmen Wars' diamond graph: u 0x8000-0x8080, v 0xF000-0xF080 -- u bit 15 set, the area starting
          * at u 0, v 0xF000): drawn from the photo page's 128 x 128 player picture, as the team select's model slot. Only that square: the
@@ -552,7 +589,7 @@ static void render_direct(const s23_render_entry *e)
         else if (seg_mode()) p->zkey |= 7u << 25;
         { static int vm = -1; if (vm < 0) { S23_SS_ENV(vm); const char *ev = getenv("S23_VPPRIO"); vm = ev ? atoi(ev) : s23_game.vp_front0 ? 4 : 0; } if (vm == 4 || vm == 5 || s23_game.win_layer) p->zkey |= 7u << 25; }   /* (the direct buffer: behind every model, as before)   /* a direct polygon (the CPU's own buffer, not the command list): with the first stretch -- Panic Park's
                                                    * full-screen backdrop quad (priority 13) came in mid-list and covered the namco logo and the title */
-        p->stencil = 0; p->color_base = d[2] & 0x7F00;
+        p->stencil = 0; p->sblend = 0; p->color_base = d[2] & 0x7F00;
         p->tbase = (d[2] & 0xF) << 12 | ((d[2] >> 7) & 1) << 16;
         p->cmode = (d[2] & 0x70) >> 4;
         p->vp_size_x = e->vp_size_x; p->vp_size_y = e->vp_size_y; p->vp_offset_x = e->vp_offset_x; p->vp_offset_y = e->vp_offset_y; p->vp_ext_y = 0;
@@ -708,10 +745,12 @@ static void span(const poly *p, int y, int x0, int x1, const float *s, const flo
             if ((only < 0 ? (p->blend || p->alpha_enabled) : p->model == only)) { if (!(p->stencil && stencil_lookup(tx, ty))) { const uint32_t c = dest[vx] == 0xFF00FF ? 0 : dest[vx] & 0xFF; dest[vx] = (c + 0x20 > 0xFF ? 0xFF : c + 0x20) * 0x010101u; } }
             continue; }
         if (seamtest) {                                   /* coverage: a stencil cutout is the art's own hole, not a seam -- drawn solid */ dest[vx] = seamtest == 2 ? (uint32_t)(p->entry & 0xFFF) << 12 | ((p->zkey & 0x1FFFFF) >> 9) : (p->zkey & 0xFFFFFF); continue; }   /* 1: depth key; 2: entry << 12 | depth >> 9 */
-        if (p->stencil && stencil_lookup(tx, ty)) continue;
+        int sb = 0;                                       /* a stencil checker texel (s23_poly.sblend): drawn 50% */
+        if (p->stencil) { const int hid = stencil_lookup(tx, ty);
+            if (p->sblend && stencil_lookup(tx + 1, ty) != hid && stencil_lookup(tx, ty + 1) != hid) sb = 1; else if (hid) continue; }
         if ((s23_depth_mode || s23_game.depth_within) && !p->nodepth) {   /* depth_within: within one object only, unless the menu's Depth is on too */
             const int k = oy * 640 + vx, ent = (int)(p->entry & 0x3FFF) + 1, band = (int)(p->zkey >> 21);
-            if (near_pass) { if (p->role != 2 && z > zb[k]) { zb[k] = z; eb[k] = (int16_t)ent; ab[k] = (uint8_t)(band | (p->role == 1) << 7); } continue; }   /* (opaque polygons only; bit 7: role 1) */
+            if (near_pass) { if (p->role != 2 && !sb && z > zb[k]) { zb[k] = z; eb[k] = (int16_t)ent; ab[k] = (uint8_t)(band | (p->role == 1) << 7); } continue; }   /* (opaque polygons only; bit 7: role 1) */
             if (p->role == 2) { if (eb[k] && (ab[k] & 0x80)) continue; }   /* s23_game.depth_role: under the owner, wherever it is nearest */
             else if (p->role == 1 && eb[k] && eb[k] != ent && !(ab[k] & 0x80)) { }   /* an owner is never hidden by another model (the raft's floor sits under the water surface) */
             else if (eb[k] && (ab[k] & 0x7F) == band && (eb[k] != ent ? (s23_depth_mode || s23_game.depth_within >= 2) : s23_game.depth_within) && z < zb[k] * depth_keep) continue;   /* (depth_within: an object's own polygons; the menu: other objects) */   /* another object of this band is CLEARLY nearer */
@@ -741,7 +780,7 @@ static void span(const poly *p, int y, int x0, int x1, const float *s, const flo
         if (rx.pfade && !p->nopfade) { r = r * rx.pr >> 8; g = g * rx.pg >> 8; b = b * rx.pb >> 8; }
         if (rx.fadefactor != 0xFF) { r = (r * rx.fadefactor + rx.fr * rx.fadefactor_inv) >> 8; g = (g * rx.fadefactor + rx.fg * rx.fadefactor_inv) >> 8; b = (b * rx.fadefactor + rx.fb * rx.fadefactor_inv) >> 8; }
         const int use_alpha = rx.alpha != 0xFF && !p->noalpha && (p->alpha_enabled || pen == rx.alpha_pen);
-        if (use_alpha || p->blend) {
+        if (use_alpha || p->blend || sb) {
             const uint32_t dc = dest[vx]; const int dr = dc >> 16 & 0xFF, dg = dc >> 8 & 0xFF, db = dc & 0xFF;
             if (use_alpha) { r = (r * rx.alpha + dr * rx.alpha_inv) >> 8; g = (g * rx.alpha + dg * rx.alpha_inv) >> 8; b = (b * rx.alpha + db * rx.alpha_inv) >> 8; }
             else { r = (r + dr) >> 1; g = (g + dg) >> 1; b = (b + db) >> 1; }
@@ -938,7 +977,7 @@ static void build(s23_built *b)
               { static int vm = -2; if (vm == -2) { const char *ev = getenv("S23_POLYVERTS"); vm = ev ? atoi(ev) : -1; }   /* $S23_POLYVERTS=<model>: its corners (x y z u v) */
                 if (vm >= 0 && q->model == vm) { fprintf(stderr, "[PVERT] %4d n %d", k, q->n); for (int j = 0; j < q->n; j++) { const float w = q->pv[j].p[0] != 0 ? q->pv[j].p[0] : 1.f;
                     fprintf(stderr, "  %.1f,%.1f z%.4g uv %.1f,%.1f", q->pv[j].x, q->pv[j].y, 1.f / w, q->pv[j].p[1] / w, q->pv[j].p[2] / w); } fprintf(stderr, "\n"); } }
-              if (s23_game.photo_page && q->tbase == s23_game.photo_page) { fprintf(stderr, "[PHOTOUV]"); for (int j = 0; j < q->n; j++) { const float w = q->pv[j].p[0] != 0 ? q->pv[j].p[0] : 1.f; fprintf(stderr, " %.0f,%.0f", q->pv[j].p[1] / w, q->pv[j].p[2] / w); } fprintf(stderr, "\n"); }
+              if (s23_game.photo_page && q->tbase == s23_game.photo_page) { fprintf(stderr, "[PHOTOUV]"); for (int j = 0; j < q->n; j++) { const float w = q->pv[j].p[0] != 0 ? q->pv[j].p[0] : 1.f; fprintf(stderr, " %.0f,%.0f@%.0f,%.0f", q->pv[j].p[1] / w, q->pv[j].p[2] / w, q->pv[j].x, q->pv[j].y); } fprintf(stderr, "\n"); }
           } } }
     s23_render_polys += (unsigned long)GNPOLY;
     if (GFX.layers & 4) {
@@ -946,7 +985,8 @@ static void build(s23_built *b)
         memset(b->mix, 0, sizeof b->mix); memset(tpri, 0, sizeof tpri);
         s23_text_layer(fs, b->mix, tpri);
         for (int k = 0; k < 640 * 480; k++) if (tpri[k]) b->mix[k] |= 0x8000; else b->mix[k] = 0;
-        for (int y = 0; y < 480; y++) {                 /* the bands: a row opaque everywhere, coloured by its commonest pen */
+        text_checker(b->mix, b->thalf);
+        for (int y = 0; y < 480; y++) {                 /* the bands:a row opaque everywhere, coloured by its commonest pen */
             const uint16_t *row = &b->mix[y * 640];
             int full = 1; for (int x = 0; x < 640 && full; x++) full = (row[x] & 0x8000) != 0;
             b->band[y] = 0;
@@ -1117,7 +1157,9 @@ void s23_soft_raster(const s23_built *b, uint32_t *rgba)
     memset(pri, 0, sizeof pri);
     if ((f->layers & 4) && !seamtest) {
         for (int k = 0; k < 640 * 480; k++) { mix[k] = b->mix[k] & 0x7FFF; pri[k] = (b->mix[k] & 0x8000) ? 4 : 0; }
-        s23_text_mix(&b->fs, rgba, mix, pri, 4);
+        { static uint32_t under[640 * 480]; memcpy(under, rgba, sizeof under);   /* (s23_game.text_checker: the half pixels 50% over the picture) */
+          s23_text_mix(&b->fs, rgba, mix, pri, 4);
+          for (int k = 0; k < 640 * 480; k++) if (b->thalf[k] && pri[k] == 4) rgba[k] = ((rgba[k] & 0xFEFEFE) >> 1) + ((under[k] & 0xFEFEFE) >> 1); }
         { static long tf = -2; static int tx, ty; extern uint32_t rr_frame; if (tf == -2) { const char *e = getenv("S23_TEXTPEN"); tf = -1; if (e && sscanf(e, "%ld:%d,%d", &tf, &tx, &ty) != 3) tf = -1; }   /* debug: $S23_TEXTPEN=frame:x,y */
           if (tf >= 0 && (long)rr_frame >= tf && (long)rr_frame < tf + 3) fprintf(stderr, "[TPEN] f%u %d,%d mix %04X pri %d rgb %06X\n", rr_frame, tx, ty, b->mix[ty * 640 + tx], pri[ty * 640 + tx], (unsigned)(rgba[ty * 640 + tx] & 0xFFFFFF)); }
     }
@@ -1143,7 +1185,9 @@ void s23_soft_raster(const s23_built *b, uint32_t *rgba)
     soft_sprites(b, sp, b->fs.nspr, rgba);                  /* the nearest: over the polygons and under the text */
     if (f->layers & 4) {
         for (int k = 0; k < 640 * 480; k++) if (pri[k] == 6 && !(b->mix[k] & 0x8000)) pri[k] = 0;   /* a "6" with no text pixel under it draws nothing */
-        s23_text_mix(&b->fs, rgba, mix, pri, 6);
+        { static uint32_t under[640 * 480]; memcpy(under, rgba, sizeof under);
+          s23_text_mix(&b->fs, rgba, mix, pri, 6);
+          for (int k = 0; k < 640 * 480; k++) if (b->thalf[k] && pri[k] == 6) rgba[k] = ((rgba[k] & 0xFEFEFE) >> 1) + ((under[k] & 0xFEFEFE) >> 1); }
     }
     for (int i = 0; i < b->fs.list.nrect && i < S23_RECTS; i++) {   /* a game's own rectangles (s23_game.list_hook) */
         const s23_rect *r = &b->fs.list.rect[i];

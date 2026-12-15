@@ -1,0 +1,96 @@
+# The Linux and macOS packages of a release. Started by hand (Actions > Release builds > Run workflow, or
+#   gh workflow run release.yml -f tag=<tag>)
+# once the DRAFT release <tag> holds build-inputs.tar.xz (tools/release/make_inputs.py: the translated programs, made from the ROMs on
+# the Windows build PC; never in git, and removed from the release before it is published). Each job builds every game, puts the
+# package together with tools/make_arcade_kit.sh and attaches it to the draft.
+name: Release builds
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "The draft release's tag"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            name: linux-x86_64
+            jobs: 3
+          - os: macos-14
+            name: macos-arm64
+            jobs: 2
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 340
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+      PKG: Polygonizer-${{ inputs.tag }}-${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools and libraries (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev zlib1g-dev libgl-dev xvfb
+
+      - name: Tools and libraries (macOS)
+        if: runner.os == 'macOS'
+        run: brew install sdl2 pkg-config
+
+      - name: The translated programs (private bundle on the draft release)
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern build-inputs.tar.xz --dir "$RUNNER_TEMP"
+          mkdir -p "$RUNNER_TEMP/bundle" && tar -xJf "$RUNNER_TEMP/build-inputs.tar.xz" -C "$RUNNER_TEMP/bundle"
+          rm "$RUNNER_TEMP/build-inputs.tar.xz"
+
+      - name: Build every game and the launcher
+        run: JOBS=${{ matrix.jobs }} bash tools/release/build_all.sh "$RUNNER_TEMP/bundle"
+
+      - name: The package
+        run: bash tools/make_arcade_kit.sh "$RUNNER_TEMP/$PKG/Polygonizer"
+
+      - name: SDL2 inside the package (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          K="$RUNNER_TEMP/$PKG/Polygonizer"; mkdir -p "$K/lib"
+          SDL="$(brew --prefix sdl2)/lib/libSDL2-2.0.0.dylib"
+          cp "$SDL" "$K/lib/"; chmod u+w "$K/lib/libSDL2-2.0.0.dylib"
+          install_name_tool -id @rpath/libSDL2-2.0.0.dylib "$K/lib/libSDL2-2.0.0.dylib"
+          codesign -f -s - "$K/lib/libSDL2-2.0.0.dylib"
+          for f in "$K/Polygonizer" "$K"/games/*/*; do
+            [ -f "$f" ] && file "$f" | grep -q Mach-O || continue
+            old="$(otool -L "$f" | awk '/libSDL2/ {print $1}')"
+            [ -n "$old" ] && install_name_tool -change "$old" @rpath/libSDL2-2.0.0.dylib "$f"
+            if [ "$f" = "$K/Polygonizer" ]; then r=@executable_path/lib; else r=@executable_path/../../lib; fi
+            install_name_tool -add_rpath "$r" "$f"
+            codesign -f -s - "$f"
+          done
+          otool -L "$K/Polygonizer" | head -5
+
+      - name: Check the launcher starts (Linux, a virtual screen)
+        if: runner.os == 'Linux'
+        run: |
+          cd "$RUNNER_TEMP/$PKG/Polygonizer"
+          xvfb-run -s "-screen 0 1600x900x24" ./Polygonizer --shot "$RUNNER_TEMP/launcher-shot.bmp" || true
+          ls -l "$RUNNER_TEMP/launcher-shot.bmp" && cat launcher.log && rm -f launcher.log launcher.cfg
+
+      - name: Launcher picture (for checking)
+        if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: launcher-shot-${{ matrix.name }}
+          path: ${{ runner.temp }}/launcher-shot.bmp
+          if-no-files-found: ignore
+
+      - name: Attach to the draft release
+        run: |
+          cd "$RUNNER_TEMP/$PKG" && tar -czf "$RUNNER_TEMP/$PKG.tar.gz" Polygonizer
+          gh release upload "$TAG" "$RUNNER_TEMP/$PKG.tar.gz" --repo "$GITHUB_REPOSITORY" --clobber
+          cat build-results.txt

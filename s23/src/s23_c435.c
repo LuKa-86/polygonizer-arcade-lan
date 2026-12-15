@@ -38,7 +38,7 @@ static struct {
 static int16_t matrices[256][9];
 static int32_t vectors[256][3], light_vector[3], spv[3];
 static int16_t spm[9];
-static uint16_t absolute_priority, model_blend_factor, light_power, light_ambient, scaling;
+static uint16_t absolute_priority, model_blend_factor, light_power, light_ambient, scaling, pal46;
 static uint32_t vp_set_at, null_at;             /* window_memory: (frame + 1) * 256 + stretch of the last viewport state sent before any null model, of the last null model */
 static int32_t zoff; static uint16_t vp_prio;     /* state type 9's depth (words 15-16, s23_game.zoff_state); the viewport state's word 3 (s23_game.vp_front0) */
 static int16_t tx, ty;
@@ -118,6 +118,7 @@ void s23_c435_list_done(void)                     /* the list is complete: a win
 {
     if (s23_game.vp_win_scene && win_first >= 0 && win_cur == s23_render_cur) win_to_full(&s23_render[s23_render_cur], win_full_fov, 0x27);
     win_first = -1;
+    pal46 = 0;                                     /* the next frame starts without a car paint (Race On!'s NamCam logo, palette 0x77, took the last car's) */
     if (s23_game.vp_sticky_win) sticky_windows(&s23_render[s23_render_cur]);
     { static long vm = -2; if (vm == -2) { const char *e = getenv("S23_VPMODEL"); vm = e ? atol(e) : -1; }   /* debug: $S23_VPMODEL=model -- its viewport in each finished list */
       if (vm >= 0) { const s23_render_list *l = &s23_render[s23_render_cur];
@@ -332,6 +333,7 @@ static void render_model(void)                    /* 8: a model of the point ROM
     e->mirror_x = (b[0] >> 13) & 1;
     e->model_blend_factor = model_blend_factor;
     e->tx = (b[0] & 0x200) ? tx : 0; e->ty = (b[0] & 0x200) ? ty : 0;
+    e->pal46 = pal46;
     memcpy(e->m, getm(b[size - 1]), sizeof e->m);
     memcpy(e->v, getv(b[size]), sizeof e->v);
     memcpy(e->light_vector, light_vector, sizeof e->light_vector);
@@ -389,6 +391,7 @@ void s23_c435_pio(uint16_t w)
           if (a >= 0 && (long)rr_frame >= a && (long)rr_frame <= b) { fprintf(stderr, "[ST] f%u %04X", rr_frame, h); for (int i = 1; i <= (h & 0xFF) && i < 64; i++) fprintf(stderr, " %04X", c435.buffer[i]); fprintf(stderr, "\n"); } }
         switch (h & 0x3F00) {
         case 0x0000: case 0x0600:                  /* MAME: unknown state-set types 4.0 / 4.6 */
+            if ((h & 0x3F00) == 0x0600) pal46 = c435.buffer[1];   /* 4.6 = Race On!'s car paint palette (s23_game.pal_state46) */
             { static int lg = -1; if (lg < 0) lg = getenv("S23_UNKLOG") != NULL;   /* $S23_UNKLOG: every 4.0 / 4.6 write (TEST ONLY, GitHub #54) */
               if (lg) fprintf(stderr, "[UNK4] f%u %04X %04X\n", rr_frame, h, c435.buffer[1]); }
             break;

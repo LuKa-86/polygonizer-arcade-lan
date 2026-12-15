@@ -1,10 +1,8 @@
-# The package's launcher, "Polygonizer.exe" (Windows only): src/launcher.c. Built like the games, in MSYS2 MINGW64:
+# The package's launcher, "Polygonizer" (Polygonizer.exe on Windows): src/launcher.c. Windows: built like the games, in MSYS2 MINGW64:
 #   cmake -S launcher -B launcher/build -G Ninja -DCMAKE_BUILD_TYPE=Release && ninja -C launcher/build
+# Linux / macOS: the same commands with SDL2 installed (apt install libsdl2-dev, or brew install sdl2).
 cmake_minimum_required(VERSION 3.16)
-project(arcade_lan_launcher C RC)
-if(NOT WIN32)
-  message(FATAL_ERROR "the launcher is for Windows")
-endif()
+project(arcade_lan_launcher C)
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
@@ -12,9 +10,18 @@ set(CMAKE_C_STANDARD 11)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(SDL2 REQUIRED sdl2)
 include_directories(${SDL2_INCLUDE_DIRS})
-add_link_options(-mwindows -static-libgcc -static)
-add_executable(launcher src/launcher.c src/launcher.rc)
-set_source_files_properties(src/launcher.rc PROPERTIES OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/launcher.ico)   # a new icon rebuilds the .rc
+if(WIN32)
+  enable_language(RC)
+  add_link_options(-mwindows -static-libgcc -static)
+  add_executable(launcher src/launcher.c src/launcher.rc)
+  set_source_files_properties(src/launcher.rc PROPERTIES OBJECT_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/src/launcher.ico)   # a new icon rebuilds the .rc
+  target_link_libraries(launcher ${SDL2_STATIC_LDFLAGS} opengl32 iphlpapi ws2_32)
+else()
+  set(CMAKE_C_EXTENSIONS ON)                       # POSIX calls (fork, setenv, realpath, getifaddrs)
+  find_package(OpenGL REQUIRED)
+  add_executable(launcher src/launcher.c)
+  target_link_directories(launcher PRIVATE ${SDL2_LIBRARY_DIRS})
+  target_link_libraries(launcher ${SDL2_LIBRARIES} OpenGL::GL m)
+endif()
 set_target_properties(launcher PROPERTIES OUTPUT_NAME "Polygonizer")
 target_compile_options(launcher PRIVATE -Wall -Wno-unused-function -Wno-misleading-indentation -Wno-format-truncation)
-target_link_libraries(launcher ${SDL2_STATIC_LDFLAGS} opengl32 iphlpapi ws2_32)
