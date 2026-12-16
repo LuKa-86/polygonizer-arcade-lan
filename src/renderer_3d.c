@@ -66,7 +66,14 @@ extern double g_bake_texels;   /* engine/tex_bake.c */
 /* g_perf_enabled now lives with the engine's timer (engine/quad_gl.c). */
 static double rperf(void) { return eng_now(); }
 
+#ifdef __APPLE__
+#include <OpenGL/gl.h>
+#ifndef APIENTRY
+#define APIENTRY
+#endif
+#else
 #include <GL/gl.h>
+#endif
 #include <math.h>
 #include <stdlib.h>
 #include <stdio.h>

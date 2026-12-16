@@ -25,7 +25,14 @@
 #include "rr_dsp.h"
 #include "rr_video.h"
 #include "rr_gl.h"
+#ifdef __APPLE__
+#include <OpenGL/gl.h>
+#ifndef APIENTRY
+#define APIENTRY
+#endif
+#else
 #include <GL/gl.h>
+#endif
 #include "rr_scene.h"
 #include "rr_lift_rt.h"
 #include "lift_cpu.h"

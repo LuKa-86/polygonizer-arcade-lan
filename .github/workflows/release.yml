@@ -42,7 +42,11 @@ jobs:
 
       - name: Tools and libraries (macOS)
         if: runner.os == 'macOS'
-        run: brew install sdl2 pkg-config
+        # GCC, as on Windows and Linux: the game builds stop on any other compiler (the translated code uses computed labels and
+        # statement expressions); macOS's own cc is clang.
+        run: |
+          brew install sdl2 pkg-config gcc
+          echo "CC=$(ls "$(brew --prefix)"/bin/gcc-[0-9]* | sort -V | tail -1)" >> "$GITHUB_ENV"
 
       - name: The translated programs (private bundle on the draft release)
         run: |
@@ -91,6 +95,6 @@ jobs:
 
       - name: Attach to the draft release
         run: |
-          cd "$RUNNER_TEMP/$PKG" && tar -czf "$RUNNER_TEMP/$PKG.tar.gz" Polygonizer
+          tar -czf "$RUNNER_TEMP/$PKG.tar.gz" -C "$RUNNER_TEMP/$PKG" Polygonizer
           gh release upload "$TAG" "$RUNNER_TEMP/$PKG.tar.gz" --repo "$GITHUB_REPOSITORY" --clobber
           cat build-results.txt

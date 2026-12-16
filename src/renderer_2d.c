@@ -6,7 +6,14 @@
  * Text palette base from videomix[0x1B]
  */
 #include "propcycl.h"
+#ifdef __APPLE__
+#include <OpenGL/gl.h>
+#ifndef APIENTRY
+#define APIENTRY
+#endif
+#else
 #include <GL/gl.h>
+#endif
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>

@@ -9,7 +9,14 @@
 #include "screenshot.h"
 #include "fog_hw.h"
 
+#ifdef __APPLE__
+#include <OpenGL/gl.h>
+#ifndef APIENTRY
+#define APIENTRY
+#endif
+#else
 #include <GL/gl.h>
+#endif
 #include <zlib.h>
 #include <stdio.h>
 #include <stdlib.h>

@@ -63,7 +63,14 @@ static void geodump_cb(const geo_quad *q, void *user)
 void framedump_render(geo_quad_cb cb, void *user);
 #include "trace.h"
 #include <SDL2/SDL.h>
+#ifdef __APPLE__
+#include <OpenGL/gl.h>
+#ifndef APIENTRY
+#define APIENTRY
+#endif
+#else
 #include <GL/gl.h>
+#endif
 #include <stdlib.h>
 #include <signal.h>
 #include "eng_vsync.h"
