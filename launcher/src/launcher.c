@@ -1189,6 +1189,14 @@ static void draw(int W, int H, SDL_Window *win)
         const float maxs = NGAMES * step - 8 * k > lh ? NGAMES * step - 8 * k - lh : 0;
         static float scroll; static int shown_sel = -1, dragging;
         if (nk_input_is_mouse_hovering_rect(in, list) && in->mouse.scroll_delta.y != 0) scroll -= in->mouse.scroll_delta.y * step * 0.6f;
+        /* a finger (a touch screen: SDL sends it as the mouse) or the mouse dragged on the list scrolls it, as on a phone; past a small
+         * move it is a drag, and the row under the finger is not chosen when it lets go */
+        static float grab_y, grab_scroll; static int grab, flung;
+        const int held = in->mouse.buttons[NK_BUTTON_LEFT].down, was_flung = flung;
+        if (held && !grab && !dragging && nk_input_has_mouse_click_down_in_rect(in, NK_BUTTON_LEFT, list, nk_true)) { grab = 1; grab_y = in->mouse.pos.y; grab_scroll = scroll; }
+        if (!held) grab = flung = 0;
+        if (grab && !flung && (in->mouse.pos.y - grab_y > 12 * k || grab_y - in->mouse.pos.y > 12 * k)) flung = 1;
+        if (grab && flung) scroll = grab_scroll - (in->mouse.pos.y - grab_y);
         if (sel_game != shown_sel) {                                         /* moved by the keys / a pad (or a hover): into view */
             if (top + sel_game * step - scroll < top) scroll = sel_game * step;
             if (top + sel_game * step + rowh - scroll > bottom) scroll = sel_game * step + rowh - lh;
@@ -1210,8 +1218,8 @@ static void draw(int W, int H, SDL_Window *win)
             struct nk_rect r = nk_rect(pad, top + i * step - scroll, lw - pad, rowh);
             if (r.y + r.h < top || r.y > bottom) continue;                   /* scrolled out of the list */
             const bool in_list = nk_input_is_mouse_hovering_rect(in, list) && !dragging;
-            if (in_list && nk_input_is_mouse_hovering_rect(in, r) && in->mouse.delta.x + in->mouse.delta.y != 0) { if (sel_game != i) sel_mode = 0; sel_game = i; shown_sel = i; focus = 0; }
-            if (in_list && nk_input_mouse_clicked(in, NK_BUTTON_LEFT, r)) { sel_game = i; shown_sel = i; focus = 1; sel_mode = 0; }
+            if (in_list && !flung && nk_input_is_mouse_hovering_rect(in, r) && in->mouse.delta.x + in->mouse.delta.y != 0) { if (sel_game != i) sel_mode = 0; sel_game = i; shown_sel = i; focus = 0; }
+            if (in_list && !was_flung && nk_input_mouse_clicked(in, NK_BUTTON_LEFT, r)) { sel_game = i; shown_sel = i; focus = 1; sel_mode = 0; }
             const bool s = i == sel_game;
             nk_fill_rect(cb, r, 8 * k, s ? C_SEL : C_PANEL);                 /* chosen: one surface step up and the amber bar */
             if (s) nk_fill_rect(cb, nk_rect(r.x, r.y + 16 * k, 4 * k, r.h - 32 * k), 2 * k, focus == 0 ? amber_now() : C_DIM);
@@ -1342,6 +1350,13 @@ static void draw(int W, int H, SDL_Window *win)
             if (nk_input_mouse_clicked(in, NK_BUTTON_LEFT, r)) { sel_set = i; act(SDLK_RETURN, win); }
         }
         if (hints[sel_set][0]) text(cb, f_small, pad + 24 * k, y + SET_N * (rowh + 8 * k) + 12 * k, no_stop(hints[sel_set]), C_SEC);   /* under the rows */
+    } else if (screen == SC_RUNNING) {                   /* until the game's window is up: the menu does not sit frozen meanwhile */
+        static const char *dots[4] = { "", ".", "..", "..." };
+        char b[200]; snprintf(b, sizeof b, "Starting %s", games[run_game].name);
+        const float x = W / 2.0f - tw(f_title, b) / 2;                      /* centred without the dots, so it stays still as they grow */
+        strcat(b, dots[(SDL_GetTicks64() - run_since) / 400 % 4]);
+        text(cb, f_title, x, H * 0.38f, b, C_TEXT);
+        text_c(cb, f_mid, W / 2.0f, H * 0.38f + 80 * k, games[run_game].m[run_mode].label, C_AMBER);
     } else if (screen == SC_COUNTDOWN || screen == SC_RESTART) {
         const game_t *g = &games[S.auto_game >= 0 ? S.auto_game : 0];
         const int left = (int)((count_until > SDL_GetTicks64() ? count_until - SDL_GetTicks64() : 0) + 999) / 1000;
@@ -1474,6 +1489,7 @@ int main(int argc, char **argv)
     fonts((float)H);
     load_pictures();
     for (int i = 0; i < SDL_NumJoysticks(); i++) if (SDL_IsGameController(i)) SDL_GameControllerOpen(i);
+    if (!shot) take_focus(win);           /* in front from the start: Windows keeps the taskbar over a full-screen window without the focus */
 
     if (want_auto && S.auto_game >= 0) { screen = SC_COUNTDOWN; count_until = SDL_GetTicks64() + (Uint64)S.delay * 1000; sel_game = S.auto_game; }
     else if (want_auto) logm("--auto, but no automatic start is set: the menu");
@@ -1538,8 +1554,7 @@ int main(int argc, char **argv)
                     else screen = SC_MENU;
                 }
             }
-            SDL_Delay(100);
-            continue;
+            if (!(SDL_GetWindowFlags(win) & SDL_WINDOW_SHOWN)) { SDL_Delay(100); continue; }   /* still shown: draw the Starting screen */
         }
         if (!shot) screen_follow(win);
         SDL_GetWindowSize(win, &W, &H);
