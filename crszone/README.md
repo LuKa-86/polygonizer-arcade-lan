@@ -1,5 +1,7 @@
 # Crisis Zone for PC
 
+> Namco, 1999 · System 23 · 1 cabinet · [player's guide](../docs/GUIDE.md)
+
 Namco's 1999 arcade light-gun shooter **Crisis Zone** (System 23 Evolution 2), rebuilt to run natively on a PC on the same System 23 host
 as Time Crisis 2 (`../tc2`): the game's own programs -- the MIPS main CPU, the H8 sub CPU and the I/O board's H8 -- are translated to C,
 and the hardware around them is our own code. Nothing interprets ROM code; MAME was used only as a reference.
