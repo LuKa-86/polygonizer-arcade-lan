@@ -48,6 +48,7 @@ jobs:
           # SDL2's CMake/pkg-config files ask for SDL2main, which Homebrew's SDL2 does not ship (macOS needs none): an empty one
           echo 'void polygonizer_no_sdl2main(void) {}' > "$RUNNER_TEMP/m.c" && cc -c "$RUNNER_TEMP/m.c" -o "$RUNNER_TEMP/m.o"
           [ -e "$(brew --prefix)/lib/libSDL2main.a" ] || ar rcs "$(brew --prefix)/lib/libSDL2main.a" "$RUNNER_TEMP/m.o"
+          echo "LIBRARY_PATH=$(brew --prefix)/lib" >> "$GITHUB_ENV"   # -lSDL2main: the linker does not search Homebrew's lib by itself
 
       - name: The translated programs (private bundle on the draft release)
         run: |
