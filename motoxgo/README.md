@@ -1,6 +1,6 @@
 # Motocross Go! for PC
 
-> Namco, 1997 · System 23 · 1 cabinet · [player's guide](../docs/GUIDE.md)
+> Namco, 1997 · System 23 · links up to 4 cabinets · [player's guide](../docs/GUIDE.md)
 
 Namco's 1997 arcade motocross game **Motocross Go!** (System 23), rebuilt to run natively on a PC on this fork's shared System 23 host
 (`../s23`, with Angler King, Gunmen Wars, Panic Park, Downhill Bikers...): the game's own programs -- the MIPS main CPU, the H8
