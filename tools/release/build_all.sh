@@ -19,6 +19,9 @@ while IFS= read -r p; do
     mkdir -p "$ROOT/$(dirname "$p")"; [ -e "$ROOT/$p" ] || : > "$ROOT/$p"
     touch -t 200101010000 "$ROOT/$p"; n=$((n + 1))
 done < "$IN/placeholders.txt"
+# Every other file of the checkout is dated 2001 too, so no input of a translation step can look newer than its output (the
+# first GitHub build re-translated twelve games, with only the checkout's dates to go on). Sources still compile: no object exists yet.
+find "$ROOT" -path "$ROOT/.git" -prune -o -type f ! -path '*/gen/*' -exec touch -t 200101020000 {} +
 find "$ROOT" -path "$ROOT/.git" -prune -o -path '*/gen/*' -type f -exec touch {} +
 echo "bundle in place: $n stand-ins"
 
@@ -33,6 +36,9 @@ while IFS='|' read -r src bdir opts; do
     else
         echo "FAILED  $bdir" | tee -a "$ROOT/build-results.txt"; bad=$((bad + 1))
         grep -m8 -E 'error|Error|undefined reference|ld: ' "$ROOT/$bdir.log" | cut -c1-300 | sed 's/^/        /' | tee -a "$ROOT/build-results.txt"
+        # why Make wanted to remake a translated file (it never should: see the dates above)
+        ( cd "$ROOT/$bdir" && make -n -d 2>/dev/null | grep -E "is newer than target|does not exist" | grep '/gen/' | sort -u | head -6 ) \
+            | cut -c1-300 | sed 's/^/        why: /' | tee -a "$ROOT/build-results.txt"
     fi
 done < "$ROOT/tools/release/builds.txt"
 echo "$ok built, $bad failed"

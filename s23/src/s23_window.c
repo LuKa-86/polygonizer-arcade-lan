@@ -143,7 +143,9 @@ int s23_window_open(int scale, int fullscreen)
       fprintf(stderr, "[HOST] power: asked out of power throttling, 1 ms timers, above-normal priority\n"); }
 #endif
 
+#ifdef SDL_HINT_WINDOWS_DPI_AWARENESS                  /* (SDL 2.24 and later; Ubuntu 22.04 has 2.0.20) */
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");      /* real pixels on a scaled Windows desktop, as engine/win_startup.c */
+#endif
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMECONTROLLER) != 0) { fprintf(stderr, "[HOST] SDL: %s\n", SDL_GetError()); return 0; }
     { void s23_audio_open(void); s23_audio_open(); }                  /* the C352 (src/s23_audio.c) */
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);

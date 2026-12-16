@@ -1456,7 +1456,9 @@ int main(int argc, char **argv)
     if (S.auto_game >= 0 && !shot) run_key_set(true);   /* auto start on: the Windows entry points at this program (a renamed or moved package) */
 
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0");
+#ifdef SDL_HINT_WINDOWS_DPI_AWARENESS                  /* (SDL 2.24 and later; Ubuntu 22.04 has 2.0.20) */
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");    /* real pixels on a scaled Windows desktop, as the games */
+#endif
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) { fail_box(SDL_GetError()); return 1; }
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     SDL_DisplayMode dm; SDL_GetDesktopDisplayMode(0, &dm);

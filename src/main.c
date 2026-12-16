@@ -530,7 +530,9 @@ int main(int argc, char* argv[]) {
     }
     /* Report real pixel sizes; without this Windows stretches the window by
      * the display scaling (150% turns 1280x960 into 1920x1440). */
+#ifdef SDL_HINT_WINDOWS_DPI_AWARENESS                  /* (SDL 2.24 and later; Ubuntu 22.04 has 2.0.20) */
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
+#endif
 #endif
     /* Install signal handlers BEFORE any SDL/GL state exists so we always
      * have a clean shutdown path. */
