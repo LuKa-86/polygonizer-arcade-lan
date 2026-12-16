@@ -1,5 +1,7 @@
 # nmn-server
 
+> Online-play server (not needed for cabinets) · see the [main README](../README.md)
+
 ONE lobby + relay server for the online play of every game in this tree -- Rave Racer, Tokyo Wars, Cyber Sled, and the ones
 that follow -- many rooms of different games at once on one UDP port. Protocol: NMN2, `../docs/NETPLAY.md`. It also speaks
 Rave Racer's old RRN1 (`../raverace/NETPLAY.md`) and puts those players in the same Rave Racer rooms as new ones (bridged),
