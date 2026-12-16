@@ -20,6 +20,7 @@
 
 <p align="center">
   <a href="#download"><b>Download</b></a> &nbsp;·&nbsp;
+  <a href="docs/GUIDE.md"><b>Player's guide</b></a> &nbsp;·&nbsp;
   <a href="#the-games">The games</a> &nbsp;·&nbsp;
   <a href="#setting-up">Setting up</a> &nbsp;·&nbsp;
   <a href="#the-cabinet-link-all-new-in-this-fork">Cabinet link</a> &nbsp;·&nbsp;
@@ -75,6 +76,9 @@ each with the launcher and every game.
 Unpack it, put each game's MAME ROM zips in `games/<Game>/roms` (the package's `READ ME.txt` lists them), and start
 `Polygonizer`. The Linux and Mac packages are built on GitHub's own build machines and have not yet been played on
 real Linux or Mac hardware: reports are welcome on the [issues page](https://github.com/LuKa-86/polygonizer-arcade-lan/issues).
+
+**New to it? Read the [player's guide](docs/GUIDE.md)**: the launcher and its settings, party modes (2 or 4 players
+on one PC), linking cabinets, every page of the in-game menu, and what to do when something goes wrong.
 
 ## Highlights
 
@@ -137,7 +141,7 @@ Every game is grouped by its board, oldest board first, then sorted by name.
   <tr><td><b>Cyber Sled</b></td><td>1993</td><td><img src="https://img.shields.io/badge/link-2-1f6feb?style=flat-square" alt="Link: 2"></td><td><img src="https://img.shields.io/badge/original_project-6e7681?style=flat-square" alt="From the original project"></td><td>Hover-tank battles; the cabinet link is new (the original links only online)</td></tr>
   <tr><td><b>Driver's Eyes</b></td><td>1990</td><td><sub>1 cabinet, 3 screens</sub></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>Formula racing across three monitors from one PC</td></tr>
   <tr><td><b>Solvalou</b></td><td>1991</td><td><sub>1 cabinet</sub></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>Xevious in 3D, with the deluxe cabinet's overhead panel and light bar</td></tr>
-  <tr><td><b>Starblade</b></td><td>1991</td><td><sub>1 cabinet</sub></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>Space-battle gun game, with cabinet lamps and vibration</td></tr>
+  <tr><td><b>Starblade</b></td><td>1991</td><td><sub>1 cabinet</sub></td><td><img src="https://img.shields.io/badge/original_project-6e7681?style=flat-square" alt="From the original project"></td><td>Space-battle gun game. Extra here: the cabinet's lamps and vibration, the CRT-and-mirror screen filter, glass glare and screen shape</td></tr>
   <tr><td><b>Winning Run</b></td><td>1988</td><td><sub>1 cabinet</sub></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>Namco's first polygon racer</td></tr>
   <tr><td><b>Winning Run '91</b></td><td>1991</td><td><img src="https://img.shields.io/badge/link-linked-1f6feb?style=flat-square" alt="Link: linked"></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>Formula racing</td></tr>
   <tr><td><b>Winning Run Suzuka Grand Prix</b></td><td>1989</td><td><img src="https://img.shields.io/badge/link-linked-1f6feb?style=flat-square" alt="Link: linked"></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>Formula racing at Suzuka</td></tr>
@@ -148,9 +152,9 @@ Every game is grouped by its board, oldest board first, then sorted by name.
   <tr><td><b>Cyber Cycles</b></td><td>1995</td><td><img src="https://img.shields.io/badge/link-up_to_4-1f6feb?style=flat-square" alt="Link: up to 4"></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>Motorbike racing</td></tr>
   <tr><td><b>Rave Racer</b></td><td>1995</td><td><img src="https://img.shields.io/badge/link-up_to_4-1f6feb?style=flat-square" alt="Link: up to 4"></td><td><img src="https://img.shields.io/badge/original_project-6e7681?style=flat-square" alt="From the original project"></td><td>Linked races</td></tr>
   <tr><td><b>Ridge Racer</b></td><td>1993</td><td><sub>1 cabinet</sub></td><td><img src="https://img.shields.io/badge/PantaRei1983-8957e5?style=flat-square" alt="From PantaRei1983's fork"></td><td>The first Ridge Racer</td></tr>
-  <tr><td><b>Ridge Racer 2</b></td><td>1994</td><td><img src="https://img.shields.io/badge/link-up_to_4-1f6feb?style=flat-square" alt="Link: up to 4"></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>Two extra camera views</td></tr>
+  <tr><td><b>Ridge Racer 2</b></td><td>1994</td><td><img src="https://img.shields.io/badge/link-up_to_4-1f6feb?style=flat-square" alt="Link: up to 4"></td><td><img src="https://img.shields.io/badge/original_project-6e7681?style=flat-square" alt="From the original project"></td><td>Extra here: two more camera views, the cabinet link and party modes</td></tr>
   <tr><th colspan="5" align="left"><br>Super System 22 <sub>· 1995 to 1997 · 10 games</sub></th></tr>
-  <tr><td><b>Air Combat 22</b></td><td>1995</td><td><sub>1 cabinet</sub></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>Jet-fighter missions</td></tr>
+  <tr><td><b>Air Combat 22</b></td><td>1995</td><td><sub>1 cabinet</sub></td><td><img src="https://img.shields.io/badge/original_project-6e7681?style=flat-square" alt="From the original project"></td><td>Jet-fighter missions; this package uses its own port</td></tr>
   <tr><td><b>Alpine Racer</b></td><td>1995</td><td><sub>1 cabinet</sub></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>Skiing; builds from any of MAME's sets</td></tr>
   <tr><td><b>Alpine Racer 2</b></td><td>1996</td><td><img src="https://img.shields.io/badge/link-2-1f6feb?style=flat-square" alt="Link: 2"></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>Head-to-head races, party mode</td></tr>
   <tr><td><b>Alpine Surfer</b></td><td>1996</td><td><sub>1 cabinet</sub></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>Snowboarding</td></tr>
@@ -567,6 +571,36 @@ of `gunwars.cfg`); the game's **Network** page in its Esc menu edits them. The l
   demo shows in 4:3.
 - Linux and macOS: new in 0.12.0 and not yet played on real hardware (built on GitHub's build machines
   only). Race On!'s NamCam photo is Windows only for now. macOS: Apple Silicon only, and the programs are not signed.
+
+## What's in this repository
+
+<details>
+<summary><b>Show the map of the folders</b></summary>
+
+GitHub's file list shows, beside each folder, the last change made in it; this table says what each folder *is*.
+Every game lives in its own folder named after its MAME set, with its own build (`CMakeLists.txt`), its own code
+(`src/`) and the translated arcade program (`gen/`, made from your ROMs at build time and never stored here).
+
+| Folder | What it is |
+|---|---|
+| `launcher/` | The launcher, `Polygonizer`: the game list, ways to play, settings, starting at power-on |
+| `engine/` | The shared Super System 22 engine: graphics, sound chips, input, menus, the cabinet link |
+| `s23/` | The shared System 23 engine (Time Crisis II and the System 23 / Super System 23 games) |
+| `src/`, `include/`, `CMakeLists.txt` | **Prop Cycle**, the original project's first game, kept at the top as it always was |
+| `aircomb/` `cybsled/` `driveyes/` `solvalou/` `starblad/` `winrun/` | System 21: Air Combat, Cyber Sled, Driver's Eyes, Solvalou, Starblade, Winning Run (all three versions) |
+| `ridgerac/` `ridgera2/` `raverace/` `acedriver/` `victlap/` `cybrcomm/` `cybrcycc/` | System 22: Ridge Racer, Ridge Racer 2, Rave Racer, Ace Driver, Victory Lap, Cyber Commando, Cyber Cycles |
+| `tokyowar/` `alpiner/` `alpinr2/` `alpines/` `aquajet/` `airco22/` `adillor/` `dirtdash/` `timecris/` | Super System 22: Tokyo Wars, Alpine Racer, Alpine Racer 2, Alpine Surfer, Aqua Jet, Air Combat 22, Armadillo Racing, Dirt Dash, Time Crisis |
+| `finfurl/` `rapidrvr/` | Gorgon: Final Furlong, Rapid River |
+| `tc2/` `crszone/` `gunwars/` `motoxgo/` `panicprk/` `downhill/` | System 23: Time Crisis II, Crisis Zone, Gunmen Wars, Motocross Go!, Panic Park, Downhill Bikers |
+| `500gp/` `aking/` `raceon/` | Super System 23: 500 GP, Angler King, Race On! |
+| `tools/` | The translators that turn the arcade programs into C (`tools/gen/`), the package maker, release scripts |
+| `packaging/` | What goes in the download: the READ MEs, firewall helper, LAN test, Linux desktop files |
+| `docs/` | The [player's guide](docs/GUIDE.md), link details, ROM lists, pictures for this page |
+| `server/` | The original project's online-play server (not needed for cabinets or LAN play) |
+| `third_party/` | Nuklear, the small library that draws the menus |
+| `build.sh`, `build-windows.sh`, `install-deps.sh`, `launch.sh` | The original project's build and start scripts for Prop Cycle |
+
+</details>
 
 ## Building
 <details>
