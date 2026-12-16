@@ -42,3 +42,4 @@ while IFS='|' read -r src bdir opts; do
     fi
 done < "$ROOT/tools/release/builds.txt"
 echo "$ok built, $bad failed"
+[ "$bad" -eq 0 ]   # ponytail: any failure stops the job before the upload; a package missing games needs its notes changed by hand first

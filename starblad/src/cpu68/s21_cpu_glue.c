@@ -14,6 +14,10 @@
 #endif
 #include <windows.h>
 #else
+#if defined(__APPLE__) && !defined(_XOPEN_SOURCE)
+#define _XOPEN_SOURCE 600   /* macOS hides its (deprecated) ucontext calls without it */
+#define _DARWIN_C_SOURCE    /* ...and _XOPEN_SOURCE alone would hide the rest (MAP_ANONYMOUS) */
+#endif
 #include <ucontext.h>
 #include <sys/mman.h>
 #endif

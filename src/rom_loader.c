@@ -174,6 +174,9 @@ static bool load_sprite_rom(const char* dir) {
 #else
 #include <sys/mman.h>
 #endif
+#if !defined(_WIN32) && !defined(MAP_FIXED_NOREPLACE)
+#define MAP_FIXED_NOREPLACE MAP_FIXED   /* Linux-only flag; on macOS the low address is reserved, the map fails and the game goes on as with PROPCYCL_NO_ROMMAP */
+#endif
 static bool map_rom_at_zero(void) {
 #ifdef _WIN32
     /* Same idea as the mmap below: put the ROM image at its own 68K

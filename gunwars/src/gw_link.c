@@ -45,6 +45,7 @@ typedef SOCKET sock_t;
 #include <sys/select.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
+#include <pthread.h>
 #include <netdb.h>
 typedef int sock_t;
 #define BAD_SOCK (-1)
