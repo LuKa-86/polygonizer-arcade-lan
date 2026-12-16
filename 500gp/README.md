@@ -1,5 +1,7 @@
 # 500 GP (Namco, 1998) — Super System 23
 
+> Namco, 1998 · Super System 23 · links up to 4 cabinets · [player's guide](../docs/GUIDE.md)
+
 A port of 500 GP to the System 23 host in `../s23`. The game program (R4650 MIPS) is translated from **your** ROM with Ghidra:
 the lifted C (`gen/gp500_lifted_*.c`) and every ROM-derived file stay out of the repository.
 The two H8 programs (the sub-CPU and the FCA-1 I/O board) are translated at build time.
