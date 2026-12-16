@@ -1,5 +1,7 @@
 # Time Crisis 2 for PC
 
+> Namco, 1997 · System 23 · twin cabinet (two linked sides) · [player's guide](../docs/GUIDE.md)
+
 Namco's 1997 arcade light-gun shooter **Time Crisis II** (System 23), rebuilt to run natively on a PC: the game's own programs
 -- the MIPS main CPU, the H8 sound / sub CPU and the gun I/O board's H8 -- are translated to C, and the hardware around them
 (the 3D chips, the text layer, the C352 sound chip, the JVS link, the light gun) is our own code. Nothing interprets ROM code;
