@@ -98,7 +98,8 @@ static bool load_pointrom(const char *dir)
 bool rr_dsp_init(const char *dir)
 {
     if (!load_pointrom(dir)) return false;
-    m = calloc(1, sizeof *m);
+    static c71_t m_state;                              /* static, not the heap: inside the save states' range (engine/eng_savestate.c) */
+    m = &m_state; memset(m, 0, sizeof *m);
     if (!m) return false;
     c71_load_builtin_bios(m);                          /* the DSP's BIOS is built in (engine/c25/c71_bios.c): no c71.bin to find */
     m->poly = g_rr.poly;

@@ -134,6 +134,7 @@ uint8_t g_lift_cov[0x200000];                /* gen/: which instructions have ru
 void (*rr_read_probe)(uint32_t, int);          /* (the trace build links lift_env.c's weak hook: Windows needs a definition) */
 #endif
 uint32_t g_lift_pc;                          /* gen/: the instruction last started (LIFT_LAST_PC) */
+static void __attribute__((constructor)) lift_pc_src(void) { extern uint32_t *rr_pc_src; rr_pc_src = &g_lift_pc; }   /* save states read the running instruction here (gen/: LIFT_LAST_PC) */
 static void ac_frame(long n)
 {
     { static long pf = -2; static unsigned pa, pv; if (pf == -2) { pf = -1; const char *e = getenv("AC_POKE"); if (e) sscanf(e, "%ld:%x:%x", &pf, &pa, &pv); }

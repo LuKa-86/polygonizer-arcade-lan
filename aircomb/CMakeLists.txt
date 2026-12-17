@@ -6,6 +6,7 @@
 # shared runtime used unchanged. Variants: plain (the game) and RR_TRACE (the trace oracle of tools/t3_run.sh).
 cmake_minimum_required(VERSION 3.16)
 project(cybsled C)
+include(${CMAKE_CURRENT_SOURCE_DIR}/../packaging/windows/version.cmake)   # publisher and version details (Windows)
 if(EXISTS ${CMAKE_CURRENT_LIST_DIR}/src/snd/s21_ym.cpp AND NOT WIN32)   # DEV only: the ymfm oracle (src/snd, opm_gate / S21_OPM_ORACLE); the game is all C
   enable_language(CXX)
 endif()
@@ -59,7 +60,7 @@ function(s21_cpu_unit N base variant)
   set_source_files_properties(${ENG}/lift_cpu.c ${ENG}/lift_env.c TARGET_DIRECTORY ${lib} PROPERTIES COMPILE_OPTIONS "-Dgetenv=s21_unit_getenv")
   set(keep ${CMAKE_CURRENT_BINARY_DIR}/keep_${N}.txt)
   set(syms "")
-  foreach(s reset run halted reg sr set_frame traps env_init env_active hooks pc set_crash_hook)
+  foreach(s reset run halted reg sr set_frame traps env_init env_active hooks pc set_crash_hook ss_ok ss_resume)
     string(APPEND syms "s21_cpu${N}_${s}\n")
   endforeach()
   file(WRITE ${keep} "${syms}")
@@ -117,13 +118,15 @@ else()
   set(CS21_GL_LIB OpenGL::GL)
   set(CS21_SYS_LIB "")
 endif()
-add_executable(cs21 ${HOST_ROMZIP} ${CS21_GL_SRC} ${CS}/src/host/cs21_main.c ${CS}/src/link/s21_lanlink.c ${CS}/src/host/s21_glutil.c ${CS}/src/host/s21_input.c ${CS}/src/host/s21_cabinet.c ${CS}/src/host/s21_rec.c ${ENG}/twin_stick.c ${CS}/src/host/s21_debug_page.c ${ENG}/eng_net_ui.c ${HOST_ENG} ${BOARD}
-                    ${s21u_game_0_O} ${s21u_game_1_O})
+add_executable(cs21 ${HOST_ROMZIP} ${CS21_GL_SRC} ${CS}/src/host/cs21_main.c ${CS}/src/link/s21_lanlink.c ${CS}/src/host/s21_glutil.c ${CS}/src/host/s21_input.c ${CS}/src/host/s21_cabinet.c ${CS}/src/host/s21_rec.c ${ENG}/twin_stick.c ${CS}/src/host/s21_debug_page.c ${ENG}/eng_net_ui.c ${HOST_ENG} ${ENG}/eng_savestate.c ${ENG}/eng_ss_begin.c ${BOARD})
 set_source_files_properties(${s21u_game_0_O} ${s21u_game_1_O} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
 add_dependencies(cs21 s21u_game_0_unit s21u_game_1_unit)
 target_compile_definitions(cs21 PRIVATE S21_WITH_HOST)
 target_include_directories(cs21 PRIVATE ${CS}/src/board ${CS}/src/cpu68 ${CS}/src/host ${ENG} ${MODINC} ${SDL2_INCLUDE_DIRS})
-target_link_libraries(cs21 s21_video ${SDL2_LIBRARIES} ${CS21_GL_LIB} ZLIB::ZLIB ${CS21_SYS_LIB} m)
+set_source_files_properties(${ENG}/eng_savestate.c TARGET_DIRECTORY cs21 PROPERTIES COMPILE_DEFINITIONS ENG_SS_NO_RR)
+# SAVE STATES (engine/eng_savestate.c): the machine's static data is what lies between eng_ss_begin.c (above, after the PC's side) and
+# eng_ss_end.c, linked LAST of the machine's libraries -- SDL and the C library after it, outside the saved range
+target_link_libraries(cs21 ${s21u_game_0_O} ${s21u_game_1_O} s21_video)   # (the 68000 units as link items: after the begin marker, not first)
 foreach(m dsp snd io)                                  # the other builders' modules: a library target s21_<m> in src/<m>/CMakeLists.txt
   if(EXISTS ${CS}/src/${m}/CMakeLists.txt AND NOT TARGET s21_${m})
     add_subdirectory(${CS}/src/${m} ${CMAKE_CURRENT_BINARY_DIR}/${m})
@@ -140,6 +143,8 @@ foreach(m dsp snd io)                                  # the other builders' mod
     message(STATUS "cs21: no ${m} module -- stand-in")
   endif()
 endforeach()
+add_library(s21_ss_end STATIC ${ENG}/eng_ss_end.c)
+target_link_libraries(cs21 s21_sched s21_ss_end ${SDL2_LIBRARIES} ${CS21_GL_LIB} ZLIB::ZLIB ${CS21_SYS_LIB} m)   # (after the machine: see above)
 
 # the trace oracle (dev): both lifted programs built with RR_TRACE + engine/lift_env.c, no window (tools/t3_run.sh)
 if(S21_DEV_TRACE)

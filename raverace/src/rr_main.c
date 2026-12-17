@@ -300,8 +300,15 @@ static void debug_boundary(void)
     fprintf(stderr, "[DEBUG] \"%s\" installed in the mode task at frame %u\n", d->name, frame);
 }
 
+/* SAVE STATES (engine/eng_savestate.c): after a load the picture's caches were built from the old state */
+static void rr_after_load(void)
+{
+    void tex_bake_drop_all(void);
+    if (gl_ok) tex_bake_drop_all();
+}
 void rr_tick(void)
 {
+    { void eng_ss_tick_point(void); eng_ss_tick_point(); }   /* save states: saved / loaded here */
     rd_budget_out();
     rr_budget = polls_per_frame / SLICES;
     if (rr_in_irq) { rr_budget = 1000; return; }      /* finish the handler first */
@@ -800,6 +807,16 @@ int main(int argc, char **argv)
     rr_call_push(0xFFFFFFFEu);                  /* bottom of the shadow stack */
     { extern void rd_init(void); rd_init(); }   /* readable-C replacements (src/rd) */
     if (g_link_mute) rr_audio_set_volume(0);
+    { extern void *eng_ss_jb[5]; extern int eng_ss_jb_set; extern uint32_t *rr_pc_src; void rr_ss_resume(uint32_t), eng_ss_keep(void *, size_t);
+      extern void (*eng_ss_hint)(const char *, int), (*eng_ss_after_load)(void); int eng_ss_supported(void);
+      void eng_ss_ui_save(void), eng_ss_ui_load(void); extern void (*rr_ui_state_save)(void), (*rr_ui_state_load)(void);
+      eng_ss_hint = rr_ui_set_hint; eng_ss_after_load = rr_after_load;
+      if (windowed && eng_ss_supported() && !link_host_on()) { rr_ui_state_save = eng_ss_ui_save; rr_ui_state_load = eng_ss_ui_load; }   /* not while linked */
+      eng_ss_keep(&windowed, sizeof windowed); eng_ss_keep(&gl_ok, sizeof gl_ok); eng_ss_keep(&shot_every, sizeof shot_every);
+      eng_ss_keep(&max_frames, sizeof max_frames);   /* this run's own switches: a load leaves them */
+      if (__builtin_setjmp(eng_ss_jb)) rr_ss_resume(*rr_pc_src);   /* a loaded save state: carries on where it was saved (never returns) */
+      eng_ss_jb_set = 1; }
+    link_host_find_off = g_rr_game->no_link;
     link_host_gather(title, windowed ? SDL_GL_GetCurrentWindow() : NULL, windowed ? rr_ui_set_hint : NULL, windowed ? rr_host_message : NULL);   /* the cabinets start together, as boards switched on together */
     g_rr_game->entry();                         /* entry_reset (this game's reset PC): never returns */
     fprintf(stderr, "[RR] entry_reset returned?!\n");

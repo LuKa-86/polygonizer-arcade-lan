@@ -220,6 +220,13 @@ static void ramp(int *v, int dec, int inc)
 static s21_inputs cur = { .mcub = 0xFF, .mcuc = 0xFF, .mcuh = 0xFF, .dsw = 0xFF, .an = { 0xFF, 0x00, 0x80, 0x00, 0xFF, 0xFF, 0xFF, 0xFF }, .dial = { 0xFF, 0xFF, 0xFF, 0xFF } };   /* DSW 0xFF: centre screen, 2M PCM (MAME's defaults) */
 
 /* move an axis toward a target at the keyboard's 16 counts a frame (MAME's PORT_KEYDELTA(16) for these ports) */
+/* STICK TURN SPEED (Controls): how fast a gamepad stick can turn the wheel -- the cabinet's wheel has weight, a stick does not.
+ * Instant = as before; saved as stick_turn in the controls cfg. */
+static const struct { const char *name; int frames; } turn_levels[] = { { "Instant", 0 }, { "Wheel-like", 12 }, { "Heavy", 22 } };
+#define TURN_N 3
+static int turn_level = -1;
+static int turn_get(void) { if (turn_level < 0) { turn_level = eng_cfg_int("stick_turn", 1); if (turn_level < 0 || turn_level >= TURN_N) turn_level = 1; } return turn_level; }
+static void turn_set(int l) { turn_level = l; eng_cfg_set_int("stick_turn", l); fprintf(stderr, "[INPUT] stick turn speed = %s (saved)\n", turn_levels[l].name); }
 static void toward(int *v, int t) { if (*v < t) *v = *v + 16 > t ? t : *v + 16; else if (*v > t) *v = *v - 16 < t ? t : *v - 16; }
 
 static const uint8_t gear_code[7] = { 0xF, 0xA, 0x9, 0xE, 0xD, 0x6, 0x5 };   /* N, 1 .. 6 */
@@ -235,7 +242,10 @@ void s21_input_update(void)
     bool dig; const double st = ts_lever(TS_L_LEFT, TS_L_RIGHT, &dig);
     int on = 0; const double rw = raw_turn(&on);
     if (on) wheel = 0x80 + (int)lround(rw * 0x7F);
-    else if (!dig && st != 0) wheel = 0x80 + (int)lround(st * 0x7F);
+    else if (!dig && st != 0) {                     /* the stick: toward it, at most Stick turn speed's step a frame */
+        const int t = 0x80 + (int)lround(st * 0x7F), fr = turn_levels[turn_get()].frames, step = fr ? (0x7F + fr - 1) / fr : 0x100;
+        wheel = t > wheel + step ? wheel + step : t < wheel - step ? wheel - step : t;
+    }
     else if (dig && st < 0) wheel = wheel - 10 < 0 ? 0 : wheel - 10;
     else if (dig && st > 0) wheel = wheel + 10 > 0xFF ? 0xFF : wheel + 10;
     else toward(&wheel, 0x80);
@@ -316,7 +326,7 @@ void s21_input_neutral(void)
 }
 
 /* the Controls page: every control (twin_stick.c), the axis deadzone, the Test switch, the wheel and pedals, a reset */
-enum { P_DEADZONE = CS_NCTL, P_TEST, P_RESET, P_WHEEL, P_N = P_WHEEL + 3 };   /* the wheel, gas and brake of a raw wheel set */
+enum { P_DEADZONE = CS_NCTL, P_TURN, P_TEST, P_RESET, P_WHEEL, P_N = P_WHEEL + 3 };   /* the wheel, gas and brake of a raw wheel set */
 static int nrows(void) { return P_N; }
 static bool has_value(int r) { return r != P_RESET; }
 static bool capture_cb(const SDL_Event *e, void *u) { (void)u; return ts_capture_event(e); }
@@ -325,6 +335,7 @@ static void text(int r, char *l, size_t ln, char *v, size_t vn)
     if (r < CS_NCTL) { snprintf(l, ln, "%s", ts_label(r)); ts_value_text(r, v, vn); return; }
     switch (r) {
     case P_DEADZONE: snprintf(l, ln, "Stick deadzone"); snprintf(v, vn, "%d%%", ts_deadzone()); break;
+    case P_TURN: snprintf(l, ln, "Stick turn speed"); snprintf(v, vn, "%s", turn_levels[turn_get()].name); break;
     case P_TEST: snprintf(l, ln, "Test switch"); snprintf(v, vn, "%s", test_on ? "ON" : "OFF"); break;
     case P_RESET: snprintf(l, ln, "Reset all controls"); snprintf(v, vn, "Enter: every row above back to its defaults"); break;
     default: {
@@ -345,8 +356,9 @@ static void change(int r, int dir)
     }
     switch (r) {
     case P_DEADZONE: { int v = ts_deadzone() + (dir ? dir : 1) * 5; if (!dir && v > 50) v = 0; ts_set_deadzone(v); break; }   /* Enter cycles */
+    case P_TURN: { const int c = turn_get(), lv = dir < 0 ? c - 1 : dir > 0 ? c + 1 : (c + 1) % TURN_N; if (lv >= 0 && lv < TURN_N) turn_set(lv); break; }
     case P_TEST: test_on = !test_on; fprintf(stderr, "[INPUT] test switch %s\n", test_on ? "ON" : "OFF"); break;
-    case P_RESET: if (dir == 0) for (int c = 0; c < CS_NCTL; c++) ts_change(c, +1); break;
+    case P_RESET: if (dir == 0) { for (int c = 0; c < CS_NCTL; c++) ts_change(c, +1); if (turn_get() != 1) turn_set(1); } break;
     default: {
         const int w = r - P_WHEEL;
         rawbind *b = w == 0 ? &b_turn : w == 1 ? &b_gas : &b_brake;

@@ -150,6 +150,11 @@ static void wav_header(FILE *f, uint32_t frames)
 
 bool rr_audio_init(const char *dir)
 {
+    { void eng_ss_keep(void *, size_t);                 /* save states: the C352 (chip) is the machine's and is saved; the PC's side here is not */
+      eng_ss_keep(&dev, sizeof dev); eng_ss_keep((void *)&r_head, sizeof r_head); eng_ss_keep((void *)&r_tail, sizeof r_tail);
+      eng_ss_keep((void *)&primed, sizeof primed); eng_ss_keep(&ready, sizeof ready); eng_ss_keep(&dump, sizeof dump);
+      eng_ss_keep(&g_volume, sizeof g_volume); eng_ss_keep(&g_out_gain, sizeof g_out_gain); eng_ss_keep(ring, sizeof ring);
+      eng_ss_keep(&rs_pos, sizeof rs_pos); eng_ss_keep(rs_prev, sizeof rs_prev); }
     const rr_wave_t *w = g_rr_game->wav;
     wave = calloc(1, 0x400000);
     for (int i = 0; i < 4; i++) {

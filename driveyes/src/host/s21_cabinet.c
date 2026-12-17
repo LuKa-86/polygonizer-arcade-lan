@@ -72,7 +72,7 @@ static void notes(void (*line)(const char *fmt, ...))
     line("Screen joins: a bar where the screens meet, for three windows on one monitor.");
     line("Changes here reach all three screens.");
 }
-static const eng_ui_page page = { "Cabinet", 640, 170, 26, nrows, NULL, enabled, text, change, notes, 60 };
+static const eng_ui_page page = { NULL, 640, 170, 26, nrows, NULL, enabled, text, change, notes, 60 };
 const eng_ui_page *s21_cabinet_page(void) { return &page; }
 
 /* THE MESH: the picture's rectangle as a grid, bent by the shape; the picture and the CRT mask are drawn on it so they bend together.

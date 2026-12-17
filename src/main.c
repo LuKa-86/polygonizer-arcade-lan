@@ -1185,6 +1185,8 @@ int main(int argc, char* argv[]) {
                     case SDLK_l:
                         renderer3d_toggle_level_view();
                         break;
+                    case SDLK_F5: { void eng_ss_ui_save(void); eng_ss_ui_save(); } break;   /* save states (File > Save / Load state) */
+                    case SDLK_F4: { void eng_ss_ui_load(void); eng_ss_ui_load(); } break;
                     case SDLK_F9:
                         /* Toggle the flight recorder without opening the
                          * menu -- a player chasing a spot needs to arm this
@@ -1560,6 +1562,8 @@ int main(int argc, char* argv[]) {
              * it in a single frame on resume. See src/input.c. */
             { extern void input_pedal_step(void); input_pedal_step(); }
             { extern void snd_sweep_tick(void); snd_sweep_tick(); }
+            { int eng_ss_point(int, int, uint32_t, uint32_t);   /* SAVE STATES (engine/eng_savestate.c): saved / loaded here, before the */
+              eng_ss_point(1, 1, g_sys.frame_count, 0); }     /* frame runs -- a load replaces the memory and this frame goes on from it */
             double _t=perf_now(); game_frame(); g_perf_game += perf_now()-_t;  /* frame_count incremented below */
             { extern void flight_rec_tick(void);      flight_rec_tick();
               extern void flight_replay_report(void); flight_replay_report(); }

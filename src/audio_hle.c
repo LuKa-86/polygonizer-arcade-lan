@@ -45,7 +45,7 @@ static SDL_SpinLock   g_voice_lock;
  * M37710 sound MCU running pr1data.8k (include/m37710.h). Until that core
  * works nothing writes these registers and the chip renders silence -- which
  * is correct, and is what was asked for in place of a recording. */
-static c352_t         g_chip;
+static c352_t         g_chip;                    /* (save states: saved -- the machine's; the locks below are kept by a load) */
 static uint8_t       *g_wave;          /* 16MB sample space, or NULL */
 static bool           g_chip_ready;
 static bool           g_chip_on;
@@ -422,6 +422,9 @@ static void wav_patch_header_at_exit(void)
 
 void audio_hle_init(const char *sounds_dir, const char *rom_dir)
 {
+    { void eng_ss_keep(void *, size_t);   /* save states: the C352 and the voices are saved, the audio thread's locks stay as they are */
+      eng_ss_keep(&g_chip_lock, sizeof g_chip_lock); eng_ss_keep(&g_voice_lock, sizeof g_voice_lock);
+      eng_ss_keep(g_cfifo, sizeof g_cfifo); eng_ss_keep(&g_cfifo_n, sizeof g_cfifo_n); eng_ss_keep(&g_cfifo_frac, sizeof g_cfifo_frac); }   /* (and the samples queued for it) */
     if (!sounds_dir) sounds_dir = "sounds";
 
     for (size_t i = 0; i < sizeof(SFX_DEFS) / sizeof(SFX_DEFS[0]); i++) {

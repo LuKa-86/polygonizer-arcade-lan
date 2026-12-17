@@ -146,7 +146,7 @@ static void cfg_read(char *side, char *host, size_t hn, unsigned *lport, unsigne
                        "# port: the same number on both PCs. wait: seconds to wait at power-on for the other cabinet (then it plays alone).\n"
                        "# lights: the link lights (off, bottom-left, bottom-centre, bottom-right, top-left, top-centre, top-right)\n"
                        "# record: on keeps the last played session's inputs as tc2_last.rec (to replay a problem), off keeps none\n"
-                       "link=off\nside=left\naddress=auto\nport=23000\nwait=60\nlights=bottom-left\nrecord=on\n");
+                       "link=off\nside=left\naddress=auto\nport=23000\nwait=60\nlights=bottom-left\nrecord=off\n");
             fclose(f);
         }
         return;
@@ -183,15 +183,15 @@ static void lights_read(void)
     }
     fclose(f);
 }
-/* SESSION RECORDINGS (as the other games' link.cfg record=): record= in tc2_link.cfg -- on (the default) keeps tc2_last.rec, off none */
+/* SESSION RECORDINGS (as the other games' link.cfg record=): record= in tc2_link.cfg -- on keeps tc2_last.rec, off (the default) none */
 int s23_c422_record(void)
 {
     FILE *f = fopen(getenv("S23_CABINET_DIR") ? "../tc2_link.cfg" : "tc2_link.cfg", "r");
-    if (!f) return 1;
-    char line[256]; int on = 1;
+    if (!f) return 0;
+    char line[256]; int on = 0;
     while (fgets(line, sizeof line, f)) {
         char k[64], v[64];
-        if (line[0] != '#' && sscanf(line, " %63[^= ] = %63s", k, v) == 2 && !strcmp(k, "record")) on = strcmp(v, "off") != 0;
+        if (line[0] != '#' && sscanf(line, " %63[^= ] = %63s", k, v) == 2 && !strcmp(k, "record")) on = !strcmp(v, "on");
     }
     fclose(f);
     return on;

@@ -17,3 +17,5 @@ foreach(f src/s23_cpu.c src/s23_mem.c src/s23_ctl.c src/s23_chips.c src/s23_scre
   list(APPEND S23_HOST_SRC ${S23_HOST_DIR}/${f})
 endforeach()
 set(S23_HOST_INCLUDE ${S23_HOST_DIR}/include ${S23_HOST_DIR}/src ${S23_HOST_DIR}/src/eng)
+
+include(${CMAKE_CURRENT_LIST_DIR}/../packaging/windows/version.cmake)   # publisher and version details on each Windows program

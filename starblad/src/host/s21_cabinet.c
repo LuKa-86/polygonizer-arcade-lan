@@ -30,7 +30,7 @@ static const char *const keys[NROWS] = { "sb_hide_pointer", "sb_lamp_flashes", "
 static const char *const labels[NROWS] = { "Mouse pointer", "Lamp flashes", "Vibration", "Screen shape", "Shape strength",
                                            "Screen filter", "Glass glare" };
 static const int lo[NROWS] = { 0, 0, 0, 0, 1, 0, 0 }, hi[NROWS] = { 1, 1, 1, 2, 5, 3, 1 };
-static int val[NROWS] = { 1, 1, 1, 0, 3, 0, 0 };   /* defaults: pointer hidden, lamps and vibration on, a flat clean screen */
+static int val[NROWS] = { 1, 1, 1, 2, 2, 3, 1 };   /* defaults: pointer hidden, lamps and vibration on, the cabinet's screen -- concave (strength 2), CRT + mirror, glass glare */
 static const char *const shapes[] = { "Flat", "Curved (bulges out)", "Concave (depth)" };
 static const char *const filters[] = { "None", "CRT", "Plastic mirror", "CRT + mirror" };
 
@@ -66,7 +66,7 @@ static void notes(void (*line)(const char *fmt, ...))
     line("Lamps and seat shaker as the game drives them: flash, red hit glow, rumble.");
     line("Shape, filter and glare mix freely; concave sets the picture back.");
 }
-static const eng_ui_page page = { "Cabinet", 640, 170, 26, nrows, NULL, enabled, text, change, notes, 60 };
+static const eng_ui_page page = { NULL, 640, 170, 26, nrows, NULL, enabled, text, change, notes, 60 };
 const eng_ui_page *s21_cabinet_page(void) { return &page; }
 
 static void rumble(bool go)

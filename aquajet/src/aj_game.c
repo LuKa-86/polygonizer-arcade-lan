@@ -89,6 +89,7 @@ static const ss22_input_game input = {
     { "Enter, then press the new key (Esc cancels)", "Down / X: lean back", "Pad: stick steers, right trigger = throttle, left trigger = lean forward, B = lean back" },
     ss22_snd_inputs,
     IN_TEST, IN_SERVICE,
+    .stick_turn = 1,                        /* Stick turn speed: Wheel-like (the cabinet steers with a wheel / handlebar) */
 };
 
 static const ss22_press_name presses[] = { {"coin", IN_COIN}, {"start", IN_START}, {"service", IN_SERVICE}, {"test", IN_TEST} };
@@ -115,6 +116,7 @@ static void autoplay(long n, uint16_t *p, unsigned *wheel, unsigned *pedal1, uns
 
 uint8_t g_lift_cov[0x200000];                /* gen/: which instructions have run (LIFT_LAST_PC) */
 uint32_t g_lift_pc;                          /* gen/: the instruction last started (LIFT_LAST_PC) */
+static void __attribute__((constructor)) lift_pc_src(void) { extern uint32_t *rr_pc_src; rr_pc_src = &g_lift_pc; }   /* save states read the running instruction here (gen/: LIFT_LAST_PC) */
 static void aj_frame(long n)
 {
     { static int on = -1; if (on < 0) on = getenv("AJ_PCLOG") != NULL;      /* AJ_PCLOG=1: where the 68K is at each frame's end */

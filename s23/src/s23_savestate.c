@@ -33,11 +33,11 @@ void s23_render_wait_idle(void);
 int rr_ss_cont(uint32_t *cont);
 extern int rr_ss_resumed; extern uint32_t rr_ss_after_irq;
 
-jmp_buf s23_ss_jb;
+void *s23_ss_jb[5];                  /* __builtin_setjmp / __builtin_longjmp: Windows' longjmp unwinds the lifted C frames, which can crash */
 int s23_ss_jb_set;
 uint32_t s23_ss_resume_pc;
 
-#define MAGIC "S23SAVE2"
+#define MAGIC "S23SAVE4"
 static uint8_t *const sec_lo[2] = { (uint8_t *)s23_ss_data_begin, (uint8_t *)s23_ss_bss_begin };
 static uint8_t *const sec_hi[2] = { (uint8_t *)s23_ss_data_end, (uint8_t *)s23_ss_bss_end };
 
@@ -93,6 +93,17 @@ static int in_map(const region *r, int n, uint64_t v)
     return 0;
 }
 
+/* the program's own image (Windows: its base and SizeOfImage), for the load's pointer rule */
+static void image_range(uint64_t *lo, uint64_t *hi)
+{
+#ifdef _WIN32
+    const uint8_t *b = (const uint8_t *)GetModuleHandleA(NULL);
+    const uint32_t pe = *(const uint32_t *)(b + 0x3C);
+    *lo = (uint64_t)(uintptr_t)b; *hi = *lo + *(const uint32_t *)(b + pe + 24 + 56);
+#else
+    *lo = *hi = 0;
+#endif
+}
 static int wr(FILE *f, const void *p, size_t n) { return fwrite(p, 1, n, f) == n; }
 static int rd(FILE *f, void *p, size_t n) { return fread(p, 1, n, f) == n; }
 
@@ -105,7 +116,9 @@ static void save(const char *path)
     uint64_t len[2] = { (uint64_t)(sec_hi[0] - sec_lo[0]), (uint64_t)(sec_hi[1] - sec_lo[1]) };
     uint32_t cont = 0; rr_ss_cont(&cont);
     uint32_t hdr[4] = { (uint32_t)nr, (uint32_t)nenv, rr_frame, cont };
-    int ok = wr(f, MAGIC, 8) && wr(f, len, sizeof len) && wr(f, hdr, sizeof hdr) && wr(f, r, (size_t)nr * sizeof *r);
+    uint64_t sbase[4] = { (uint64_t)(uintptr_t)sec_lo[0], (uint64_t)(uintptr_t)sec_lo[1], 0, 0 };   /* (a load moves pointers into the state */
+    image_range(&sbase[2], &sbase[3]);                                                                /*  and into the program image) */
+    int ok = wr(f, MAGIC, 8) && wr(f, len, sizeof len) && wr(f, hdr, sizeof hdr) && wr(f, sbase, sizeof sbase) && wr(f, r, (size_t)nr * sizeof *r);
     for (int i = 0; i < nenv && ok; i++) ok = wr(f, &envs[i], 3 * sizeof(uint32_t)) && wr(f, envs[i].first, envs[i].n);
     for (int s = 0; s < 2 && ok; s++) ok = wr(f, sec_lo[s], (size_t)len[s]);
     fclose(f); free(r);
@@ -116,8 +129,8 @@ static int load(const char *path)
 {
     FILE *f = fopen(path, "rb");
     if (!f) { fprintf(stderr, "[LOAD] cannot read %s\n", path); return 0; }
-    char m[8]; uint64_t len[2]; uint32_t hdr[4];
-    if (!rd(f, m, 8) || memcmp(m, MAGIC, 8) || !rd(f, len, sizeof len) || !rd(f, hdr, sizeof hdr)) { fprintf(stderr, "[LOAD] %s: not a save state\n", path); fclose(f); return 0; }
+    char m[8]; uint64_t len[2], sbase[4]; uint32_t hdr[4];
+    if (!rd(f, m, 8) || memcmp(m, MAGIC, 8) || !rd(f, len, sizeof len) || !rd(f, hdr, sizeof hdr) || !rd(f, sbase, sizeof sbase)) { fprintf(stderr, "[LOAD] %s: not a save state\n", path); fclose(f); return 0; }
     for (int s = 0; s < 2; s++) if (len[s] != (uint64_t)(sec_hi[s] - sec_lo[s])) {
         fprintf(stderr, "[LOAD] %s was saved by another build (its state is %llu bytes, this one's %llu): not loaded\n", path, (unsigned long long)len[s], (unsigned long long)(sec_hi[s] - sec_lo[s]));
         fclose(f); return 0; }
@@ -137,6 +150,12 @@ static int load(const char *path)
         for (; i + 8 <= (size_t)len[s]; i += 8) {
             uint64_t cur, sav; memcpy(&cur, base + i, 8); memcpy(&sav, buf + i, 8);
             if (cur == sav) continue;
+            { int moved = 0;                         /* a pointer INTO the state: the same place in this run's (a kept one pointed at this run's old position) */
+              for (int t = 0; t < 2 && !moved; t++) if (sav >= sbase[t] && sav < sbase[t] + len[t]) {
+                  const uint64_t v = (uint64_t)(uintptr_t)sec_lo[t] + (sav - sbase[t]); memcpy(base + i, &v, 8); moved = 1; }
+              if (!moved && sbase[3] && sav >= sbase[2] && sav < sbase[3]) {   /* into the program image: moved by the images' distance */
+                  uint64_t lo, hi; image_range(&lo, &hi); const uint64_t v = lo + (sav - sbase[2]); memcpy(base + i, &v, 8); moved = 1; }
+              if (moved) continue; }
             if (sav >= 0x100000000ull && in_map(r, nr, sav)) { kept++; if (getenv("S23_SSLOG")) fprintf(stderr, "[LOAD] kept %s+%zX (image +%llX): %016llX (saved %016llX)\n", s ? "bss" : "data", i, (unsigned long long)((uintptr_t)(base + i) - S23_IMAGE_BASE), (unsigned long long)cur, (unsigned long long)sav); continue; }
             memcpy(base + i, &sav, 8);
         }
@@ -159,22 +178,28 @@ static int load(const char *path)
 static int sframe = -1, saved; static char spath[512];
 /* a save at the next interrupt (the window's F9, src/s23_window.c) */
 void s23_ss_request(const char *path) { snprintf(spath, sizeof spath, "%s", path); sframe = 0; saved = 0; }
+/* a load at the next interrupt (File > Load state, F4): the same path as S23_LOADSTATE, during play */
+static char lpath[512]; static int lframe = 2, loaded;
+void s23_ss_load_request(const char *path) { snprintf(lpath, sizeof lpath, "%s", path); lframe = 0; loaded = 0; }
 /* the main CPU is about to take an interrupt (src/s23_cpu.c take_exception, its vector next): save or load here */
 void s23_ss_irq_point(uint32_t vec)
 {
-    static int init, loaded; static char lpath[512];
+    static int init;
     if (!init) {
         init = 1;
         const char *e = getenv("S23_SAVESTATE");
         if (e && sframe < 0) { snprintf(spath, sizeof spath, "%s", e); char *c = strrchr(spath, ':'); if (c && c > spath + 1) { *c = 0; sframe = atoi(c + 1); } else sframe = -1; }
-        e = getenv("S23_LOADSTATE"); if (e) snprintf(lpath, sizeof lpath, "%s", e);
+        e = getenv("S23_LOADSTATE");                  /* <file>[:<frame>]: at frame 2, or at that frame (tests: a load during play) */
+        if (e) { snprintf(lpath, sizeof lpath, "%s", e); char *c = strrchr(lpath, ':'); if (c && c > lpath + 1) { *c = 0; lframe = atoi(c + 1); } }
     }
     { uint32_t c; if (sframe >= 0 && !saved && (int)rr_frame >= sframe && rr_ss_cont(&c)) { saved = 1; save(spath); } }   /* (at a poll whose continuation decodes) */
-    if (lpath[0] && !loaded && rr_frame >= 2 && s23_ss_jb_set) {
+    if (lpath[0] && !loaded && (int)rr_frame >= (lframe > 2 ? lframe : 2) && s23_ss_jb_set) {
         loaded = 1;
-        if (!load(lpath)) return;
+        void eng_ui_set_hint(const char *, int);
+        if (!load(lpath)) { eng_ui_set_hint("SAVED STATE NOT LOADED: IT IS FROM ANOTHER VERSION OF THE GAME", 60 * 4); return; }
+        eng_ui_set_hint("STATE LOADED (F4)", 60 * 2);
         rr_ss_resumed = 1;                           /* the saved shadow stack stays: returns into it unwind to the host (src/s23_cpu.c) */
         s23_ss_resume_pc = vec;
-        longjmp(s23_ss_jb, 1);
+        __builtin_longjmp(s23_ss_jb, 1);
     }
 }

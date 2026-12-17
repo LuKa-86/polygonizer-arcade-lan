@@ -112,14 +112,33 @@ static void deliver(void)
     }
 }
 
+/* SAVE STATES (engine/eng_savestate.c; the board saves at a frame's start, src/board/s21_board.c): a loaded state's CPU was parked here,
+ * in rr_tick at the poll of rr_cur_pc. Its new coroutine (API(ss_resume)) undoes that instruction and runs it again with no budget, so
+ * its poll comes here once more: no yield that time -- the slice's budget, then the interrupts, as the saving run carried on. */
+static int ss_resume_pending, ss_no_yield;
+static uint32_t ss_resume_at;
+static int32_t ss_budget;
 void rr_tick(void)
 {
-    TO_SCHED();                                         /* back to the board's scheduler; we resume with a new budget */
+    extern int rr_ss_skip_tick;                         /* a loaded state, back from an interrupt it was inside (engine/lift_cpu.c): */
+    if (rr_ss_skip_tick) {                              /* the rest of the poll that took it -- deliver()'s loop, no yield */
+        const int lvl = rr_ss_skip_tick - 1; rr_ss_skip_tick = 0;
+        if (s21_irq_level(S21_CPU) != lvl) deliver();
+        return;
+    }
+    if (ss_no_yield) { ss_no_yield = 0; rr_budget = ss_budget; }
+    else TO_SCHED();                                    /* back to the board's scheduler; we resume with a new budget */
     deliver();
 }
 
 static void entry(void)
 {
+    if (ss_resume_pending) {                           /* a loaded save state: on from the instruction it was saved at */
+        void rr_ss_resume(uint32_t);                   /* (engine/lift_cpu.c: undoes the instruction's push / pop / count, never returns) */
+        ss_resume_pending = 0;
+        ss_budget = rr_budget; rr_budget = 0; ss_no_yield = 1;
+        rr_ss_resume(ss_resume_at);
+    }
     if (!powered) { memset(R, 0, sizeof R); powered = 1; }   /* a 68000 reset loads SSP, PC and SR only; D0-A6 keep their values */
     rr_shadow_load(0, -1, 0);
     rr_in_irq = 0;
@@ -165,6 +184,10 @@ int32_t API(run)(int32_t budget)
 }
 
 int      API(halted)(void) { return halted; }
+/* save states: can this CPU be saved now (parked at a poll outside any interrupt handler, or not running)? / after a load: carry on */
+int      API(ss_ok)(void) { return 1; }               /* (between slices a running CPU is always parked in rr_tick; inside a handler too) */
+void     API(ss_resume)(void) { if (!started || halted) return; ss_resume_at = rr_cur_pc; ss_resume_pending = 1; make_entry(); }
+uint32_t API(ss_pc)(void) { return rr_cur_pc; }
 uint32_t API(reg)(int off) { return (uint32_t)RG4((uint32_t)off); }
 uint32_t API(sr)(void) { return rr_get_sr(); }
 void     API(set_frame)(uint32_t f) { rr_frame = f; }

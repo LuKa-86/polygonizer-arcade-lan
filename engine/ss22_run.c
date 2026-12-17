@@ -30,6 +30,7 @@
 #include <unistd.h>
 #endif
 #include "lift_rt.h"
+#include <setjmp.h>
 #include "lift_cpu.h"
 #include "link_host.h"
 #include "eng_ui.h"
@@ -384,9 +385,17 @@ static void dump_state(void)
     dump_video_state();
 }
 
+/* a loaded save state (engine/eng_savestate.c): the picture's caches were built from the old one -- palettes, fog */
+static void ss22_after_load(void)
+{
+    void tex_bake_drop_all(void); void fog_invalidate(void);
+    if (video_on) tex_bake_drop_all();
+    fog_invalidate();
+}
 void rr_shadow_prune(void);
 void rr_tick(void)
 {
+    { void eng_ss_tick_point(void); eng_ss_tick_point(); }   /* save states: saved / loaded here (engine/eng_savestate.c) */
     if (g_ss22_game->prune_shadow) rr_shadow_prune();
 #ifdef RR_TRACE
     { static unsigned lastf; static long same; extern uint32_t rr_trace_pc; extern int rr_in_irq;
@@ -669,6 +678,10 @@ int ss22_main(int argc, char **argv, const ss22_game *g)
         if (!video_on) { fprintf(stderr, "[%s] no picture: video could not start\n", g->tag); if (win_scale) return start_failed("the video (OpenGL window) could not start"); }
     }
     if (g_link_mute) eng_audio_set_volume(0);
+    { extern void (*eng_ui_state_save)(void), (*eng_ui_state_load)(void); void eng_ss_ui_save(void), eng_ss_ui_load(void); int eng_ss_supported(void);
+      extern void (*eng_ss_hint)(const char *, int), (*eng_ss_after_load)(void); eng_ss_hint = eng_ui_set_hint; eng_ss_after_load = ss22_after_load;
+      if (win_scale && eng_ss_supported() && !link_host_on() && !g_ss22_link_on) { eng_ui_state_save = eng_ss_ui_save; eng_ui_state_load = eng_ss_ui_load; } }   /* save states: not while linked */
+    link_host_find_off = host_game.no_link;
     link_host_gather(title, ss22_host_active() ? SDL_GL_GetCurrentWindow() : NULL, ss22_host_active() ? eng_ui_set_hint : NULL,
                      ss22_host_active() ? ss22_host_message : NULL);                    /* the cabinets start together, as boards switched on together */
     memset(R, 0, RR_REGSPACE);
@@ -677,6 +690,13 @@ int ss22_main(int argc, char **argv, const ss22_game *g)
     rr_budget = polls_per_frame / SLICES;
     fprintf(stderr, "[%s] reset: SP=%08X PC=%08X\n", g->tag, (uint32_t)RG4(RR_REG_SP), rr_read(4, 4));
     rr_call_push(0xFFFFFFFEu);                          /* bottom of the shadow stack */
+    { extern void *eng_ss_jb[5]; extern int eng_ss_jb_set; void rr_ss_resume(uint32_t);
+      extern uint32_t *rr_pc_src; if (__builtin_setjmp(eng_ss_jb)) rr_ss_resume(*rr_pc_src);     /* a loaded save state: carries on where it was saved (never returns) */
+      void eng_ss_keep(void *, size_t);                   /* this run's own switches: a load leaves them (the picture on, the window, tests) */
+      eng_ss_keep(&video_on, sizeof video_on); eng_ss_keep(&win_scale, sizeof win_scale); eng_ss_keep(&win_full, sizeof win_full);
+      eng_ss_keep(&shot_every, sizeof shot_every); eng_ss_keep(&max_frames, sizeof max_frames); eng_ss_keep(&dump_every, sizeof dump_every);
+      eng_ss_keep(&autoplay, sizeof autoplay); eng_ss_keep(&npress, sizeof npress);
+      eng_ss_jb_set = 1; }
     g->entry();                                         /* entry_reset: never returns */
     fprintf(stderr, "[%s] entry_reset returned?!\n", g->tag);
     return 1;

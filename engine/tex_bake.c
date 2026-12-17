@@ -817,6 +817,8 @@ static void atlas_page_compact(int p)
 /* Switch the atlas between the plain slots (filter off / bilinear) and the block-aligned mip layout (trilinear). Every page is dropped
  * and every cache entry on one evicted (they re-bake on demand), then page 0 is made so the white slot exists at once. Call it between
  * frames, before a draw pass starts (quad_gl's pending batch is drawn first through the flush hook, as a page reset does). */
+static void atlas_drop_all(void);
+void tex_bake_drop_all(void) { atlas_drop_all(); }   /* a loaded save state: every texture re-bakes (engine/eng_savestate.c) */
 static void atlas_drop_all(void)
 {
     for (int i = 0; i < ap_n; i++) {

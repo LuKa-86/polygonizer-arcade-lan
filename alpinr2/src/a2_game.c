@@ -121,6 +121,7 @@ static void autoplay(long n, uint16_t *p, unsigned *wheel, unsigned *pedal1, uns
 static int motor_status = 2, motor_next, motor_timer;
 uint8_t g_lift_cov[0x200000];                /* gen/: which instructions have run (LIFT_LAST_PC) */
 uint32_t g_lift_pc;                          /* gen/: the instruction last started (LIFT_LAST_PC) */
+static void __attribute__((constructor)) lift_pc_src(void) { extern uint32_t *rr_pc_src; rr_pc_src = &g_lift_pc; }   /* save states read the running instruction here (gen/: LIFT_LAST_PC) */
 static void a2_frame(long n)
 {
     { static int on = -1; if (on < 0) on = getenv("A2_PCLOG") != NULL;      /* A2_PCLOG=1: where the 68K is at each frame's end */

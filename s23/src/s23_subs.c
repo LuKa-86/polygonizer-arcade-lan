@@ -479,7 +479,7 @@ static int p_nrows(void) { return 1; }
 static void p_text(int row, char *l, size_t ln, char *v, size_t vn) { (void)row; static const char *const nm[3] = { "Off", "In a bar", "In the game" }; snprintf(l, ln, "English"); snprintf(v, vn, "%s", nm[mode]); }
 static void p_change(int row, int dir) { (void)row; mode = (mode + (dir < 0 ? 2 : 1)) % 3; eng_cfg_set_int("subtitles", mode); }
 static void p_notes(void (*line)(const char *fmt, ...)) { line("%d captions translated (%s).", ntab, s23_game.subtitles ? s23_game.subtitles : "-"); line("In the game: the English drawn in place of the Japanese."); line("In a bar: an English line over the Japanese."); }
-static const eng_ui_page sub_page = { "Subtitles", 360, 160, 0, p_nrows, NULL, NULL, p_text, p_change, p_notes };
+static const eng_ui_page sub_page = { NULL, 360, 160, 0, p_nrows, NULL, NULL, p_text, p_change, p_notes };
 
 void s23_subs_ui_init(void)                             /* src/s23_window.c, after eng_ui_init */
 {

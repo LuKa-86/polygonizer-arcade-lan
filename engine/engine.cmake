@@ -98,3 +98,43 @@ set(NAMCO22_ENGINE_SND_SRC
 include_directories(${NAMCO22_ENGINE_DIR} ${NAMCO22_ENGINE_DIR}/snd ${NAMCO22_ENGINE_DIR}/c25 ${NAMCO22_TOOLS_DIR}/c25oracle)
 set_source_files_properties(${NAMCO22_ENGINE_NET_SRC} ${NAMCO22_ENGINE_NET_UI_SRC} ${NAMCO22_ENGINE_GL_SRC} ${NAMCO22_ENGINE_SS22_SRC} ${NAMCO22_ENGINE_SS22_HOST_SRC} ${NAMCO22_ENGINE_UI_SRC} ${NAMCO22_ENGINE_ROMZIP_SRC} ${NAMCO22_ENGINE_SND_SRC} ${NAMCO22_ENGINE_C25_SRC} ${NAMCO22_ENGINE_LIFT_SRC}
     PROPERTIES COMPILE_FLAGS "-Wall -Wno-unused-variable -Wno-unused-function -Wno-misleading-indentation")
+
+include(${CMAKE_CURRENT_LIST_DIR}/../packaging/windows/version.cmake)   # publisher and version details on each Windows program
+
+# SAVE STATES (eng_savestate.c): a program with the Super 22 scheduler (ss22_run.c) or Rave Racer's (raverace/src/rr_main.c) gets its sources in a new LINK ORDER -- the
+# begin marker, the emulated machine's files, the end marker and eng_savestate.c, then the PC's side (window, OpenGL, sound out,
+# input, menu, settings, network) -- so everything between the markers is the machine's state. ss22_gl.c is INSIDE: its text and
+# sprite layers' latches are the machine's (a load without them drew the frame wrong); its OpenGL names are made in the same order by
+# every run of a build, so a load puts back the same values. A file of the PC's side placed
+# inside would have its values (an OpenGL texture's name, a socket) put back by a load: add it to NAMCO22_SS_HOST.
+set(NAMCO22_SS_HOST audio_out.c eng_cfg.c eng_crosshair.c eng_display.c eng_ffb.c eng_net_ui.c eng_ui.c gl_dyn.c hud_edges.c link_host.c
+    link_net.c net.c net_host.c post_gl.c quad_gl.c render_target.c romzip.c ss22_host.c ss22_input.c ss22_out.c ss22_link.c
+    tex_bake.c twin_stick.c win_startup.c rr_view.c rr_win.c rr_romzip.c
+    main.c renderer_2d.c renderer_3d.c audio.c ui_menu.c input.c pedal_enc.c pedal_enc_serial.c screenshot.c framedump.c rom_zip.c
+    rom_loader.c flight_rec.c trace.c)   # (the last two lines: Prop Cycle's own, src/; its audio_hle.c is INSIDE -- the C352)
+# (raverace/src/rr_audio.c is INSIDE: it holds the C352 sound chip -- its PC side, the device and the ring, is eng_ss_keep'd)
+function(namco22_savestate_order)
+  get_property(targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
+  foreach(t IN LISTS targets)
+    get_target_property(src ${t} SOURCES)
+    if(NOT src OR NOT "${src}" MATCHES "(ss22_run|rr_main|src/main)\\.c")
+      continue()
+    endif()
+    set(state "") 
+    set(host "")
+    foreach(f IN LISTS src)
+      get_filename_component(n "${f}" NAME)
+      if(NOT n MATCHES "\\.c$" OR n IN_LIST NAMCO22_SS_HOST OR n MATCHES "_(net|host|input|ui|gl)\\.c$")
+        list(APPEND host "${f}")
+      else()
+        list(APPEND state "${f}")
+      endif()
+    endforeach()
+    if("${src}" MATCHES "src/main\\.c")             # Prop Cycle: no lifted 68000 -- the save point is its main loop (src/main.c)
+      set_source_files_properties(${NAMCO22_ENGINE_DIR}/eng_savestate.c TARGET_DIRECTORY ${t} PROPERTIES COMPILE_DEFINITIONS ENG_SS_NO_RR)
+    endif()
+    set_property(TARGET ${t} PROPERTY SOURCES ${NAMCO22_ENGINE_DIR}/eng_ss_begin.c ${state} ${NAMCO22_ENGINE_DIR}/eng_ss_end.c
+                 ${NAMCO22_ENGINE_DIR}/eng_savestate.c ${host})
+  endforeach()
+endfunction()
+cmake_language(DEFER CALL namco22_savestate_order)

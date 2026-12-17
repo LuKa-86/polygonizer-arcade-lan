@@ -333,6 +333,9 @@ static bool pump(void)
             }
             if (sc == SDL_SCANCODE_F12) shot_pending = true;
             if (sc == SDL_SCANCODE_F9) capture_pending = true;                  /* a glitch capture (above) */
+            { extern void (*eng_ui_state_save)(void), (*eng_ui_state_load)(void);  /* save states: F5 / F4 (File > Save / Load state) */
+              if (sc == SDL_SCANCODE_F5 && eng_ui_state_save) eng_ui_state_save();
+              if (sc == SDL_SCANCODE_F4 && eng_ui_state_load) eng_ui_state_load(); }
             if (sc == SDL_SCANCODE_F8 && game->aim) { eng_disp_cycle_gun_border(); fprintf(stderr, "[HOST] light-gun border %d%%\n", g_eng_disp.gun_border); }
             if (sc == SDL_SCANCODE_F11 || (sc == SDL_SCANCODE_RETURN && (e.key.keysym.mod & KMOD_ALT))) eng_disp_toggle_fullscreen();
         }

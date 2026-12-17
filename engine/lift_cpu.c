@@ -19,6 +19,8 @@
 
 uint8_t R[RR_REGSPACE];
 int32_t rr_budget;
+uint32_t rr_cur_pc;                                /* (lift_rt.h RR_INS) */
+uint32_t *rr_pc_src = &rr_cur_pc;                  /* where it is kept: a game built with LIFT_LAST_PC points this at g_lift_pc */
 uint32_t rr_frame, rr_n_traps;
 int rr_in_irq;
 uint32_t rr_n_irq[8];
@@ -127,6 +129,9 @@ void rr_trace_ins(uint32_t pc)
 #define SHADOW_MAX 4096
 #define SH_IRQ 0xFFFFFFFFu
 static uint32_t sh_ret[SHADOW_MAX], sh_sp[SHADOW_MAX];
+/* an interrupt's shadow frame: the SR it interrupted, the instruction whose poll took it, its level (save states: rr_ss_resume) */
+static uint32_t sh_irq_pc[SHADOW_MAX]; static uint16_t sh_irq_sr[SHADOW_MAX]; static uint8_t sh_irq_lvl[SHADOW_MAX];
+int rr_ss_skip_tick;                               /* level + 1: the host's rr_tick finishes the poll that took that interrupt (S21 glue) */
 static int sh_n, sh_target = -1;          /* sh_target: frame index the unwind stops at */
 void rr_dump_shadow(void) { fprintf(stderr, "  shadow stack:"); for (int k = sh_n - 1; k >= 0 && k >= sh_n - 12; k--) fprintf(stderr, " %08X", sh_ret[k]); fprintf(stderr, "\n"); }
 /* A program that restarts itself from inside an interrupt handler (`jmp <entry>`) re-initialises the stack pointer and never returns through the frames it
@@ -180,6 +185,36 @@ int rr_return(uint32_t t)
 void rr_shadow_save(int *n, int *target, uint32_t *ret_to) { *n = sh_n; *target = sh_target; *ret_to = rr_ret_to; }
 void rr_shadow_load(int n, int target, uint32_t ret_to) { sh_n = n; sh_target = target; rr_ret_to = ret_to; }
 
+/* SAVE STATES (engine/eng_savestate.c): a loaded state stopped at the start of rr_tick, reached from the poll of the instruction at x.
+ * Undo what x did before its poll, then run it again -- its poll reaches rr_tick at the same point. The state's shadow frames have no
+ * C frames in this run: a return into one comes back here, which carries on at its return address. Never returns. */
+static void ss_undo(uint32_t x)
+{
+    const uint32_t op = rr_read(x, 2);
+    if ((op & 0xFF00u) == 0x6100u || (op & 0xFFC0u) == 0x4E80u) {          /* bsr / jsr: the call's push (stack and shadow frame) */
+        sh_n--; RS4(RR_REG_SP, RG4(RR_REG_SP) + 4);
+    } else if (op == 0x4E75u) RS4(RR_REG_SP, RG4(RR_REG_SP) - 4);         /* rts used as a jump: its pop */
+    else if ((op & 0xF0F8u) == 0x50C8u) { const uint32_t o = (op & 7) * 4 + 2; RS2(o, (RG2(o) + 1) & 0xFFFF); }   /* dbcc: its count */
+}
+void rr_ss_resume(uint32_t x)
+{
+    ss_undo(x);
+    sh_target = -1;
+    uint32_t pc = x;
+    for (;;) {
+        rr_jump(pc, 0);
+        if (sh_target < 0) rr_fatal(5, "a loaded state's code came back without a return");
+        if (rr_ret_to == SH_IRQ) {                     /* the rte of an interrupt the state was inside: as rr_irq_enter's end, */
+            const int k = sh_target; sh_target = -1;
+            rr_in_irq--; set_sr(sh_irq_sr[k]);
+            pc = sh_irq_pc[k]; ss_undo(pc);            /* then the instruction whose poll took it, once more: its poll is the */
+            rr_ss_skip_tick = sh_irq_lvl[k] + 1;       /* rest of that rr_tick (the host's: no yield, the next interrupts) */
+            continue;
+        }
+        pc = rr_ret_to; sh_target = -1;
+    }
+}
+
 void rr_rte(void)
 {
     for (int k = sh_n - 1; k >= 0; k--)
@@ -207,6 +242,7 @@ void rr_irq_enter(int lvl)
     if (getenv("RR_PCSAMPLE") && rr_n_irq[lvl] < 3) fprintf(stderr, "[IRQ] level %d handler %08X (frame %u, from pc %06X)\n", lvl, handler, rr_frame, rr_trace_pc);
 #endif
     int j = rr_irq_push();
+    { extern uint32_t *rr_pc_src; sh_irq_pc[j] = *rr_pc_src; sh_irq_sr[j] = (uint16_t)sr; sh_irq_lvl[j] = (uint8_t)lvl; }   /* (save states) */
     rr_jump(handler, 0xFFFFFFFFu);
     if (sh_target != j) { char w[256]; snprintf(w, sizeof w, "irq handler %08X ended without rte (last trap: %s)", handler, rr_last_trap[0] ? rr_last_trap : "none"); rr_fatal(6, w); }
     sh_target = -1;

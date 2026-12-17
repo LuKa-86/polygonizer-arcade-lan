@@ -38,6 +38,9 @@
 #include "eng/ss22_host.h"
 #include "s23_build.h"
 #include "s23_game.h"
+extern void (*eng_ui_state_save)(void), (*eng_ui_state_load)(void);   /* save states: File > Save / Load state, F5 / F4 (src/eng/eng_ui.c) */
+static void state_save(void);
+static void state_load(void);
 extern const ss22_input_game s23_input_game, ak_input_game, mx_input_game;
 
 int g_eng_hud_edges_on;                       /* eng_display.c's widescreen-HUD switch: no 2D HUD to move on this board yet */
@@ -209,6 +212,7 @@ int s23_window_open(int scale, int fullscreen)
     if (!eng_ui_init(win, s23_game.window_title)) fprintf(stderr, "[HOST] no menu\n");
     if (party_hint[0]) { void eng_ui_set_hint(const char *, int); eng_ui_set_hint(party_hint, 60 * 15); }   /* party: whose picture this is */
     ss22_input_init(s23_game.input ? (const ss22_input_game *)s23_game.input : s23_game.controls == S23_CTL_BIKE ? &mx_input_game : s23_game.io_asca3 ? &ak_input_game : &s23_input_game);                    /* the controls (keys, mouse, light gun, pads) and the menu's Controls page */
+    eng_ui_state_save = state_save; eng_ui_state_load = state_load;   /* File > Save / Load state */
     eng_ui_add_page(ss22_input_page());
     if (!party_hint[0] && eng_pad_present()) eng_ui_set_hint(ENG_PAD_MENU_HINT, 60 * 8);   /* a pad has no Esc: how to reach the menu (as engine/ss22_host.c) */
     { void s23_subs_ui_init(void); s23_subs_ui_init(); }   /* English subtitles (src/s23_subs.c): only a game with a table */
@@ -314,6 +318,23 @@ static void glitch_capture(void)
     snprintf(p, sizeof p, "captures/capture_%06u.state", rr_frame); s23_ss_request(p);
     static char h[96]; snprintf(h, sizeof h, "GLITCH CAPTURED (F9): captures/capture_%06u", rr_frame); eng_ui_set_hint(h, 60 * 4);
 }
+/* SAVE STATES for players (File > Save state / Load state, F5 / F4): one slot, savestate.state beside the game (a cabinet's own
+ * folder when the launcher runs copies). The same version of the game only: a load from another build is refused. */
+#define STATE_FILE "savestate.state"
+static void state_save(void)
+{
+    void s23_ss_request(const char *); void eng_ui_set_hint(const char *, int);
+    s23_ss_request(STATE_FILE);
+    eng_ui_set_hint("STATE SAVED (F5)   -   F4 LOADS IT", 60 * 3);
+}
+static void state_load(void)
+{
+    void s23_ss_load_request(const char *); void eng_ui_set_hint(const char *, int);
+    FILE *f = fopen(STATE_FILE, "rb");
+    if (!f) { eng_ui_set_hint("NO SAVED STATE YET: F5 SAVES ONE", 60 * 3); return; }
+    fclose(f);
+    s23_ss_load_request(STATE_FILE);
+}
 static void screenshot_to(const char *p)
 {
     FILE *f = fopen(p, "wb"); if (!f) return;
@@ -404,6 +425,8 @@ static int pass(int new_frame)
             case SDL_SCANCODE_F11: eng_disp_toggle_fullscreen(); break;
             case SDL_SCANCODE_F12: screenshot(); break;
             case SDL_SCANCODE_F9: glitch_capture(); break;      /* our fork: picture + save state (captures\) */
+            case SDL_SCANCODE_F5: if (eng_ui_state_save) state_save(); break;   /* save states (File > Save state) */
+            case SDL_SCANCODE_F4: if (eng_ui_state_load) state_load(); break;
             case SDL_SCANCODE_F6: if (!g_eng_disp_light_gun) break; { void ss22_input_flash_step(int); ss22_input_flash_step(1); { extern int ss22_input_gun_flash(void); char b[48]; const int f = ss22_input_gun_flash(); void eng_ui_set_hint(const char *, int); if (f) snprintf(b, sizeof b, "Gun shot flash: %d%%", f); else snprintf(b, sizeof b, "Gun shot flash: OFF"); eng_ui_set_hint(b, 120); } } break;   /* the shot flash's strength: 100, 75, 50, 25, OFF */
             case SDL_SCANCODE_F7: if (!g_eng_disp_light_gun) break; { void ss22_input_mouse_step(int); ss22_input_mouse_step(1); } break;   /* the mouse speed: Direct, 125, 150, 200, 300 % */
             case SDL_SCANCODE_F8: if (g_eng_disp_light_gun) eng_disp_cycle_gun_border(); break;     /* the light gun's white border round the picture (Sinden-style guns) */

@@ -84,6 +84,7 @@ static const ss22_input_game input = {
     { "Enter, then press the new key (Esc cancels)", "Alternates: 6, keypad Enter, A D W S", "Pad: stick banks, triggers = throttle / brake" },
     ss22_snd_inputs,
     IN_TEST, IN_SERVICE,
+    .stick_turn = 1,                        /* Stick turn speed: Wheel-like (the cabinet steers with a wheel / handlebar) */
 };
 
 static const ss22_press_name presses[] = { {"coin", IN_COIN}, {"start", IN_START}, {"service", IN_SERVICE}, {"test", IN_TEST} };
@@ -126,6 +127,7 @@ static void autoplay(long n, uint16_t *p, unsigned *wheel, unsigned *pedal1, uns
 
 uint8_t g_lift_cov[0x200000];                /* gen/: which instructions have run (LIFT_LAST_PC) */
 uint32_t g_lift_pc;                          /* gen/: the instruction last started (LIFT_LAST_PC) */
+static void __attribute__((constructor)) lift_pc_src(void) { extern uint32_t *rr_pc_src; rr_pc_src = &g_lift_pc; }   /* save states read the running instruction here (gen/: LIFT_LAST_PC) */
 static void cc_frame(long n)
 {
     { static int pl = -1; if (pl < 0) pl = getenv("CC_PEERLOG") != NULL;   /* CC_PEERLOG=1: the link driver's view of each cabinet, every frame */

@@ -497,8 +497,8 @@ int main(int argc, char **argv)
         s23_poll_irq();
     }
     { /* save states (src/s23_savestate.c): a loaded state comes back here, on a fresh C stack, at its interrupt vector */
-      extern jmp_buf s23_ss_jb; extern int s23_ss_jb_set; extern uint32_t s23_ss_resume_pc; volatile uint32_t start = pc;
-      if (setjmp(s23_ss_jb)) start = s23_ss_resume_pc;
+      extern void *s23_ss_jb[5]; extern int s23_ss_jb_set; extern uint32_t s23_ss_resume_pc; volatile uint32_t start = pc;
+      if (__builtin_setjmp(s23_ss_jb)) start = s23_ss_resume_pc;
       s23_ss_jb_set = 1;
       for (;;) { rr_jump(start, start); int rr_ss_base_unwound(uint32_t *); uint32_t nx; if (!rr_ss_base_unwound(&nx)) break; start = nx; } }
     fprintf(stderr, "[S23] the lifted program returned to the host at %08X\n", rr_pc);

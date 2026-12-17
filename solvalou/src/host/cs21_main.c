@@ -151,7 +151,7 @@ int main(int argc, char **argv)
     g_eng_disp_no_wide = true;      /* Solvalou: the picture is the cabinet's main monitor (s21_glutil.c), no Hor+ widescreen */
 #endif
 #ifdef S21_WITH_HOST
-    g_eng_disp_native_default = 1;    /* the board is 496x480: draw at the window's size, so the picture is resized once (s21_glutil.c) */
+    /* (no native default: every game starts at 640 x 480, the safe choice for any screen; Native stays in Display > Resolution) */
 #endif
 #ifdef S21_WITH_HOST
     /* our fork, the cabinet LAN (src/link/s21_lanlink.c): a linked cabinet has its own log, NVRAM and window title, so copies on one
@@ -257,6 +257,11 @@ int main(int argc, char **argv)
         { extern int g_eng_hud_edges_on; const char *e = getenv("ENG_WIDE_HUD"); if (e) g_eng_hud_edges_on = atoi(e) != 0; }   /* tests: the Widescreen HUD row (window: the cfg) */
     }
     if (g_link_mute) eng_audio_set_volume(0);       /* --mute: a test window that is not cabinet 1 */
+    { extern void (*eng_ss_hint)(const char *, int), (*eng_ui_state_save)(void), (*eng_ui_state_load)(void);   /* save states */
+      void eng_ss_ui_save(void), eng_ss_ui_load(void); int eng_ss_supported(void);
+      eng_ss_hint = eng_ui_set_hint;
+      if (window && eng_ss_supported() && !link_host_on()) { eng_ui_state_save = eng_ss_ui_save; eng_ui_state_load = eng_ss_ui_load; } }   /* not while linked */
+    link_host_find_off = game.no_link;
     link_host_gather(title, window ? SDL_GL_GetCurrentWindow() : NULL, window ? eng_ui_set_hint : NULL, window ? ss22_host_message : NULL);
                                                     /* linked: the cabinets start together, as boards switched on together */
     s21_lanlink_started();                          /* alone in the session: play on its own (src/link/s21_lanlink.c) */

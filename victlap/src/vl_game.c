@@ -85,6 +85,7 @@ const rr_game_t *g_rr_game = &vl;
 /* gen/ is built with LIFT_LAST_PC: the instruction last started, so a crash message can say where the program was */
 uint8_t g_lift_cov[0x100000];                /* one byte per even address of the 2 MB program: this instruction has run */
 uint32_t g_lift_pc;
+static void __attribute__((constructor)) lift_pc_src(void) { extern uint32_t *rr_pc_src; rr_pc_src = &g_lift_pc; }   /* save states read the running instruction here (gen/: LIFT_LAST_PC) */
 extern const uint32_t *g_rr_last_pc;
 __attribute__((constructor)) static void vl_last_pc(void) { g_rr_last_pc = &g_lift_pc; }
 /* TEXTURE PAGES 8192 (not the engine's 4096): all of Victory Lap's 16 MB of texture then fits one page, so a run of quads is never

@@ -208,11 +208,13 @@ int  rr_irq_push(void);
 /* Time is counted in 68K instructions: every instruction spends one unit of
  * rr_budget; RR_POLL (calls, backward branches) hands over to the scheduler
  * once it runs out. */
+/* rr_cur_pc: the instruction running -- at a poll, the call / branch that polled (save states: engine/eng_savestate.c) */
+extern uint32_t rr_cur_pc;
 #ifdef RR_TRACE
 void rr_trace_ins(uint32_t pc);
-#define RR_INS(a) (rr_trace_ins(a), --rr_budget)
+#define RR_INS(a) (rr_cur_pc = (a), rr_trace_ins(a), --rr_budget)
 #else
-#define RR_INS(a) (--rr_budget)
+#define RR_INS(a) (rr_cur_pc = (a), --rr_budget)
 #endif
 
 /* After an instruction that loads SP with a fixed address (lea (abs).l,SP / movea.l #imm,SP -- tools/gen/lift68k.py), with the next

@@ -28,6 +28,8 @@
     uint32_t s21_cpu##N##_pc(void);                 /* the instruction last started (tests: where a CPU is) */ \
     int      s21_cpu##N##_env_init(const char *path); /* trace builds: replay MAME's environment (engine/lift_env.c); 0 = not built in */ \
     int      s21_cpu##N##_env_active(void); \
+    int      s21_cpu##N##_ss_ok(void);              /* save states: parked at a poll outside an interrupt, or not running */ \
+    void     s21_cpu##N##_ss_resume(void);          /* save states: after a load, carry on where the state was saved */ \
     void     s21_cpu##N##_hooks(int on);            /* entry hooks on: s21_dbg_sub may replace a routine as it is entered (debug) */
 S21_CPU_DECL(0)
 S21_CPU_DECL(1)

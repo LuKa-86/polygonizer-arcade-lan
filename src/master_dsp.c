@@ -91,7 +91,7 @@ bool master_dsp_init(const char *rom_dir)
     if (!e || atoi(e) == 0) return false;
     g_log = getenv("PROPCYCL_MASTERLOG") ? atoi(getenv("PROPCYCL_MASTERLOG")) + 1 : 0;
 
-    g_m = calloc(1, sizeof *g_m);
+    { static c71_t m_state; g_m = &m_state; memset(g_m, 0, sizeof *g_m); }   /* static, not the heap: inside the save states' range */
     if (!g_m) {
         fprintf(stderr, "[MASTER] out of memory -- using the built-in scene expansion\n");
         return false;

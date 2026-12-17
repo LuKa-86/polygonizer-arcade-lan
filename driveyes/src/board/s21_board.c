@@ -304,6 +304,11 @@ void s21_run_frame(void)
     static int dsp_dead;
     const int vbl_slice = s21_slices * 480 / 525;   /* vblank starts at line 480 of 525 */
     const int per = s21_ipf / s21_slices;
+    {   /* SAVE STATES (engine/eng_savestate.c): at a frame's start both 68000s are parked at a poll (src/cpu68/s21_cpu_glue.c) */
+        int eng_ss_point(int can, int can_load, uint32_t frame, uint32_t pc);
+        const int ok = s21_cpu0_ss_ok() && s21_cpu1_ss_ok();
+        if (eng_ss_point(ok, 1, g_s21.frame, s21_cpu0_pc())) { s21_cpu0_ss_resume(); s21_cpu1_ss_resume(); }
+    }
     s21_cpu0_set_frame(g_s21.frame); s21_cpu1_set_frame(g_s21.frame);
     s21_link_frame_begin(g_s21.frame);              /* the other cabinet's packets for this frame (lockstep; no-op unlinked) */
     for (int s = 0; s < s21_slices; s++) {
