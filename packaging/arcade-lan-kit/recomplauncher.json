@@ -1,0 +1,7 @@
+{
+  "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+  "format": 1,
+  "name": "Polygonizer",
+  "repo": "LuKa-86/polygonizer-arcade-lan",
+  "start": { "program": ["Polygonizer.exe", "Polygonizer"] }
+}

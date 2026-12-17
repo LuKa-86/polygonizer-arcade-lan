@@ -3,6 +3,7 @@
 # Linux / macOS: the same commands with SDL2 installed (apt install libsdl2-dev, or brew install sdl2).
 cmake_minimum_required(VERSION 3.16)
 project(arcade_lan_launcher C)
+include(${CMAKE_CURRENT_SOURCE_DIR}/../packaging/windows/version.cmake)   # publisher and version details (Windows)
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()

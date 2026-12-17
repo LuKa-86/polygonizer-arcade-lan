@@ -20,6 +20,8 @@ KIT="${1:?usage: tools/make_arcade_kit.sh <package folder> [<folder with your MA
 ZIPS="$2"
 STRIP="$(command -v strip || true)"
 case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) X=.exe ;; *) X= ;; esac   # Linux / macOS: the same package, programs without ".exe"
+PYFIX=""; [ -n "$X" ] && PYFIX="$(command -v python3 || command -v python || true)"   # Windows: strip stamps the time in; tools/release/pe_fixed_stamp.py puts a fixed one back (the same file every build)
+fixstamp() { [ -n "$PYFIX" ] && "$PYFIX" "$ROOT/tools/release/pe_fixed_stamp.py" "$1" >/dev/null; true; }
 mkdir -p "$KIT/games"
 
 # game folder | program in the package | build | zips it needs (space separated)
@@ -69,8 +71,7 @@ for g in "${GAMES[@]}"; do
     src="$ROOT/$build"; [ "${build#@}" != "$build" ] && src="$AUTHOR_RELEASE/${build#@}"   # @: the author's release
     if [ ! -f "$src" ]; then echo "  $folder: no $src (left out)"; continue; fi
     d="$KIT/games/$folder"; mkdir -p "$d"
-    cp "$src" "$d/$exe"; [ -n "$STRIP" ] && [ "$src" = "$ROOT/$build" ] && (cd "$d" && "$STRIP" "$exe")   # (from inside the folder: a "'" in its name broke the path for strip.exe)
-    # (ours: the debug symbols are 5-8x the program)
+    cp "$src" "$d/$exe"; [ -n "$STRIP" ] && [ "$src" = "$ROOT/$build" ] && "$STRIP" "$d/$exe" && fixstamp "$d/$exe"   # (ours: the debug symbols are 5-8x the program)
     [ "$folder" = "Prop Cycle" ] && [ -d "$AUTHOR_RELEASE/mesa" ] && cp -r "$AUTHOR_RELEASE/mesa" "$d/"           # its software OpenGL, for a PC without a graphics driver
     # Starblade: its settings, gun calibrated, 1 coin 1 credit -- the program drops a coin on START, so it plays free AND shows its attract
     # mode (the game's own FREE PLAY never leaves the title). Made headless: starblad/build/freeplay.nv; never over a cabinet's own
@@ -95,7 +96,7 @@ done
 
 L="$ROOT/launcher/build/Polygonizer$X"
 if [ -f "$L" ]; then
-    cp "$L" "$KIT/"; [ -n "$STRIP" ] && "$STRIP" "$KIT/Polygonizer$X"
+    cp "$L" "$KIT/"; [ -n "$STRIP" ] && "$STRIP" "$KIT/Polygonizer$X" && fixstamp "$KIT/Polygonizer$X"
     rm -rf "$KIT/advanced"
     if [ -n "$X" ]; then "$KIT/Polygonizer.exe" --write-advanced "$(cygpath -w "$KIT/advanced")"; else "$KIT/Polygonizer" --write-advanced "$KIT/advanced"; fi
     echo "  launcher + advanced/ ($(ls "$KIT/advanced" | wc -l) files)"
@@ -103,6 +104,7 @@ else
     echo "  (no launcher build: launcher/build/Polygonizer$X)"
 fi
 cp "$ROOT/packaging/arcade-lan-kit/READ ME.txt" "$KIT/"
+cp "$ROOT/packaging/arcade-lan-kit/recomplauncher.json" "$KIT/"   # Recomp Launcher (recomplauncher.com): how it starts the package
 if [ -n "$X" ]; then
     cp "$ROOT/packaging/arcade-lan-kit/Allow through firewall.bat" "$KIT/"   # one Windows Firewall rule per program, run once as administrator
     mkdir -p "$KIT/LAN test"; cp "$ROOT/packaging/arcade-lan-kit/LAN test"/* "$KIT/LAN test/"   # link tests on several real PCs (copied over: never wipes the results folder)
