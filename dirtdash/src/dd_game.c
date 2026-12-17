@@ -116,6 +116,7 @@ static const ss22_input_game input = {
      * bump offset (0xE076AC), + the wheel's speed (0xE00144) x a damping, + a surface kick (0xE076AE); per road, a table row of
      * gains (0x022DB4). Clamped to +-0x200, then /8 with a 4-frame dither (0x022F14) into the motor byte. Terms 0 and 2 centre. */
     .torque = { 0xE00148u, 4, 0x5, 0x200 },
+    .stick_turn = 1,                        /* Stick turn speed: Wheel-like (the cabinet steers with a wheel / handlebar) */
 };
 
 /* widescreen: the race HUD is up while the TIME / POSITION labels are on screen (text cells row 1: col 2 and col 31). Its digits and the map's
@@ -253,7 +254,7 @@ static void pg_notes(void (*line)(const char *, ...))
     line("ends on time -- drive a course as long as you like.");
     line("Checkpoints and new stages still set the time.");
 }
-static const eng_ui_page dd_page = { "Dirt Dash", 380, 120, 0, pg_rows, NULL, NULL, pg_text, pg_change, pg_notes };
+static const eng_ui_page dd_page = { NULL, 380, 120, 0, pg_rows, NULL, NULL, pg_text, pg_change, pg_notes };
 static const eng_ui_page *dd_menu_page(void) { return &dd_page; }
 
 /* The dust, mud and spray puffs of the 2D sprite layer, by the first tile of each sprite (found by listing every sprite of whole races on all five stages,

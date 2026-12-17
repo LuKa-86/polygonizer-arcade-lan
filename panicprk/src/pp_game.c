@@ -275,7 +275,7 @@ static void pp_opt_notes(void (*line)(const char *, ...))
     line("Slide left / right; the lever stays where you leave it, as on the cabinet.");
     line("Mouse travel: fewer counts = faster. Keys or a stick take the lever back.");
 }
-static const eng_ui_page pp_opt_page = { "Panic Park Controls", 560, 130, 26, pp_opt_rows, pp_opt_value, NULL, pp_opt_text, pp_opt_change, pp_opt_notes };
+static const eng_ui_page pp_opt_page = { NULL, 560, 130, 26, pp_opt_rows, pp_opt_value, NULL, pp_opt_text, pp_opt_change, pp_opt_notes };
 static void pp_menu_pages(void) { eng_ui_add_page(&pp_opt_page); }
 
 /* Models widened to the full 16:9 width (widescreen only, include/s23_game.h wide_stretch):

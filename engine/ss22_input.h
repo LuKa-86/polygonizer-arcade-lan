@@ -58,6 +58,7 @@ typedef struct {
      * SS22_TANK_* levers first, then buttons, each pressing tank_bits[row]. NULL = not a tank game. */
     const ts_def *tank; int ntank;
     const uint16_t *tank_bits;
+    int stick_turn;                          /* Controls > Stick turn speed's default: 0 Quick, 1 Wheel-like (a wheel or handlebar cabinet) */
 } ss22_input_game;
 
 void ss22_input_init(const ss22_input_game *g);         /* after the settings file is loaded: the key bindings, the pads */

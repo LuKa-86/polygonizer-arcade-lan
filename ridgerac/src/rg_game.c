@@ -4,6 +4,32 @@
  * the master DSP and the sound MCU are interpreted (../victlap/src/vl_interp.c). */
 #include "rr_game.h"
 #include "rr_lifted.h"
+#include "rr_mem.h"
+#include "rr_hw.h"
+/* FORCE FEEDBACK (a force-feedback wheel; a game pad's rumble -- engine/eng_ffb.c). Ridge Racer's cabinet has no wheel motor, so the force
+ * is made from the game's state, as Ridge Racer 2's (ridgera2/src/r2_game.c r2_ffb): a pull back to the middle growing with the speed,
+ * and a shake when the speed falls faster than the brakes can take it (a wall, a car). This program keeps the speed at 0x10009000
+ * (km/h as the speedometer shows it: found 2026-12-17 from RAM snapshots of an accelerating race, 78 at the dial's 78); its race
+ * display is polygons, not the text layer RR2's check reads, so "racing" is the car moving (0 on every menu). */
+static double rg_ffb(void)
+{
+    extern uint32_t rr_frame;
+    static uint32_t last = ~0u; static int prev_speed, shake_left; static double shake_amp;
+    int speed = (int16_t)rr_read(0x10009000, 2);
+    if (speed < 0) speed = 0;
+    if (rr_frame != last) {
+        last = rr_frame;
+        const int loss = prev_speed - speed;
+        if (speed > 0 && loss >= 6) { shake_left = 12; shake_amp = loss >= 40 ? 0.9 : 0.3 + 0.6 * (loss - 6) / 34.0; }
+        else if (shake_left > 0) shake_left--;
+        prev_speed = speed;
+    }
+    if (speed <= 0 && shake_left <= 0) return 0.0;
+    const double off = ((int)g_hw.steer - 0x800) / (double)(0xD80 - 0x800);          /* -1..1, + = the higher A-D side */
+    double f = (0.15 + 0.55 * (speed > 150 ? 1.0 : speed / 150.0)) * off;
+    if (shake_left > 0) f += ((shake_left >> 1) & 1 ? shake_amp : -shake_amp) * shake_left / 12.0;
+    return f > 1 ? 1 : f < -1 ? -1 : f;
+}
 
 /* A player's first run: every chip taken out of MAME's zips by name and size (engine/romzip.c), the list as
  * ../acedriver/tools/setup_roms.py's GAMES["ridgerac"] plus the sound BIOS. */
@@ -57,11 +83,13 @@ static const rr_game_t rg = {
     .spin_pc = 0, .spin_op = 0,
     .zips = rg_zips, .nzips = 2, .roms = rg_roms, .nroms = (int)(sizeof rg_roms / sizeof rg_roms[0]),
     .log_file = "ridgeracer.log",
+    .ffb_synth = rg_ffb,                              /* a force-feedback wheel / pad rumble, from the game's speed (above) */
 };
 const rr_game_t *g_rr_game = &rg;
 
 /* gen/ is built with LIFT_LAST_PC: the instruction last started, so a crash message can say where the program was */
 uint8_t g_lift_cov[0x100000];                /* one byte per even address of the 2 MB program: this instruction has run */
 uint32_t g_lift_pc;
+static void __attribute__((constructor)) lift_pc_src(void) { extern uint32_t *rr_pc_src; rr_pc_src = &g_lift_pc; }   /* save states read the running instruction here (gen/: LIFT_LAST_PC) */
 extern const uint32_t *g_rr_last_pc;
 __attribute__((constructor)) static void rg_last_pc(void) { g_rr_last_pc = &g_lift_pc; }

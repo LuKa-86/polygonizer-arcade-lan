@@ -211,6 +211,7 @@ static const ss22_input_game ro_input = {
     .notes = { "Enter, then press the new key (Esc cancels)",
                "Pad: left stick steers, RT gas, LT brake, A / Start enter, Y view, Back coin", NULL },
     .send = ro_send_inputs, .test_bit = RO_IN_TEST, .service_bit = RO_IN_SERVICE,
+    .stick_turn = 1,                        /* Stick turn speed: Wheel-like (the cabinet steers with a wheel / handlebar) */
 };
 
 /* ---- THE NAMCAM (the user: the game photographs the player for use in the race). On the cabinet the GMEN board's camera fills the photo
@@ -363,7 +364,7 @@ static void nc_notes(void (*line)(const char *, ...))
     line("Auto = photo.jpg/.png/.bmp beside the .exe, else webcam.");
     line("Photo file: %s   Webcam: %s", photo_name[0] ? photo_name : "none", ro_cam_failed() ? "none found" : "ready");
 }
-static const eng_ui_page namcam_page = { "Options", 540, 150, 26, nc_rows, NULL, NULL, nc_text, nc_change, nc_notes };
+static const eng_ui_page namcam_page = { NULL, 540, 150, 26, nc_rows, NULL, NULL, nc_text, nc_change, nc_notes };
 static void ro_menu_pages(void) { if (eng_cfg_int("seethrough_checker", 0)) s23_stencil_checker = 1; eng_ui_add_page(&namcam_page); }
 
 const s23_game_t s23_game = {

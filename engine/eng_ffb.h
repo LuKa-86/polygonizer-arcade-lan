@@ -36,6 +36,7 @@ void eng_ffb_forget(SDL_JoystickID id);
  * XOR the user's FFB direction setting) */
 void eng_ffb_force(int motor, int strength, bool reverse);
 void eng_ffb_force_f(double f, int strength, bool reverse);   /* the same in full resolution: f = motor / 63, -1..1 */
+void eng_ffb_pad(double f, int strength);              /* no FFB wheel: the force as game-pad rumble (jolts + a light hum); 0 = off */
 /* GitHub #73, both saved per game and on the Controls page:
  * restart -- re-send and re-start the force once a second even while the device says it is playing (a direct-drive base whose own
  *            protection cut the motor may still report the effect as running). Off: only a stop the device reports is restarted.

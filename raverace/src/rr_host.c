@@ -289,6 +289,12 @@ void rr_host_set_ffb_strength(int pct)
 void rr_host_set_ffb_invert(bool on) { g_cfg_ffb_invert = on; save_opt("ffb_invert", on ? "1" : "0"); }
 void rr_host_set_ffb_restart(bool on) { eng_ffb_set_restart(on); save_opt("ffb_restart", on ? "1" : "0"); }
 void rr_host_set_ffb_log(bool on) { eng_ffb_set_log(on); save_opt("ffb_log", on ? "1" : "0"); fprintf(stderr, "[FFB] log %s\n", on ? "ON" : "OFF"); }
+void rr_host_set_stick_turn(int level)
+{
+    g_cfg_stick_turn = (level % RR_STICK_TURN_N + RR_STICK_TURN_N) % RR_STICK_TURN_N;
+    char v[8]; snprintf(v, sizeof v, "%d", g_cfg_stick_turn); save_opt("stick_turn", v);
+    fprintf(stderr, "[INPUT] stick turn speed = %s (saved)\n", g_stick_turn_name[g_cfg_stick_turn]);
+}
 void rr_host_set_stick_steer(int level)
 {
     g_cfg_stick_steer = (level % RR_STICK_N + RR_STICK_N) % RR_STICK_N;
@@ -548,9 +554,10 @@ static bool pressed(const SDL_Event *e, int act)
 #define SELECT_STEER_RATE 48          /* ADC counts a frame on the selection screens (GitHub #35): Rave Racer's 0xB00 lock in ~1 s */
 #define WHEEL_DEADZONE 32             /* of 32767 (0.1% of the lock, 0.3 degrees of the cabinet's 270): a wheel's own sensor noise, nothing more */
 /* analog sources, strongest wins; returns false when every source is neutral */
+static bool steer_from_pad;                     /* the last pad_steer_ex's steering came from a gamepad's stick (Stick turn speed) */
 static bool pad_steer_ex(int *out, bool raw_only)   /* -32767..32767; raw_only: leave the gamepads' sticks out (twin stick: they ARE the sticks) */
 {
-    int best = 0;
+    int best = 0; bool best_pad = false;
     for (int d = 0; d < MAX_DEV; d++) {
         int v = 0;
         if (dev[d].gc) {
@@ -582,8 +589,9 @@ static bool pad_steer_ex(int *out, bool raw_only)   /* -32767..32767; raw_only: 
             if (v > -WHEEL_DEADZONE && v < WHEEL_DEADZONE) v = 0;
             else v = (v > 0 ? v - WHEEL_DEADZONE : v + WHEEL_DEADZONE) * 32767 / (32767 - WHEEL_DEADZONE);
         }
-        if (abs(v) > abs(best)) best = v;
+        if (abs(v) > abs(best)) { best = v; best_pad = dev[d].gc != NULL; }
     }
+    steer_from_pad = best_pad;
     if (best > 32767) best = 32767;
     if (best < -32767) best = -32767;
     *out = best;
@@ -623,6 +631,8 @@ static void wheel_motor(bool hold)
         eng_ffb_force_f(hold ? 0.0 : g_rr_game->ffb_synth(), g_cfg_ffb_strength, g_joy_steer.invert != (g_cfg_ffb_invert != 0));
     else if (ffb_wheel)
         eng_ffb_force(hold ? 0 : motor_hold_off(eng_ffb_decode(rr_hw_motor_byte())), g_cfg_ffb_strength, g_joy_steer.invert != (g_cfg_ffb_invert != 0));
+    else if (g_cfg_ffb_strength > 0)                  /* no FFB wheel: the pads rumble with the force (engine/eng_ffb.c) */
+        eng_ffb_pad(hold ? 0.0 : g_rr_game->ffb_synth ? g_rr_game->ffb_synth() : motor_hold_off(eng_ffb_decode(rr_hw_motor_byte())) / 63.0, g_cfg_ffb_strength);
 }
 static bool pad_steer(int *out) { return pad_steer_ex(out, false); }
 /* a pad's trigger for the gas / brake: RT / LT, or the one bound to it on the Controls page (read analogue, not as a button) */
@@ -871,6 +881,11 @@ bool rr_host_frame(void)
             save_opt("fullscreen", g_cfg_fullscreen ? "1" : "0"); save_opt("window_mode", g_cfg_winmode ? "1" : "0");
             continue;
         }
+        if (e.type == SDL_KEYDOWN && !e.key.repeat && (e.key.keysym.scancode == SDL_SCANCODE_F5 || e.key.keysym.scancode == SDL_SCANCODE_F4)) {
+            extern void (*rr_ui_state_save)(void), (*rr_ui_state_load)(void);   /* save states (File > Save / Load state) */
+            void (*f)(void) = e.key.keysym.scancode == SDL_SCANCODE_F5 ? rr_ui_state_save : rr_ui_state_load;
+            if (f) { f(); continue; }
+        }
         if (rr_ui_chat_event(&e)) continue;
         if (rr_ui_is_open()) { rr_ui_event(&e); if (!rr_ui_is_open()) fprintf(stderr, "[HOST] menu closed\n"); continue; }
         if (pressed(&e, RR_QUIT) ||
@@ -956,7 +971,14 @@ bool rr_host_frame(void)
                               1 + (abs(st) - g_pad_deadzone) * SELECT_STEER_RATE / (32767 - g_pad_deadzone));
             else if (pad_steer_ex(&wx, true)) g_hw.steer = (uint16_t)(0x800 + wx * half / 32767);
         }
-        else if (!dir && pad_steer(&sx)) g_hw.steer = (uint16_t)(0x800 + sx * half / 32767);
+        else if (!dir && pad_steer(&sx)) {
+            const int fr = g_stick_turn_frames[g_cfg_stick_turn];
+            if (steer_from_pad && fr > 0) {             /* Stick turn speed: toward the stick, at most a step a frame -- as a wheel with weight */
+                const int cur = ((int)g_hw.steer - 0x800) * 32767 / half, step = 32767 / fr;
+                sx = sx > cur + step ? cur + step : sx < cur - step ? cur - step : sx;
+            }
+            g_hw.steer = (uint16_t)(0x800 + sx * half / 32767);
+        }
         else ramp(&g_hw.steer, 0x800 + dir * half, gm->steer_min, gm->steer_max, dir ? g_steer_speed : g_steer_return);
         if (!held(RR_GAS) && pad_pedal(true, &pv)) g_hw.gas = (uint16_t)pv;
         else ramp(&g_hw.gas, held(RR_GAS) ? gm->gas_max : 0, 0, gm->gas_max, gm->gas_delta);

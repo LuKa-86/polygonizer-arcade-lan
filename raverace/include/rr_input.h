@@ -17,6 +17,10 @@ extern int g_cfg_ffb_strength, g_cfg_ffb_invert;
 extern const char *const g_stick_steer_name[RR_STICK_N];
 extern const double g_stick_steer_curve[RR_STICK_N];
 extern int g_cfg_stick_steer;
+#define RR_STICK_TURN_N 3                 /* Controls > Stick turn speed: how fast a gamepad stick can turn the wheel (a real wheel has weight) */
+extern const char *const g_stick_turn_name[RR_STICK_TURN_N];
+extern const int g_stick_turn_frames[RR_STICK_TURN_N];   /* frames from the centre to full lock; 0 = instant */
+extern int g_cfg_stick_turn;
 extern int g_cfg_fullscreen, g_cfg_scale, g_cfg_scaling, g_cfg_volume;
 extern char g_cfg_exclusive_ok[96];     /* the monitor and signal exclusive full screen was kept on (engine/eng_modeguard.h) */
 extern int g_cfg_winmode, g_cfg_res_w, g_cfg_res_h, g_cfg_wide, g_cfg_aspect, g_cfg_draw, g_cfg_fps, g_cfg_texfilter, g_cfg_texaniso;

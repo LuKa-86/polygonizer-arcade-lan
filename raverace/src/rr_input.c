@@ -50,7 +50,10 @@ int g_cfg_winmode = -1, g_cfg_res_w = 640, g_cfg_res_h = 480, g_cfg_wide = 0, g_
  * the default, is the old straight line, so nothing changes until a player picks another. Wheels and raw joysticks are never curved. */
 const char *const g_stick_steer_name[RR_STICK_N] = { "Linear", "Medium", "Smooth", "Very smooth" };
 const double g_stick_steer_curve[RR_STICK_N] = { 1.0, 1.5, 2.0, 2.5 };
-int g_cfg_stick_steer = 0;               /* stick_steering = 0..3 in rr_controls.cfg */
+int g_cfg_stick_steer = 0;
+const char *const g_stick_turn_name[RR_STICK_TURN_N] = { "Instant", "Wheel-like", "Heavy" };
+const int g_stick_turn_frames[RR_STICK_TURN_N] = { 0, 12, 22 };   /* (Wheel-like: centre to full lock in 0.2 s) */
+int g_cfg_stick_turn = 1;                 /* stick_turn = 0..2 in rr_controls.cfg */               /* stick_steering = 0..3 in rr_controls.cfg */
 int g_pad_deadzone = 8000;          /* of 32767; a real Xbox One pad here rests at 3019 */
 char g_cfg_net_server[128] = "zonesync.net", g_cfg_net_name[24];   /* net_server / net_name in rr_controls.cfg (the Online page) */
 
@@ -122,6 +125,7 @@ static void load_kv(const char *path, char *k, char *v)
     if (!strcmp(k, "steer_return")) { g_steer_return = atoi(v); return; }
     if (!strcmp(k, "pad_deadzone")) { g_pad_deadzone = atoi(v); return; }
     if (!strcmp(k, "stick_steering")) { int x = atoi(v); g_cfg_stick_steer = x < 0 || x >= RR_STICK_N ? 0 : x; return; }
+    if (!strcmp(k, "stick_turn")) { int x = atoi(v); g_cfg_stick_turn = x < 0 || x >= RR_STICK_TURN_N ? 1 : x; return; }
     if (!strcmp(k, "free_play")) { g_cfg_freeplay = atoi(v) ? 1 : 0; return; }
     if (!strcmp(k, "car")) { g_cfg_car = atoi(v); return; }
     if (!strcmp(k, "camera")) { extern int g_cfg_camera; g_cfg_camera = atoi(v) < 0 ? 0 : atoi(v); return; }   /* rr_game_t.cams: the extra view chosen */

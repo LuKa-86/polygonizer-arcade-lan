@@ -153,6 +153,8 @@ const ss22_input_game mx_input_game = {
     false,
     .triggers_steer = true,                   /* the pad's triggers LEAN the bike (the player's choice, 2026-11-29); throttle / brake on A / B */
     .stick_y_axis = true,                     /* Steering on the second axis: Up / Down, the left stick's Y */
+    .pad_axis_buttons = true,               /* A = throttle, B = brake (its table's pad buttons) */
+    .stick_turn = 1,                        /* Stick turn speed: Wheel-like (the cabinet steers with a wheel / handlebar) */
 };
 
 const ss22_input_game s23_input_game = {

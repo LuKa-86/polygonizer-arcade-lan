@@ -104,42 +104,18 @@ static uint8_t gp_asca_in(int n, int test_on)
 
 /* the analog controls: keys move them at MAME's PORT_KEYDELTA pace (2560 a frame) and they spring back; a pad's left stick banks, its right
  * trigger throttles, its left trigger brakes */
-static SDL_GameController *pad;
-static int pad_x, pad_rt, pad_lt;
+#define GP_PEDAL_MAX 255                           /* the shared controls' pedal range for the throttle and brake */
+static unsigned in_wheel = 0x200, in_p1, in_p2;   /* the shared controls' wheel and pedals (gp_send_inputs) */
 static uint16_t ctl_throttle = 0x0100, ctl_brake = 0x0100, ctl_bank = 0x8000;
-static int gp_pad_axis(SDL_GameControllerAxis ax)
-{
-    if (!pad || !SDL_GameControllerGetAttached(pad)) {
-        pad = NULL;
-        int s23_pad_choice(void); const int only = s23_pad_choice();
-        if (only == -3) return 0;
-        for (int j = 0, gi = -1; j < SDL_NumJoysticks(); j++) if (SDL_IsGameController(j) && ++gi == (only >= 0 ? only : 0)) { pad = SDL_GameControllerOpen(j); break; }
-        if (!pad) return 0;
-    }
-    const int v = SDL_GameControllerGetAxis(pad, ax);
-    if (ax == SDL_CONTROLLER_AXIS_TRIGGERRIGHT || ax == SDL_CONTROLLER_AXIS_TRIGGERLEFT) return v > 2000 ? v : 0;
-    const int dz = 2500;
-    if (v > -dz && v < dz) return 0;
-    return v > 0 ? (int)((long)(v - dz) * 32767 / (32767 - dz)) : -(int)((long)(-v - dz) * 32767 / (32768 - dz));
-}
 extern uint16_t s23_analog_in[8];
-static int toward(int v, int target, int step) { return v < target ? (target - v < step ? target : v + step) : (v - target < step ? target : v - step); }
 static void gp_controls_frame(void)
 {
     static int scripted = -1; if (scripted < 0) scripted = getenv("S23_ANALOG") != NULL;
     extern int s23_rec_analog_replay;
     if (scripted || s23_rec_analog_replay) return;     /* (a replay of a recording with the analog inputs sets them itself) */
-    const uint16_t in = s23_inputs;
-    const int step = 2560;
-    int t = (in & GP_IN_THROTTLE) ? 0xFFFF : 0x0100, b = (in & GP_IN_BRAKE) ? 0xFFFF : 0x0100;
-    if (pad_rt) t = 0x0100 + (int)((long)pad_rt * (0xFFFF - 0x0100) / 32767);
-    if (pad_lt) b = 0x0100 + (int)((long)pad_lt * (0xFFFF - 0x0100) / 32767);
-    const int l = (in & GP_IN_LEFT) != 0, r = (in & GP_IN_RIGHT) != 0;
-    int k = l != r ? (l ? 0x0100 : 0xFFFF) : 0x8000;
-    if (pad_x && l == r) { ctl_bank = (uint16_t)(0x8000 + (long)pad_x * 0x7EFF / 32767); }
-    else ctl_bank = (uint16_t)toward(ctl_bank, k, step);
-    ctl_throttle = (uint16_t)(pad_rt ? t : toward(ctl_throttle, t, step));
-    ctl_brake = (uint16_t)(pad_lt ? b : toward(ctl_brake, b, step));
+    ctl_bank = (uint16_t)(0x8000 + ((long)in_wheel - 0x200) * 0x7EFF / 0x1FF);            /* the shared controls' wheel (0x001..0x3FF) */
+    ctl_throttle = (uint16_t)(0x0100 + (long)in_p1 * (0xFFFF - 0x0100) / GP_PEDAL_MAX);  /* and pedals (0..GP_PEDAL_MAX) */
+    ctl_brake = (uint16_t)(0x0100 + (long)in_p2 * (0xFFFF - 0x0100) / GP_PEDAL_MAX);
     s23_analog_in[0] = ctl_throttle; s23_analog_in[1] = ctl_brake; s23_analog_in[2] = ctl_bank;
 }
 /* WIDESCREEN: the race HUD (text layer) out to the edges, as the user marked on his 16:9 screenshots -- POSITION / COURSE RECORD (top left)
@@ -355,7 +331,7 @@ static void gp_opt_notes(void (*line)(const char *, ...))
     line("view: in widescreen, objects pop in at the side edges. Applied at once.");
 }
 #include "eng_ui.h"
-static const eng_ui_page gp_opt_page = { "500GP Display Options", 620, 130, 26, gp_opt_rows, NULL, NULL, gp_opt_text, gp_opt_change, gp_opt_notes };
+static const eng_ui_page gp_opt_page = { NULL, 620, 130, 26, gp_opt_rows, NULL, NULL, gp_opt_text, gp_opt_change, gp_opt_notes };
 extern const eng_ui_page ff_link_page;            /* the Network page (../finfurl/src/ff_link.c) */
 extern const s23_link_ops ff_link_ops;            /* the cabinet link: up to 4 cabinets on the C422 ring (../finfurl/src/ff_link.c) */
 static void gp_menu_pages(void) { eng_ui_add_page(&gp_opt_page); eng_ui_add_page(&ff_link_page); }
@@ -374,10 +350,10 @@ __attribute__((constructor)) static void gp_controls_init(void)
 static const ss22_action gp_actions[] = {
     { "Insert coin",  "coin",     SDL_SCANCODE_5,        SDL_SCANCODE_6,       GP_IN_COIN,     0, SS22_PAD(SDL_CONTROLLER_BUTTON_BACK) },
     { "Start",        "start",    SDL_SCANCODE_1,        SDL_SCANCODE_RETURN,  GP_IN_START,    0, SS22_PAD(SDL_CONTROLLER_BUTTON_START) },
-    { "Throttle",     "gas",      SDL_SCANCODE_UP,       SDL_SCANCODE_X,       GP_IN_THROTTLE, 0, SS22_PAD(SDL_CONTROLLER_BUTTON_A) },
-    { "Brake",        "brake",    SDL_SCANCODE_DOWN,     SDL_SCANCODE_Z,       GP_IN_BRAKE,    0, SS22_PAD(SDL_CONTROLLER_BUTTON_B) },
-    { "Bank left",    "left",     SDL_SCANCODE_LEFT,     SDL_SCANCODE_A,       GP_IN_LEFT,     0, SS22_PAD(SDL_CONTROLLER_BUTTON_DPAD_LEFT) },
-    { "Bank right",   "right",    SDL_SCANCODE_RIGHT,    SDL_SCANCODE_D,       GP_IN_RIGHT,    0, SS22_PAD(SDL_CONTROLLER_BUTTON_DPAD_RIGHT) },
+    { "Throttle",     "gas",      SDL_SCANCODE_UP,       SDL_SCANCODE_X,       0, SS22_AX_PEDAL1,      SS22_PAD(SDL_CONTROLLER_BUTTON_A) },
+    { "Brake",        "brake",    SDL_SCANCODE_DOWN,     SDL_SCANCODE_Z,       0, SS22_AX_PEDAL2,      SS22_PAD(SDL_CONTROLLER_BUTTON_B) },
+    { "Bank left",    "left",     SDL_SCANCODE_LEFT,     SDL_SCANCODE_A,       0, SS22_AX_WHEEL_LEFT,  SS22_PAD(SDL_CONTROLLER_BUTTON_DPAD_LEFT) },
+    { "Bank right",   "right",    SDL_SCANCODE_RIGHT,    SDL_SCANCODE_D,       0, SS22_AX_WHEEL_RIGHT, SS22_PAD(SDL_CONTROLLER_BUTTON_DPAD_RIGHT) },
     { "View",         "view",     SDL_SCANCODE_V,        SDL_SCANCODE_C,       GP_IN_VIEW,     0, SS22_PAD(SDL_CONTROLLER_BUTTON_Y) },
     { "Tank",         "tank",     SDL_SCANCODE_T,        SDL_SCANCODE_UNKNOWN, GP_IN_TANK,     0, SS22_PAD(SDL_CONTROLLER_BUTTON_X) },
     { "Select up",    "sel_up",   SDL_SCANCODE_PAGEUP,   SDL_SCANCODE_W,       GP_IN_SEL_UP,   0, SS22_PAD(SDL_CONTROLLER_BUTTON_DPAD_UP) },
@@ -385,24 +361,26 @@ static const ss22_action gp_actions[] = {
     { "Service",      "service",  SDL_SCANCODE_9,        SDL_SCANCODE_UNKNOWN, GP_IN_SERVICE,  0, 0 },
     { "Test",         "test",     SDL_SCANCODE_F2,       SDL_SCANCODE_UNKNOWN, GP_IN_TEST,     0, 0 },
 };
+/* the shared controls' results (eng/ss22_input.c: keys, the pad's stick with Stick steering / turn speed, its triggers, a bound wheel or
+ * pedals), turned into the bank and the throttle / brake words once a frame (gp_controls_frame) */
 static void gp_send_inputs(uint16_t pressed, unsigned wheel, unsigned p1, unsigned p2)
 {
-    (void)wheel; (void)p1; (void)p2;
     static int scripted = -1;
     if (scripted < 0) scripted = getenv("S23_PRESS") != NULL || getenv("S23_REPLAY") != NULL;
-    pad_x = gp_pad_axis(SDL_CONTROLLER_AXIS_LEFTX);
-    pad_rt = gp_pad_axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT);
-    pad_lt = gp_pad_axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT);
+    in_wheel = wheel; in_p1 = p1; in_p2 = p2;
     if (!scripted) s23_inputs = pressed;
 }
 static const ss22_input_game gp_input = {
     .actions = gp_actions, .n = (int)(sizeof gp_actions / sizeof *gp_actions),
-    .wheel_min = 0x001, .wheel_max = 0x3FF, .wheel_key_span = 0x1FF, .wheel_step = 12,
+    .wheel_min = 0x001, .wheel_max = 0x3FF, .wheel_key_span = 0x1FF, .wheel_step = 40,   /* (keys: ~13 frames to full bank, as before) */
+    .pedal_max = { GP_PEDAL_MAX, GP_PEDAL_MAX }, .pedal_step = GP_PEDAL_MAX / 25,           /* (keys: ~25 frames to full, as before) */
+    .pad_axis_buttons = true,                                                               /* A = throttle, B = brake */
     .notes = { "Enter, then press the new key (Esc cancels)",
                "Left / Right = bank, Up = throttle, Down = brake, V = view, 1 = START, 5 = coin",
                "Pads: left stick = bank, right trigger (or A) = throttle, left trigger (or B) = brake, Y = view, Start = START" },
     .send = gp_send_inputs, .test_bit = GP_IN_TEST, .service_bit = GP_IN_SERVICE,
     .light_gun = false,
+    .stick_turn = 1,                        /* Stick turn speed: Wheel-like (the cabinet steers with a wheel / handlebar) */
 };
 
 const s23_game_t s23_game = {

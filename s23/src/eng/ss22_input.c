@@ -33,6 +33,10 @@ static const struct { const char *name; double curve; } steer_levels[] = {
 #define STEER_N ((int)(sizeof steer_levels / sizeof *steer_levels))
 #define STEER_DEFAULT 1
 static int steer_level = STEER_DEFAULT;
+/* Stick turn speed (Controls; stick_rate below): Quick = the old fixed STICK_RATE */
+static const struct { const char *name; int frames; } turn_levels[] = { { "Quick", 0 }, { "Wheel-like", 12 }, { "Heavy", 22 } };
+#define TURN_N 3
+static int turn_level;
 static bool test_latch, test_prev[MAX_ACTIONS];
 static int service_frames;
 
@@ -76,6 +80,8 @@ typedef struct {
 static raw_axis_bind joy_steer = { 0, false, 0, "" };
 static raw_axis_bind joy_gas   = { -1, false, 0, "" };
 static raw_axis_bind joy_brake = { -1, false, 0, "" };
+static raw_axis_bind joy_y     = { -1, false, 0, "" };   /* the second axis (stick_y_axis: Motocross Go's Steer up / down) */
+#define NAXB 4                                       /* the axis bindings: wheel, gas, brake, second axis */
 static int joy_button[MAX_ACTIONS];
 static char joy_button_guid[MAX_ACTIONS][40];
 static raw_dev raws[MAX_DEV];
@@ -85,16 +91,18 @@ static pedal_cal gas_cal, brake_cal;
 static int axis_capture = -1;
 static int cap_base[MAX_DEV][MAX_CAP_AXES];
 static bool cap_valid[MAX_DEV][MAX_CAP_AXES];
+static int cap_pbase[MAX_DEV][MAX_CAP_AXES];           /* the same for the standard gamepads (GitHub #21: their axes could not be bound) */
+static bool cap_pvalid[MAX_DEV][MAX_CAP_AXES];
 /* the buttons already held when a capture starts (engine/ss22_input.c, GitHub #21): on a pad, the A press that OPENS a binding row
  * also arrives as an SDL_JOYBUTTONDOWN after the menu acted on its SDL_CONTROLLERBUTTONDOWN, so A itself was bound at once and no
  * trigger (or other button) could ever be pressed for it */
 #define MAX_CAP_BUTTONS 128
 static bool cap_rheld[MAX_DEV][MAX_CAP_BUTTONS], cap_pheld[MAX_DEV][MAX_CAP_BUTTONS];
 
-static const char *axis_cfg_name(int k) { return k == 0 ? "joy_steer" : k == 1 ? "joy_gas" : "joy_brake"; }
-static const char *guid_cfg_name(int k) { return k == 0 ? "joy_steer_guid" : k == 1 ? "joy_gas_guid" : "joy_brake_guid"; }
-static const char *shape_cfg_name(int k) { return k == 0 ? "joy_steer_shape" : k == 1 ? "joy_gas_shape" : "joy_brake_shape"; }
-static raw_axis_bind *axis_bind(int k) { return k == 0 ? &joy_steer : k == 1 ? &joy_gas : &joy_brake; }
+static const char *axis_cfg_name(int k) { return k == 0 ? "joy_steer" : k == 1 ? "joy_gas" : k == 2 ? "joy_brake" : "joy_y"; }
+static const char *guid_cfg_name(int k) { return k == 0 ? "joy_steer_guid" : k == 1 ? "joy_gas_guid" : k == 2 ? "joy_brake_guid" : "joy_y_guid"; }
+static const char *shape_cfg_name(int k) { return k == 0 ? "joy_steer_shape" : k == 1 ? "joy_gas_shape" : k == 2 ? "joy_brake_shape" : "joy_y_shape"; }
+static raw_axis_bind *axis_bind(int k) { return k == 0 ? &joy_steer : k == 1 ? &joy_gas : k == 2 ? &joy_brake : &joy_y; }
 
 static void parse_axis(raw_axis_bind *b, const char *key, int def_axis)
 {
@@ -109,7 +117,8 @@ static void raw_bindings_load(void)
     parse_axis(&joy_steer, "joy_steer", 0);
     parse_axis(&joy_gas, "joy_gas", -1);
     parse_axis(&joy_brake, "joy_brake", -1);
-    for (int k = 0; k < 3; k++) {
+    parse_axis(&joy_y, "joy_y", -1);
+    for (int k = 0; k < NAXB; k++) {
         raw_axis_bind *b = axis_bind(k);
         const char *g = eng_cfg_get(guid_cfg_name(k));
         snprintf(b->guid, sizeof b->guid, "%s", g ? g : "");
@@ -156,9 +165,26 @@ static void bindings_load(void)
         }
     }
     steer_level = eng_cfg_int("stick_steering", STEER_DEFAULT);
+    turn_level = eng_cfg_int("stick_turn", game->stick_turn);
+    if (turn_level < 0 || turn_level >= TURN_N) turn_level = game->stick_turn;
     if (steer_level < 0 || steer_level >= STEER_N) steer_level = STEER_DEFAULT;
 }
 
+/* STICK TURN SPEED (Controls): how fast a gamepad stick can turn the wheel -- a cabinet's wheel or handlebar has weight, a stick does
+ * not (Luke on the real Rave Racer, 2026-12-17: the stick's instant turns hit walls and cars). Quick = the old fixed STICK_RATE. */
+static unsigned stick_rate(void)
+{
+    const int fr = turn_levels[turn_level].frames;
+    if (!fr) return STICK_RATE;
+    const int r = game->wheel_key_span / fr;
+    return r > 0 ? (unsigned)r : 1u;
+}
+static void turn_set(int level)
+{
+    turn_level = level;
+    eng_cfg_set_int("stick_turn", level);
+    fprintf(stderr, "[INPUT] stick turn speed = %s (saved)\n", turn_levels[level].name);
+}
 static void steer_set(int level)
 {
     steer_level = level;
@@ -303,6 +329,23 @@ static int raw_slot_for(const raw_axis_bind *b)
     return -1;
 }
 
+/* the joystick an axis binding reads: a raw device (raw_slot_for), or -- only when the binding names its device (a GUID, saved by the
+ * Controls page) -- a standard gamepad's underlying joystick (engine/ss22_input.c, GitHub #21). The unbound default stays raw only. */
+static SDL_Joystick *bind_js(const raw_axis_bind *b)
+{
+    const int d = raw_slot_for(b);
+    if (d >= 0) return raws[d].js;
+    if (!b->guid[0]) return NULL;
+    for (int i = 0; i < MAX_DEV; i++) {
+        if (!pads[i].gc) continue;
+        SDL_Joystick *js = SDL_GameControllerGetJoystick(pads[i].gc);
+        char g[40]; SDL_JoystickGetGUIDString(SDL_JoystickGetGUID(js), g, sizeof g);
+        if (!strcmp(g, b->guid) && (!b->shape_axes || (SDL_JoystickNumAxes(js) == b->shape_axes && SDL_JoystickNumButtons(js) == b->shape_buttons)))
+            return js;
+    }
+    return NULL;
+}
+
 /* the steering device's haptic side (engine/eng_ffb.c opens it once per device) */
 static bool ffb_device(void)
 {
@@ -323,7 +366,9 @@ static bool ffb_device(void)
 
 static void ffb_apply(void)
 {
-    if (game->wheel_motor && ffb_device()) eng_ffb_force_f(force, ffb_strength, joy_steer.invert != ffb_invert);
+    if (!game->wheel_motor) return;
+    if (ffb_device()) eng_ffb_force_f(force, ffb_strength, joy_steer.invert != ffb_invert);
+    else eng_ffb_pad(force, ffb_strength);                                   /* no FFB wheel: the pads rumble with it */
 }
 
 void ss22_input_motor(uint8_t b)
@@ -398,6 +443,7 @@ static int action_axis(int a)
     case SS22_AX_WHEEL_LEFT: case SS22_AX_WHEEL_RIGHT: return 0;
     case SS22_AX_PEDAL1: return 1;
     case SS22_AX_PEDAL2: return 2;
+    case SS22_AX_Y_UP: case SS22_AX_Y_DOWN: return game->stick_y_axis ? 3 : -1;
     default: return -1;
     }
 }
@@ -413,6 +459,12 @@ static void axis_capture_begin(int kind)
             cap_base[d][a] = SDL_JoystickGetAxis(raws[d].js, a);
             cap_valid[d][a] = true;
         }
+    }
+    memset(cap_pvalid, 0, sizeof cap_pvalid);
+    for (int d = 0; d < MAX_DEV; d++) if (pads[d].gc) {
+        SDL_Joystick *js = SDL_GameControllerGetJoystick(pads[d].gc);
+        const int na = SDL_JoystickNumAxes(js) < MAX_CAP_AXES ? SDL_JoystickNumAxes(js) : MAX_CAP_AXES;
+        for (int a = 0; a < na; a++) { cap_pbase[d][a] = SDL_JoystickGetAxis(js, a); cap_pvalid[d][a] = true; }
     }
     memset(cap_rheld, 0, sizeof cap_rheld); memset(cap_pheld, 0, sizeof cap_pheld);
     for (int d = 0; d < MAX_DEV; d++) {
@@ -433,13 +485,13 @@ static bool *cap_held_slot(SDL_JoystickID id, int b)
 static void axis_label(int kind, char *v, size_t vn)
 {
     if (axis_capture == kind) {
-        snprintf(v, vn, "%s", kind == 0 ? "move wheel..." : kind == 1 ? "press gas..." : "press brake...");
+        snprintf(v, vn, "%s", kind == 0 ? "move wheel..." : kind == 1 ? "press gas..." : kind == 2 ? "press brake..." : "move the stick...");
         return;
     }
     const raw_axis_bind *b = axis_bind(kind);
     if (b->axis < 0) { snprintf(v, vn, "(not bound)"); return; }
     snprintf(v, vn, "axis %d%s%s", b->axis, b->invert ? " (inv)" : "",
-             raw_slot_for(b) < 0 && b->guid[0] ? " (disconnected)" : "");
+             !bind_js(b) && b->guid[0] ? " (disconnected)" : "");   /* (a gamepad's axis too: bind_js) */
 }
 
 static int nsw(void) { return (game->test_bit ? 1 : 0) + (game->service_bit ? 1 : 0); }
@@ -476,11 +528,13 @@ void ss22_input_flash_step(int dir) { ss22_input_set_gun_flash(preset_next(flash
 extern int s23_out_net, s23_out_rumble, s23_out_lamps;                  /* src/s23_out.c */
 void s23_out_set_net(int on), s23_out_set_rumble(int on), s23_out_set_lamps(int on);
 static int nout(void) { return ngun() && !game->mounted_gun ? 3 : 0; }
-static int out_row0(void) { return nsw() + nffb() + ngun() + 2 + game->n; }
+static int out_row0(void) { return nsw() + nffb() + ngun() + 3 + game->n; }
 static int pg_n_raw(void) { return out_row0() + nout(); }    /* the switches, the FFB rows, the gun rows, Reset, Stick steering, the actions */
 /* the rows THIS game shows: a mounted gun (Gunmen Wars) leaves out the light gun's shot flash and border and the wheel's stick steering;
  * the page's row r is the raw row pg_vis[r] */
 static int pg_vis[256], pg_nvis;
+/* the shared wheel steers this game (a Bank / Handlebar / Steer action is a wheel axis): the Stick steering rows mean something */
+static bool steers(void) { for (int a = 0; a < game->n; a++) if (game->actions[a].axis == SS22_AX_WHEEL_LEFT || game->actions[a].axis == SS22_AX_WHEEL_RIGHT) return true; return false; }
 static int pg_n(void)
 {
     pg_nvis = 0;
@@ -488,13 +542,13 @@ static int pg_n(void)
         const int g = r - nsw() - nffb();
         if (game->mounted_gun && ngun() && (g == 0 || g == 1)) continue;          /* Gun shot flash, Gun border */
         if (ngun() && g == 0) continue;                                           /* Gun shot flash: on the Display page */
-        if ((game->mounted_gun || game->light_gun) && r == nsw() + nffb() + ngun() + 1) continue;   /* Stick steering: nothing steers */
+        if ((game->mounted_gun || game->light_gun || !steers()) && (r == nsw() + nffb() + ngun() + 1 || r == nsw() + nffb() + ngun() + 2)) continue;   /* Stick steering / turn speed: nothing steers (Panic Park's levers are its own) */
         pg_vis[pg_nvis++] = r;
     }
     return pg_nvis;
 }
 static int pg_raw(int r) { if (!pg_nvis) pg_n(); return r >= 0 && r < pg_nvis ? pg_vis[r] : pg_n_raw(); }
-static bool pg_val_raw(int r) { return (r >= nsw() && r < nsw() + nffb() + ngun()) || r == nsw() + nffb() + ngun() + 1 || r >= out_row0(); }
+static bool pg_val_raw(int r) { return (r >= nsw() && r < nsw() + nffb() + ngun()) || r == nsw() + nffb() + ngun() + 1 || r == nsw() + nffb() + ngun() + 2 || r >= out_row0(); }
 
 static void pg_text_raw(int r, char *l, size_t ln, char *v, size_t vn)
 {
@@ -511,7 +565,7 @@ static void pg_text_raw(int r, char *l, size_t ln, char *v, size_t vn)
     r -= nsw();
     if (r == 0 && nffb()) {
         snprintf(l, ln, "Force feedback");
-        if (ffb_strength) snprintf(v, vn, "%d%%%s", ffb_strength, ffb_device() ? "" : " (no FFB wheel bound)");
+        if (ffb_strength) snprintf(v, vn, "%d%%%s", ffb_strength, ffb_device() ? "" : "  (controller rumble)");
         else snprintf(v, vn, "OFF");
         return;
     }
@@ -529,9 +583,10 @@ static void pg_text_raw(int r, char *l, size_t ln, char *v, size_t vn)
     }
     if (r == 4 && ngun()) { snprintf(l, ln, "Pad aim deadzone"); snprintf(v, vn, "%d%%", aim_dz); return; }
     r -= ngun();
-    if (r == 0) { snprintf(l, ln, "Reset keyboard defaults"); return; }
+    if (r == 0) { snprintf(l, ln, "Reset to defaults (keys, buttons, axes)"); return; }
     if (r == 1) { snprintf(l, ln, "Stick steering"); snprintf(v, vn, "%s", steer_levels[steer_level].name); return; }
-    r -= 2;
+    if (r == 2) { snprintf(l, ln, "Stick turn speed"); snprintf(v, vn, "%s", turn_levels[turn_level].name); return; }
+    r -= 3;
     const int a = r;
     snprintf(l, ln, "%s", game->actions[a].label);
     if (rebinding == a) {
@@ -559,6 +614,11 @@ static void pg_change_raw(int r, int dir)
     if (r >= out_row0()) {
         const int o = r - out_row0();
         if (o == 0) s23_out_set_net(!s23_out_net); else if (o == 1) s23_out_set_lamps(!s23_out_lamps); else s23_out_set_rumble(!s23_out_rumble);
+        return;
+    }
+    if (r == nsw() + nffb() + ngun() + 2) {              /* Stick turn speed: left/right step, a press moves on (wrapping) */
+        const int lv = dir < 0 ? turn_level - 1 : dir > 0 ? turn_level + 1 : (turn_level + 1) % TURN_N;
+        if (lv >= 0 && lv < TURN_N) turn_set(lv);
         return;
     }
     if (r == nsw() + nffb() + ngun() + 1) {              /* Stick steering: left/right step through the levels, a press moves on (wrapping) */
@@ -615,9 +675,25 @@ static void pg_change_raw(int r, int dir)
     if (r == 0) {
         for (int a = 0; a < game->n; a++) if (bound[a] != game->actions[a].def) binding_set(a, game->actions[a].def);
         if (steer_level != STEER_DEFAULT) steer_set(STEER_DEFAULT);
+        if (turn_level != game->stick_turn) turn_set(game->stick_turn);
+        /* the pad / joystick buttons and axes too: there is no other way to clear one (as engine/ss22_input.c) */
+        for (int a = 0; a < game->n; a++) if (joy_button[a] >= 0) {
+            char key[64];
+            joy_button[a] = -1; joy_button_guid[a][0] = 0;
+            snprintf(key, sizeof key, "joy_button_%s", game->actions[a].key); eng_cfg_set(key, "");
+            snprintf(key, sizeof key, "joy_button_%s_guid", game->actions[a].key); eng_cfg_set(key, "");
+        }
+        for (int k = 0; k < NAXB; k++) {
+            raw_axis_bind *b = axis_bind(k);
+            if (b->axis == (k == 0 ? 0 : -1) && !b->guid[0] && !b->invert && !b->direction) continue;
+            *b = (raw_axis_bind){ k == 0 ? 0 : -1, false, 0, "" };
+            eng_cfg_set(axis_cfg_name(k), ""); eng_cfg_set(guid_cfg_name(k), ""); eng_cfg_set(shape_cfg_name(k), "");
+        }
+        memset(&gas_cal, 0, sizeof gas_cal); memset(&brake_cal, 0, sizeof brake_cal);
+        fprintf(stderr, "[INPUT] controls reset: keys, buttons and axes back to their defaults\n");
         return;
     }
-    r -= 2;
+    r -= 3;
     rebinding = r;
     axis_capture_begin(action_axis(r));
     eng_ui_capture_input(capture_input, NULL);
@@ -733,25 +809,37 @@ static bool capture_input(const SDL_Event *e, void *u)
     if (axis_capture < 0 || e->type != SDL_JOYAXISMOTION) return false;
     const int d = raw_find(e->jaxis.which);
     const int a = e->jaxis.axis;
-    if (d < 0 || a < 0 || a >= MAX_CAP_AXES || !cap_valid[d][a]) return false;
-    const int delta = (int)e->jaxis.value - cap_base[d][a];
+    SDL_Joystick *cjs = NULL; char cguid[40] = "", cname[96] = "";
+    int delta;
+    if (d >= 0) {
+        if (a < 0 || a >= MAX_CAP_AXES || !cap_valid[d][a]) return false;
+        delta = (int)e->jaxis.value - cap_base[d][a];
+        cjs = raws[d].js; snprintf(cguid, sizeof cguid, "%s", raws[d].guid); snprintf(cname, sizeof cname, "%s", raws[d].name);
+    } else {                                             /* a standard gamepad's stick or trigger (GitHub #21, as engine/ss22_input.c) */
+        const int p = pad_find(e->jaxis.which);
+        if (p < 0 || a < 0 || a >= MAX_CAP_AXES || !cap_pvalid[p][a]) return false;
+        delta = (int)e->jaxis.value - cap_pbase[p][a];
+        cjs = SDL_GameControllerGetJoystick(pads[p].gc);
+        SDL_JoystickGetGUIDString(SDL_JoystickGetGUID(cjs), cguid, sizeof cguid);
+        snprintf(cname, sizeof cname, "%s", SDL_GameControllerName(pads[p].gc) ? SDL_GameControllerName(pads[p].gc) : "gamepad");
+    }
     if (abs(delta) < 6000) return false;
 
     raw_axis_bind *b = axis_bind(axis_capture);
+    const int ax = game->actions[rebinding].axis;
     b->axis = a;
-    b->invert = axis_capture == 0 &&
-        ((game->actions[rebinding].axis == SS22_AX_WHEEL_LEFT && delta > 0) ||
-         (game->actions[rebinding].axis == SS22_AX_WHEEL_RIGHT && delta < 0));
-    b->direction = axis_capture == 0 ? 0 : (delta > 0 ? +1 : -1);
-    snprintf(b->guid, sizeof b->guid, "%s", raws[d].guid);
-    b->shape_axes = SDL_JoystickNumAxes(raws[d].js);
-    b->shape_buttons = SDL_JoystickNumButtons(raws[d].js);
+    b->invert = (axis_capture == 0 && ((ax == SS22_AX_WHEEL_LEFT && delta > 0) || (ax == SS22_AX_WHEEL_RIGHT && delta < 0))) ||
+                (axis_capture == 3 && ((ax == SS22_AX_Y_UP && delta > 0) || (ax == SS22_AX_Y_DOWN && delta < 0)));
+    b->direction = axis_capture == 0 || axis_capture == 3 ? 0 : (delta > 0 ? +1 : -1);
+    snprintf(b->guid, sizeof b->guid, "%s", cguid);
+    b->shape_axes = SDL_JoystickNumAxes(cjs);
+    b->shape_buttons = SDL_JoystickNumButtons(cjs);
     raw_bind_save(axis_capture);
     if (axis_capture == 1) memset(&gas_cal, 0, sizeof gas_cal);
     if (axis_capture == 2) memset(&brake_cal, 0, sizeof brake_cal);
     fprintf(stderr, "[INPUT] %s bound to %s axis %d%s\n",
-            axis_capture == 0 ? "wheel" : axis_capture == 1 ? "gas" : "brake",
-            raws[d].name, a, b->direction > 0 ? " (+)" : b->direction < 0 ? " (-)" : "");
+            axis_capture == 0 ? "wheel" : axis_capture == 1 ? "gas" : axis_capture == 2 ? "brake" : "second axis",
+            cname, a, b->direction > 0 ? " (+)" : b->direction < 0 ? " (-)" : "");
     rebinding = axis_capture = -1;
     return true;
 }
@@ -765,9 +853,9 @@ static unsigned ramp(unsigned v, unsigned target, unsigned step)
 
 static bool raw_wheel_value(int *out)
 {
-    const int d = raw_slot_for(&joy_steer);
-    if (d < 0 || joy_steer.axis < 0 || joy_steer.axis >= SDL_JoystickNumAxes(raws[d].js)) return false;
-    int v = SDL_JoystickGetAxis(raws[d].js, joy_steer.axis);
+    SDL_Joystick *js = bind_js(&joy_steer);
+    if (!js || joy_steer.axis < 0 || joy_steer.axis >= SDL_JoystickNumAxes(js)) return false;
+    int v = SDL_JoystickGetAxis(js, joy_steer.axis);
     if (joy_steer.invert) v = -v;
     if (v > -WHEEL_DEADZONE && v < WHEEL_DEADZONE) v = 0;
     else {
@@ -783,9 +871,9 @@ static bool raw_wheel_value(int *out)
 
 static bool raw_pedal_value(raw_axis_bind *b, pedal_cal *cal, int *out)
 {
-    const int d = raw_slot_for(b);
-    if (d < 0 || b->axis < 0 || b->axis >= SDL_JoystickNumAxes(raws[d].js)) return false;
-    int r = SDL_JoystickGetAxis(raws[d].js, b->axis);
+    SDL_Joystick *js = bind_js(b);
+    if (!js || b->axis < 0 || b->axis >= SDL_JoystickNumAxes(js)) return false;
+    int r = SDL_JoystickGetAxis(js, b->axis);
     if (b->invert) r = -r;
 
     if (!cal->rest_valid) {
@@ -925,7 +1013,7 @@ void ss22_input_update(void)
 
     /* pad buttons on an axis action (a pedal or a wheel direction on a button: Motocross Go!'s A = throttle, B = brake) */
     /* (our fork: only there -- Angler King's Reel row has a pad button that never worked the reel) */
-    for (int i = 0; game->triggers_steer && i < MAX_DEV; i++) {
+    for (int i = 0; (game->triggers_steer || game->pad_axis_buttons) && i < MAX_DEV; i++) {
         SDL_GameController *c = pads[i].gc; if (!c) continue;
         for (int a = 0; a < game->n; a++) {
             const ss22_action *ac = &game->actions[a];
@@ -991,10 +1079,22 @@ void ss22_input_update(void)
         }
     }
 
+    if (game->stick_y_axis && joy_y.axis >= 0) {      /* a bound second axis (Steer up / down): any stick, the same deadzone and curve */
+        SDL_Joystick *js = bind_js(&joy_y);
+        if (js && joy_y.axis < SDL_JoystickNumAxes(js)) {
+            int v = SDL_JoystickGetAxis(js, joy_y.axis);
+            if (joy_y.invert) v = -v;
+            if (v > PAD_DEADZONE || v < -PAD_DEADZONE) {
+                const double t = pow(((v < 0 ? -v : v) - PAD_DEADZONE) / (32767.0 - PAD_DEADZONE), steer_levels[steer_level].curve);
+                const unsigned y = (unsigned)((int)centre + (v < 0 ? -1 : 1) * (int)(t * game->wheel_key_span));
+                if (!ystick || abs((int)y - (int)centre) > abs((int)stick_y - (int)centre)) { stick_y = y; ystick = true; }
+            }
+        }
+    }
     { static bool stick_drove;
-      if (stick) { stick_drove = true; wheel = ramp(wheel, stick_wheel, STICK_RATE); }
+      if (stick) { stick_drove = true; wheel = ramp(wheel, stick_wheel, stick_rate()); }
       else if (stick_drove && dir == 0) {                /* let go: back to centre at the stick's pace, not the keys' (PORT_KEYDELTA counts a */
-          wheel = ramp(wheel, centre, STICK_RATE);       /* frame, ~0.35 s: the car kept steering after the stick was released) */
+          wheel = ramp(wheel, centre, stick_rate());       /* frame, ~0.35 s: the car kept steering after the stick was released) */
           if (wheel == centre) stick_drove = false;
       } else { stick_drove = false; wheel = ramp(wheel, wt, (unsigned)game->wheel_step); } }
 
@@ -1002,9 +1102,9 @@ void ss22_input_update(void)
         static bool ystick_drove;
         const int ydir = ydown - yup;
         const unsigned yt = (unsigned)((int)centre + ydir * game->wheel_key_span);
-        if (ystick) { ystick_drove = true; g_ss22_axis_y = ramp(g_ss22_axis_y, stick_y, STICK_RATE); }
+        if (ystick) { ystick_drove = true; g_ss22_axis_y = ramp(g_ss22_axis_y, stick_y, stick_rate()); }
         else if (ystick_drove && ydir == 0) {
-            g_ss22_axis_y = ramp(g_ss22_axis_y, centre, STICK_RATE);
+            g_ss22_axis_y = ramp(g_ss22_axis_y, centre, stick_rate());
             if (g_ss22_axis_y == centre) ystick_drove = false;
         } else { ystick_drove = false; g_ss22_axis_y = ramp(g_ss22_axis_y, yt, (unsigned)game->wheel_step); }
         if ((int)g_ss22_axis_y < game->wheel_min) g_ss22_axis_y = (unsigned)game->wheel_min;

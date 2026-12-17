@@ -89,7 +89,8 @@ static uint8_t dh_asca_in(int n, int test_on)
  * since its last read (s23_game.rotary_diff) and the sub-CPU passes them on as the pedalling speed: 8 a frame reads 55 km/h 3.5 s after
  * the GO and 84 at 4.5 s (the arcade footage: 76 and 80); from about 12 the speed is the game's top. */
 static SDL_GameController *pad;
-static int pad_x, pad_rt;                          /* the stick (-32768..32767) and the right trigger (0..32767) */
+static int pad_rt;                                 /* the right trigger (0..32767): the pedal crank's speed */
+static unsigned in_wheel = 0x200;                   /* the handlebar from the shared controls (dh_send_inputs): 0x001..0x3FF, centre 0x200 */
 static uint16_t bar = 0x8000;
 /* a key turns the bar to 3/4 of its travel (the game takes 0x1000 either side of the calibrated centre as dead, 0x1800 as a menu move):
  * the whole travel at once spun the bike round; a pad's stick still reaches the ends */
@@ -118,12 +119,7 @@ static void dh_controls_frame(void)
     static int scripted = -1; if (scripted < 0) scripted = getenv("S23_ANALOG") != NULL;
     const uint16_t in = s23_inputs;
     if (!scripted) {
-        const int l = (in & DH_IN_LEFT) != 0, r = (in & DH_IN_RIGHT) != 0;
-        int target = l != r ? (l ? 0x8000 - DH_KEY_LOCK : 0x8000 + DH_KEY_LOCK) : pad_x ? 0x8000 + (int)((long)pad_x * 0x7FFF / 32767) : 0x8000;
-        if (target < 0) target = 0;
-        if (target > 0xFFFF) target = 0xFFFF;
-        if (pad_x && l == r) bar = (uint16_t)target;
-        else { int v = bar; const int step = 0x0800; v += target > v ? (target - v < step ? target - v : step) : -(v - target < step ? v - target : step); bar = (uint16_t)v; }
+        bar = (uint16_t)(0x8000 + ((long)in_wheel - 0x200) * DH_BAR_MAX / 0x1FF);   /* (the keys and the stick ramp in the shared controls) */
         /* never past 0x7000 from the centre: the game negates (raw - centre) into 16 bits, and a stick pushed fully left (raw 0, centre
          * 0x8000) gave -0x8000 -> +0x8000, read as -32768: full lock to the RIGHT (the user's pad: "it steers right however far left I push") */
         if (bar < 0x8000 - DH_BAR_MAX) bar = 0x8000 - DH_BAR_MAX;
@@ -151,8 +147,8 @@ static const ss22_action dh_actions[] = {
     { "Insert coin",      "coin",     SDL_SCANCODE_5,        SDL_SCANCODE_6,       DH_IN_COIN,     0, SS22_PAD(SDL_CONTROLLER_BUTTON_BACK) },
     { "Start",            "start",    SDL_SCANCODE_1,        SDL_SCANCODE_RETURN,  DH_IN_START,    0, SS22_PAD(SDL_CONTROLLER_BUTTON_START) },
     { "Pedal",            "pedal",    SDL_SCANCODE_UP,       SDL_SCANCODE_W,       DH_IN_PEDAL,    0, SS22_PAD(SDL_CONTROLLER_BUTTON_A) },
-    { "Handlebar left",   "left",     SDL_SCANCODE_LEFT,     SDL_SCANCODE_A,       DH_IN_LEFT,     0, SS22_PAD(SDL_CONTROLLER_BUTTON_DPAD_LEFT) },
-    { "Handlebar right",  "right",    SDL_SCANCODE_RIGHT,    SDL_SCANCODE_D,       DH_IN_RIGHT,    0, SS22_PAD(SDL_CONTROLLER_BUTTON_DPAD_RIGHT) },
+    { "Handlebar left",   "left",     SDL_SCANCODE_LEFT,     SDL_SCANCODE_A,       0, SS22_AX_WHEEL_LEFT,  SS22_PAD(SDL_CONTROLLER_BUTTON_DPAD_LEFT) },
+    { "Handlebar right",  "right",    SDL_SCANCODE_RIGHT,    SDL_SCANCODE_D,       0, SS22_AX_WHEEL_RIGHT, SS22_PAD(SDL_CONTROLLER_BUTTON_DPAD_RIGHT) },
     { "Left brake",       "brake_l",  SDL_SCANCODE_Z,        SDL_SCANCODE_DOWN,    DH_IN_BRAKE_L,  0, SS22_PAD(SDL_CONTROLLER_BUTTON_LEFTSHOULDER) },
     { "Right brake",      "brake_r",  SDL_SCANCODE_X,        SDL_SCANCODE_DOWN,    DH_IN_BRAKE_R,  0, SS22_PAD(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER) },
     { "Select up",        "sel_up",   SDL_SCANCODE_PAGEUP,   SDL_SCANCODE_UNKNOWN, DH_IN_SEL_UP,   0, SS22_PAD(SDL_CONTROLLER_BUTTON_DPAD_UP) },
@@ -163,22 +159,23 @@ static const ss22_action dh_actions[] = {
 };
 static void dh_send_inputs(uint16_t pressed, unsigned wheel, unsigned p1, unsigned p2)
 {
-    (void)wheel; (void)p1; (void)p2;
+    (void)p1; (void)p2;
+    in_wheel = wheel;                               /* the handlebar: the shared controls' wheel (keys, the stick with Stick steering / turn speed, a bound one) */
     static int scripted = -1;
     if (scripted < 0) scripted = getenv("S23_PRESS") != NULL || getenv("S23_REPLAY") != NULL;
-    pad_x = dh_pad_axis(SDL_CONTROLLER_AXIS_LEFTX);
     pad_rt = dh_pad_axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT);
     if (pad && dh_pad_axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000) pressed |= DH_IN_BRAKE_L | DH_IN_BRAKE_R;   /* left trigger: both brakes */
     if (!scripted) s23_inputs = pressed;
 }
 static const ss22_input_game dh_input = {
     .actions = dh_actions, .n = (int)(sizeof dh_actions / sizeof *dh_actions),
-    .wheel_min = 0x001, .wheel_max = 0x3FF, .wheel_key_span = 0x1FF, .wheel_step = 12,
+    .wheel_min = 0x001, .wheel_max = 0x3FF, .wheel_key_span = 0x1FF, .wheel_step = 42,   /* (keys: ~12 frames to the lock, as before) */
     .notes = { "Enter, then press the new key (Esc cancels)",
                "Left / Right = handlebar, Up = pedal, Z / X = left / right brake (Down: both), 1 = START, 5 = coin",
                "Pads: left stick = handlebar, right trigger (or A) = pedal, LB / RB = brakes (left trigger: both), Start = START" },
     .send = dh_send_inputs, .test_bit = DH_IN_TEST, .service_bit = DH_IN_SERVICE,
     .light_gun = false,
+    .stick_turn = 1,                        /* Stick turn speed: Wheel-like (the cabinet steers with a wheel / handlebar) */
 };
 
 /* THE HUD GLYPH UPLOAD'S TIME BUDGET. The HUD (speed, start / finish, the course-preview box's messages, COURSE PREVIEW) is the C361 text

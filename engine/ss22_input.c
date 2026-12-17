@@ -31,6 +31,10 @@ static const struct { const char *name; double curve; } steer_levels[] = {
 #define STEER_N ((int)(sizeof steer_levels / sizeof *steer_levels))
 #define STEER_DEFAULT 1
 static int steer_level = STEER_DEFAULT;
+/* Stick turn speed (Controls; stick_rate below): Quick = the old fixed STICK_RATE */
+static const struct { const char *name; int frames; } turn_levels[] = { { "Quick", 0 }, { "Wheel-like", 12 }, { "Heavy", 22 } };
+#define TURN_N 3
+static int turn_level;
 static bool test_latch, test_prev[MAX_ACTIONS];
 static int service_frames;
 static double tank_lev[2];                       /* tank games: the left and right levers, -1 back .. +1 forward */
@@ -158,9 +162,26 @@ static void bindings_load(void)
         }
     }
     steer_level = eng_cfg_int("stick_steering", STEER_DEFAULT);
+    turn_level = eng_cfg_int("stick_turn", game->stick_turn);
+    if (turn_level < 0 || turn_level >= TURN_N) turn_level = game->stick_turn;
     if (steer_level < 0 || steer_level >= STEER_N) steer_level = STEER_DEFAULT;
 }
 
+/* STICK TURN SPEED (Controls): how fast a gamepad stick can turn the wheel -- a cabinet's wheel or handlebar has weight, a stick does
+ * not (Luke on the real Rave Racer, 2026-12-17: the stick's instant turns hit walls and cars). Quick = the old fixed STICK_RATE. */
+static unsigned stick_rate(void)
+{
+    const int fr = turn_levels[turn_level].frames;
+    if (!fr) return STICK_RATE;
+    const int r = game->wheel_key_span / fr;
+    return r > 0 ? (unsigned)r : 1u;
+}
+static void turn_set(int level)
+{
+    turn_level = level;
+    eng_cfg_set_int("stick_turn", level);
+    fprintf(stderr, "[INPUT] stick turn speed = %s (saved)\n", turn_levels[level].name);
+}
 static void steer_set(int level)
 {
     steer_level = level;
@@ -197,6 +218,7 @@ static bool key_held(const uint8_t *k, int a)
 static int ffb_strength = 100, ffb_centre = 100, ffb_road = 100;
 static bool ffb_invert;
 static double force;                             /* the last command, -1..1: negative pushes toward the higher A-D side */
+static double pad_force;                         /* what a game pad rumbles from (ffb_apply): the road alone in a torque game */
 
 /* the torque word's writes this frame: the running sum, term by term */
 static int tq_sum[8], tq_n, tq_centre, tq_roadv;
@@ -343,7 +365,9 @@ static bool ffb_device(void)
 
 static void ffb_apply(void)
 {
-    if (game->wheel_motor && ffb_device()) eng_ffb_force_f(force, ffb_strength, joy_steer.invert != ffb_invert);
+    if (!game->wheel_motor) return;
+    if (ffb_device()) eng_ffb_force_f(force, ffb_strength, joy_steer.invert != ffb_invert);
+    else eng_ffb_pad(pad_force, ffb_strength);                               /* no FFB wheel: the pads rumble with it */
 }
 
 /* THE HANDLE SOLENOID (kick_wheel games): a few frames of alternating force, the jolt the cabinet's handle gives with each shot */
@@ -372,7 +396,11 @@ void ss22_input_motor(uint8_t b)
         if (t > game->torque.limit) t = game->torque.limit;
         if (t < -game->torque.limit) t = -game->torque.limit;
         force = t / game->torque.limit;
-    } else force = eng_ffb_decode(b) / 63.0;
+        double r = tq_roadv * ffb_road / 100.0 / game->torque.limit;   /* a pad: the road term alone -- the steering spring follows the stick */
+        pad_force = r > 1 ? 1 : r < -1 ? -1 : r;
+        { static int lg = -1; if (lg < 0) lg = getenv("SS22_TQLOG") != NULL;   /* SS22_TQLOG=1 (tests): the sum's force beside the byte's */
+          if (lg) fprintf(stderr, "[TQ] f%u sum %+.3f byte %+.3f\n", (unsigned)rr_frame, force, eng_ffb_decode(b) / 63.0); }
+    } else pad_force = force = eng_ffb_decode(b) / 63.0;
     ffb_apply();
 }
 
@@ -514,10 +542,10 @@ static const struct { const char *name; int frames; } tb_smooth_levels[] = { {"o
 void ss22_snd_trackball_direct(bool on);
 void ss22_snd_trackball(int dx, int dy);                         /* engine/ss22_snd.c */
 static int ntank_rows(void) { return game->tank ? game->ntank + 1 : 0; }   /* a tank game: its twin-stick rows and the Stick deadzone */
-static int nsteer(void) { return game->light_gun || game->trackball ? 0 : 1; }   /* "Stick steering": only a game that steers (not a gun, not the ball) */
+static int nsteer(void) { return game->light_gun || game->trackball ? 0 : 2; }   /* "Stick steering" + "Stick turn speed": only a game that steers (not a gun, not the ball) */
 static int tank_row0(void) { return nsw() + nffb() + ngun() + 1 + nsteer() + game->n; }
 static int pg_n(void) { return tank_row0() + ntank_rows(); }    /* the switches, the FFB rows, the gun rows, Reset, Stick steering, the actions, the tank rows */
-static bool pg_val(int r) { return (r >= nsw() && r < nsw() + nffb() + ngun()) || (nsteer() && r == nsw() + nffb() + ngun() + 1) || r >= tank_row0(); }
+static bool pg_val(int r) { return (r >= nsw() && r < nsw() + nffb() + ngun()) || (nsteer() && (r == nsw() + nffb() + ngun() + 1 || r == nsw() + nffb() + ngun() + 2)) || r >= tank_row0(); }
 static void tank_save(const char *k, const char *v) { eng_cfg_set(k, v); }
 /* SS22_FAKESTICKS=F (TEST, tank games): two SDL virtual joysticks of ONE model (same GUID: two of the same arcade stick), 2 axes and 3
  * buttons each, attached at start; from frame F: both forward 120 f, left forward + right back 120 f, both back 120 f, centre 60 f,
@@ -574,7 +602,7 @@ static void pg_text(int r, char *l, size_t ln, char *v, size_t vn)
     r -= nsw();
     if (r == 0 && nffb()) {
         snprintf(l, ln, "Force feedback");
-        if (ffb_strength) snprintf(v, vn, "%d%%%s", ffb_strength, ffb_device() ? "" : " (no FFB wheel bound)");
+        if (ffb_strength) snprintf(v, vn, "%d%%%s", ffb_strength, ffb_device() ? "" : "  (controller rumble)");
         else snprintf(v, vn, "OFF");
         return;
     }
@@ -605,6 +633,7 @@ static void pg_text(int r, char *l, size_t ln, char *v, size_t vn)
     r -= ngun();
     if (r == 0) { snprintf(l, ln, "Reset to defaults (keys, buttons, axes)"); return; }
     if (r == 1 && nsteer()) { snprintf(l, ln, "Stick steering"); snprintf(v, vn, "%s", steer_levels[steer_level].name); return; }
+    if (r == 2 && nsteer()) { snprintf(l, ln, "Stick turn speed"); snprintf(v, vn, "%s", turn_levels[turn_level].name); return; }
     r -= 1 + nsteer();
     const int a = r;
     snprintf(l, ln, "%s", game->actions[a].label);
@@ -634,6 +663,11 @@ static void pg_change(int r, int dir)
         const int c = r - tank_row0();
         if (c < game->ntank) { ts_change(c, dir); if (dir == 0) eng_ui_capture_input(tank_capture, NULL); }
         else { int v = ts_deadzone() + (dir ? dir : 1) * 5; if (!dir && v > 50) v = 0; ts_set_deadzone(v); }   /* Enter cycles */
+        return;
+    }
+    if (nsteer() && r == nsw() + nffb() + ngun() + 2) {  /* Stick turn speed: left/right step, a press moves on (wrapping) */
+        const int lv = dir < 0 ? turn_level - 1 : dir > 0 ? turn_level + 1 : (turn_level + 1) % TURN_N;
+        if (lv >= 0 && lv < TURN_N) turn_set(lv);
         return;
     }
     if (nsteer() && r == nsw() + nffb() + ngun() + 1) {  /* Stick steering: left/right step through the levels, a press moves on (wrapping) */
@@ -730,6 +764,7 @@ static void pg_change(int r, int dir)
     if (r == 0) {
         for (int a = 0; a < game->n; a++) if (bound[a] != game->actions[a].def) binding_set(a, game->actions[a].def);
         if (steer_level != STEER_DEFAULT) steer_set(STEER_DEFAULT);
+        if (turn_level != game->stick_turn) turn_set(game->stick_turn);
         /* the pad / joystick buttons and axes too: there is no other way to clear one (and the pad press that opened a row used to get bound) */
         for (int a = 0; a < game->n; a++) if (joy_button[a] >= 0) {
             char key[64];
@@ -1243,9 +1278,9 @@ void ss22_input_update(void)
     }
 
     { static bool stick_drove;
-      if (stick) { stick_drove = true; wheel = ramp(wheel, stick_wheel, STICK_RATE); }
+      if (stick) { stick_drove = true; wheel = ramp(wheel, stick_wheel, stick_rate()); }
       else if (stick_drove && dir == 0) {                /* let go: back to centre at the stick's pace, not the keys' (PORT_KEYDELTA counts a */
-          wheel = ramp(wheel, centre, STICK_RATE);       /* frame, ~0.35 s: the car kept steering after the stick was released) */
+          wheel = ramp(wheel, centre, stick_rate());       /* frame, ~0.35 s: the car kept steering after the stick was released) */
           if (wheel == centre) stick_drove = false;
       } else { stick_drove = false; wheel = ramp(wheel, wt, (unsigned)game->wheel_step); } }
 

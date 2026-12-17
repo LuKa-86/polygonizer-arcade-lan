@@ -54,6 +54,9 @@ typedef struct {
     /* a SECOND AXIS (Motocross Go!'s Steering, the cabinet's handlebar, apart from the lean): the left stick's Y and the actions with
      * SS22_AX_Y_UP / _DOWN (keys ramp like the wheel's), the result in g_ss22_axis_y over the wheel's range (up = wheel_min) */
     bool stick_y_axis;
+    bool pad_axis_buttons;                   /* a pad button on an axis action works (500 GP's A = throttle) -- off by default: Angler
+                                              * King's Reel row has a pad button that must not drive the reel */
+    int stick_turn;                          /* Controls > Stick turn speed's default: 0 Quick, 1 Wheel-like (a wheel or handlebar cabinet) */
 } ss22_input_game;
 extern unsigned g_ss22_axis_y;
 

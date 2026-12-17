@@ -37,5 +37,6 @@ void eng_ffb_forget(SDL_JoystickID id);
  * XOR the user's FFB direction setting) */
 void eng_ffb_force(int motor, int strength, bool reverse);
 void eng_ffb_force_f(double f, int strength, bool reverse);   /* the same in full resolution: f = motor / 63, -1..1 */
+void eng_ffb_pad(double f, int strength);              /* no FFB wheel: the force as game-pad rumble (jolts + a light hum); 0 = off */
 void eng_ffb_close(void);                       /* stop the force and let go of the device (also run at exit) */
 #endif

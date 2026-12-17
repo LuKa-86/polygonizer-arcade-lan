@@ -71,6 +71,8 @@ bool eng_ffb_device(SDL_Joystick *js)
     release();
     dev = id;
     if (!js) return false;
+    if (SDL_JoystickGetType(js) == SDL_JOYSTICK_TYPE_GAMECONTROLLER) return false;   /* a game pad is never the wheel: it rumbles (eng_ffb_pad) --
+                                                     * one that took the constant force shook all the time (Dirt Dash, 2026-12-17) */
     if (!SDL_WasInit(SDL_INIT_HAPTIC) && SDL_InitSubSystem(SDL_INIT_HAPTIC) != 0) {
         fprintf(stderr, "[FFB] SDL haptic: %s\n", SDL_GetError());
         return false;
@@ -137,4 +139,31 @@ void eng_ffb_force_f(double f, int strength, bool reverse)
     if (level == applied) return;
     SDL_HapticEffect e = constant(level);
     if (SDL_HapticUpdateEffect(haptic, effect, &e) == 0) applied = level;
+}
+/* NO FORCE-FEEDBACK WHEEL: the wheel force the game sends, felt on every open game pad instead. A pad has no motor to turn the
+ * steering, so what it gives is the force's CHANGES -- kerbs, bumps, crashes, a slide catching -- as jolts that fade; a held force
+ * (a car leaning in a long bend) and small changes give nothing. strength: the Force feedback row (0 = off, for the wheel and the pad alike). */
+void eng_ffb_pad(double f, int strength)
+{
+    static double prev, jolt;
+    static Uint16 last_lo, last_hi;
+    static unsigned frames;
+    if (f > 1) f = 1;
+    if (f < -1) f = -1;
+    const double d = f > prev ? f - prev : prev - f;
+    prev = f;
+    jolt *= 0.8;                                              /* a jolt fades over about a fifth of a second */
+    if (d > 0.03 && (d - 0.03) * 4 > jolt) jolt = (d - 0.03) * 4;   /* (past a small step; ~a quarter of the full force in a frame = a full jolt) */
+    if (jolt > 1) jolt = 1;
+    const double k = (strength < 0 ? 0 : strength > 100 ? 100 : strength) / 100.0;
+    double lo = jolt * k, hi = jolt * 0.6 * k;
+    if (lo > 1) lo = 1;
+    const Uint16 L = (Uint16)(lo * 65535), H = (Uint16)(hi * 65535);
+    frames++;
+    if (L == last_lo && H == last_hi && (L + H == 0 || frames % 6)) return;   /* changed, or renewed every 6 frames while it runs */
+    last_lo = L; last_hi = H;
+    for (int i = 0; i < SDL_NumJoysticks(); i++) {
+        SDL_GameController *gc = SDL_GameControllerFromInstanceID(SDL_JoystickGetDeviceInstanceID(i));
+        if (gc) SDL_GameControllerRumble(gc, L, H, 150);      /* (150 ms: stops by itself when the game stops sending, e.g. paused) */
+    }
 }
