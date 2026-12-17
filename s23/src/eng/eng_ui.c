@@ -50,18 +50,26 @@ static void *cap_u;
 static int cyc(int v, int d, int n) { return ((v + d) % n + n) % n; }
 
 /* ---- File ------------------------------------------------------------------ */
-static int file_n(void) { return 3; }
+/* SAVE STATES: a game that has them sets both hooks (F5 / F4 call them too); the File page then shows the two rows */
+void (*eng_ui_state_save)(void), (*eng_ui_state_load)(void);
+static int file_row(int r) { return eng_ui_state_save || r == 0 ? r : r + 2; }   /* 0 Resume, 1 Save state, 2 Load state, 3 Restart, 4 Exit */
+static int file_n(void) { return eng_ui_state_save ? 5 : 3; }
 static bool file_val(int r) { (void)r; return false; }
 static void file_text(int r, char *l, size_t ln, char *v, size_t vn)
 {
-    (void)vn; *v = 0;
-    snprintf(l, ln, "%s", r == 0 ? "Resume" : r == 1 ? "Restart" : "Exit");
+    static const char *const name[5] = { "Resume", "Save state  (F5)", "Load state  (F4)", "Restart", "Exit" };   /* (a File row is a button: its NAME shows) */
+    r = file_row(r);
+    snprintf(l, ln, "%s", name[r]);
+    *v = 0;
 }
 static void file_change(int r, int dir)
 {
     if (dir != 0) return;
+    r = file_row(r);
     if (r == 0) open_ = false;
-    else if (r == 1) { restart_req = true; quit_req = true; }     /* power-cycle: the host re-launches the program */
+    else if (r == 1) { open_ = false; eng_ui_state_save(); }
+    else if (r == 2) { open_ = false; eng_ui_state_load(); }
+    else if (r == 3) { restart_req = true; quit_req = true; }     /* power-cycle: the host re-launches the program */
     else quit_req = true;
 }
 static const eng_ui_page page_file = { "File", 220, 0, 0, file_n, file_val, NULL, file_text, file_change, NULL };
@@ -254,7 +262,18 @@ static bool has_value(int t, int r) { return pages[t]->has_value ? pages[t]->has
 static bool row_enabled(int t, int r) { return pages[t]->enabled ? pages[t]->enabled(r) : true; }
 static bool is_audio(int t) { return pages[t] == &page_audio; }
 
-void eng_ui_add_page(const eng_ui_page *p) { if (npages < MAXPAGES) pages[npages++] = p; }
+static const char *game_name = "Game";            /* eng_ui_init's title: the name of a page that has none (the game's own page) */
+#define PNAME(t) (pages[t]->name ? pages[t]->name : game_name)
+static bool net_page(const eng_ui_page *p) { return p->name && (!strcmp(p->name, "Network") || !strcmp(p->name, "Online")); }
+/* every game's pages in one order: File, Display, Audio, Controls, the game's own page, then Network and Online last */
+void eng_ui_add_page(const eng_ui_page *p)
+{
+    if (npages >= MAXPAGES) return;
+    int at = npages;
+    if (!net_page(p)) while (at > 0 && net_page(pages[at - 1])) at--;
+    memmove(pages + at + 1, pages + at, (size_t)(npages - at) * sizeof *pages);
+    pages[at] = p; npages++;
+}
 
 /* ENG_UI_DUMP=1 (tests: menu audits): every page's rows as text to the log, once, the first time the menu is drawn */
 static void ui_dump(void)
@@ -262,14 +281,14 @@ static void ui_dump(void)
     static int done; if (done || !getenv("ENG_UI_DUMP")) return; done = 1;
     for (int t = 0; t < npages; t++) {
         const int n = pages[t]->nrows ? pages[t]->nrows() : 0;
-        fprintf(stderr, "[UIDUMP] == %s (%d rows)\n", pages[t]->name, n);
-        for (int r = 0; r < n; r++) { char l[160] = "", v[200] = ""; if (pages[t]->text) pages[t]->text(r, l, sizeof l, v, sizeof v); fprintf(stderr, "[UIDUMP] %s | %s | %s\n", pages[t]->name, l, v); }
+        fprintf(stderr, "[UIDUMP] == %s (%d rows)\n", PNAME(t), n);
+        for (int r = 0; r < n; r++) { char l[160] = "", v[200] = ""; if (pages[t]->text) pages[t]->text(r, l, sizeof l, v, sizeof v); fprintf(stderr, "[UIDUMP] %s | %s | %s\n", PNAME(t), l, v); }
     }
 }
 
 bool eng_ui_init(SDL_Window *win, const char *title)
 {
-    (void)title;
+    if (title && *title) game_name = title;
     uwin = win;
     ctx = nk_sdl_init(win);
     if (!ctx) return false;
@@ -517,7 +536,7 @@ void eng_ui_draw(bool *quit)
      * row above the first row of the dropdown. */
     float title_w[MAXPAGES], title_x[MAXPAGES], x = 4;
     for (int t = 0; t < npages; t++) {
-        title_w[t] = 30.0f + 9.0f * (float)strlen(pages[t]->name);
+        title_w[t] = 30.0f + 9.0f * (float)strlen(PNAME(t));
         if (title_w[t] < 50) title_w[t] = 50;
         title_x[t] = x; x += title_w[t] + 4;
     }
@@ -526,7 +545,7 @@ void eng_ui_draw(bool *quit)
         nk_layout_row_begin(ctx, NK_STATIC, 20, npages + 1);
         for (int t = 0; t < npages; t++) {
             nk_layout_row_push(ctx, title_w[t]);
-            if (nk_select_label(ctx, pages[t]->name, NK_TEXT_CENTERED, t == tab) && t != tab) { tab = t; row = 0; }
+            if (nk_select_label(ctx, PNAME(t), NK_TEXT_CENTERED, t == tab) && t != tab) { tab = t; row = 0; }
         }
         nk_layout_row_push(ctx, (float)ww - x - 8 > 60 ? (float)ww - x - 8 : 60);
         if ((float)ww - x - 8 >= 190) nk_label(ctx, row < 0 ? "Down: open   Esc: close" : "Enter: choose   Esc: close", NK_TEXT_RIGHT);

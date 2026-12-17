@@ -513,6 +513,13 @@ bool ui_restart_requested(void) { return restart_req; }
 /* a one-line hint at the bottom of the window while the menu is closed (a pad has no Esc: how to reach the menu) */
 static char hint_text[96]; static int hint_left;
 void ui_set_hint(const char *text, int frames) { snprintf(hint_text, sizeof hint_text, "%s", text ? text : ""); hint_left = frames; }
+/* save states' hint line and their after-load (the picture's caches were built from the old state): engine/eng_savestate.c's hooks */
+static void pc_after_load(void) { void tex_bake_drop_all(void), fog_invalidate(void); tex_bake_drop_all(); fog_invalidate(); }
+static void __attribute__((constructor)) pc_ss_hooks(void)
+{
+    extern void (*eng_ss_hint)(const char *, int), (*eng_ss_after_load)(void);
+    eng_ss_hint = ui_set_hint; eng_ss_after_load = pc_after_load;
+}
 
 void ui_draw(SDL_Window *win, bool *quit) {
     if (ctx && !menu_open && hint_left > 0 && hint_text[0]) {
@@ -539,7 +546,7 @@ void ui_draw(SDL_Window *win, bool *quit) {
 
         /* ---- File ---- */
         nk_layout_row_push(ctx, 50);
-        if (nk_menu_begin_label(ctx, "File", NK_TEXT_LEFT, nk_vec2(260, 150))) {
+        if (nk_menu_begin_label(ctx, "File", NK_TEXT_LEFT, nk_vec2(260, 214))) {
             nk_layout_row_dynamic(ctx, 28, 1);
             /* the cabinet's Test switch (a toggle) and Service button: F2 and 9 on a keyboard, and here for a pad -- the Steam Deck has none */
             { extern int input_test_on(void); extern void input_set_test(int), input_service_pulse(void);
@@ -549,6 +556,9 @@ void ui_draw(SDL_Window *win, bool *quit) {
             /* Restart = power-cycle the cabinet: main() re-launches the
              * program with the same arguments. Scores and settings are
              * already saved to disk as they change. */
+            { void eng_ss_ui_save(void), eng_ss_ui_load(void);   /* save states (engine/eng_savestate.c), F5 / F4 */
+              if (nk_button_label(ctx, "Save state  (F5)")) { eng_ss_ui_save(); menu_open = false; }
+              if (nk_button_label(ctx, "Load state  (F4)")) { eng_ss_ui_load(); menu_open = false; } }
             if (nk_button_label(ctx, "Restart")) { restart_req = true; *quit = true; }
             if (nk_button_label(ctx, "Exit")) *quit = true;
             nk_menu_end(ctx);

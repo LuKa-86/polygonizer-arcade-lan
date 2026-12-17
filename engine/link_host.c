@@ -626,7 +626,7 @@ void link_host_frame(uint32_t frame, bool headless)
 /* find_auto: "Find others" = Automatic (the standard): no address list, every PC only needs its own number -- the link finds the others
  * on the network (engine/link_net.c, "*" addresses). Off = the typed / found address list below. */
 static struct { bool on, set_id, carry_on, cab_auto, classic, author, arcade, record, find_auto; int cabinet, cabinets, wait, port, lights, last_auto; char addr[LNK_MAX_NODES][16]; }
-    F = { false, false, false, false, false, false, true, true, true, 1, 2, 60, 22220, LINK_LIGHTS_BOTTOM_LEFT, 0, { "" } };
+    F = { false, false, false, false, false, false, true, false, true, 1, 2, 60, 22220, LINK_LIGHTS_BOTTOM_LEFT, 0, { "" } };
 static const char *const light_key[7] = { "off", "bottom-left", "bottom-centre", "bottom-right", "top-left", "top-centre", "top-right" };
 static const char *const light_name[7] = { "Off", "Bottom left", "Bottom centre", "Bottom right", "Top left", "Top centre", "Top right" };
 static char peers_buf[LNK_MAX_NODES * 17];
@@ -653,7 +653,7 @@ static void cfg_load(void)
         else if (!strcmp(k, "if_lost")) F.carry_on = !strcmp(v, "carry_on");
         else if (!strcmp(k, "timing")) F.classic = !strcmp(v, "classic");
         else if (!strcmp(k, "arcade_mode")) F.arcade = strcmp(v, "off") != 0;
-        else if (!strcmp(k, "record")) F.record = strcmp(v, "off") != 0;
+        else if (!strcmp(k, "record")) F.record = !strcmp(v, "on");
         else if (!strcmp(k, "method")) F.author = !strcmp(v, "modern") || !strcmp(v, "author");   /* ("author" / "ours": the first names) */
         else if (!strcmp(k, "find")) { saw_find = true; F.find_auto = strcmp(v, "list") != 0; }
         else if (sscanf(k, "address%d", &n) == 1 && n >= 1 && n <= LNK_MAX_NODES) { snprintf(F.addr[n - 1], sizeof F.addr[0], "%.15s", v); any_addr = true; }
@@ -677,7 +677,7 @@ bool link_host_author_method(int argc, char **argv)
     return method_at_start = modern();
 }
 bool link_host_arcade_mode(void) { return F.arcade; }
-bool link_host_record_sessions(void) { cfg_load(); return F.record; }   /* record= in link.cfg (on unless it says off) */
+bool link_host_record_sessions(void) { cfg_load(); return F.record; }   /* record= in link.cfg (off unless it says on) */
 
 static void cfg_save(void)
 {
@@ -836,9 +836,11 @@ static int disc_responder(void *u)                                     /* the th
     }
     return 0;
 }
+bool link_host_find_off;
 static void disc_start_responder(int base_port, const char *title)
 {
     static bool started;
+    if (link_host_find_off) return;                                    /* a game with no link play: nothing to find, no network port (no firewall question) */
     if (started) return;
     started = true;
     disc_port = 22219; (void)base_port;                                  /* one fixed port: every copy answers there, whatever its link port */

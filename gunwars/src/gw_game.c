@@ -462,7 +462,7 @@ static void nc_notes(void (*line)(const char *, ...))
     line("Photo file: %s   Webcam: %s", photo_name[0] ? photo_name : "none", gw_cam_failed() ? "none found" : "ready");
     line("Boot notice: takes effect at the next start.");
 }
-static const eng_ui_page namcam_page = { "Options", 540, 150, 26, nc_rows, NULL, NULL, nc_text, nc_change, nc_notes };
+static const eng_ui_page namcam_page = { NULL, 540, 150, 26, nc_rows, NULL, NULL, nc_text, nc_change, nc_notes };
 extern const eng_ui_page gw_link_page;   /* src/gw_link.c */
 static void gw_menu_pages(void) { eng_ui_add_page(&namcam_page); eng_ui_add_page(&gw_link_page); }
 /* the widescreen HUD shift only while the in-game HUD is up (its panel models 3155 / 3156): the select / team / result screens are also

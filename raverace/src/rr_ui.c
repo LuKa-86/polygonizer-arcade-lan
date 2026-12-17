@@ -68,6 +68,7 @@ static bool was_session;               /* GO edge detector: close the menu when 
 static float ui_scale = 1.0f;          /* drawable pixels per window unit (HiDPI) */
 
 enum { T_FILE, T_DISPLAY, T_AUDIO, T_CONTROLS, T_RECORD, T_NETWORK, T_ONLINE, T_DEBUG, T_N };
+void (*rr_ui_state_save)(void), (*rr_ui_state_load)(void);   /* save states (File > Save / Load state, F5 / F4): set when the game has them */
 static const char *tab_name[T_N] = { "File", "Display", "Audio", "Controls", "Record", "Network", "Online", "Debug" };   /* Network: our link (engine/link_host.c, link.cfg); Online: the author's online play (rr_net.c) */
 /* the Debug page only for a game whose table lists developer screens (rr_game.h rr_debug_t) */
 static bool tab_shown(int t)
@@ -82,7 +83,7 @@ static bool kb_moved;                  /* keep the selected row in view after a 
 
 /* ---- the rows ------------------------------------------------------------- */
 enum { D_WIDE, D_DRAW, D_MODE, D_SIZE, D_RES, D_ASPECT, D_SCALING, D_HUD, D_FPS, D_TIMING, D_TEXF, D_ANISO, D_FX, D_N };   /* D_FX last: only a game with fx_tex shows it */
-enum { C_FREEPLAY, C_FFB, C_FFB_DIR, C_FFB_KEEP, C_FFB_LOG, C_STICK, C_CAR, C_FIXED = C_CAR };   /* the Controls page's rows before the bindings */
+enum { C_FREEPLAY, C_FFB, C_FFB_DIR, C_FFB_KEEP, C_FFB_LOG, C_STICK, C_STICKTURN, C_CAR, C_FIXED = C_CAR };   /* the Controls page's rows before the bindings */
 #define C_RAW (C_FIXED + (g_rr_game->ncars > 0))               /* + Car, for a game that lists its cars (rr_game_t.cars) */
 /* the rows this game shows: no FFB rows and no Stick steering for twin sticks (Cyber Commando: no wheel); "FFB log" never (a developer's) */
 static int c_vis[C_CAR + 1], c_nvis = -1;
@@ -92,7 +93,7 @@ static int c_count(void)
     c_nvis = 0;
     for (int r = 0; r < C_RAW; r++) {
         if (r == C_FFB_LOG) continue;
-        if (g_rr_game->twin_stick && (r == C_FFB || r == C_FFB_DIR || r == C_FFB_KEEP || r == C_STICK)) continue;
+        if (g_rr_game->twin_stick && (r == C_FFB || r == C_FFB_DIR || r == C_FFB_KEEP || r == C_STICK || r == C_STICKTURN)) continue;
         c_vis[c_nvis++] = r;
     }
     return c_nvis;
@@ -117,7 +118,7 @@ static int n_ts(void) { return g_rr_game->twin_stick ? ts_count() + 1 : 0; }    
 static int nrows(int t)
 {
     switch (t) {
-    case T_FILE: return 4;
+    case T_FILE: return rr_ui_state_save ? 6 : 4;
     case T_DISPLAY: return g_rr_game->n_fx_tex ? D_N : D_FX;
     case T_AUDIO: return 2;                 /* Volume, then the volume boxes (our fork: a row for the keys) */
     case T_CONTROLS: return C_N + n_acts() + n_ts();
@@ -153,6 +154,8 @@ static void row_text(int t, int r, char *label, size_t ln, char *value, size_t v
     *value = 0;
     switch (t) {
     case T_FILE:
+        if (rr_ui_state_save && (r == 1 || r == 2)) { snprintf(label, ln, "%s", r == 1 ? "Save state  (F5)" : "Load state  (F4)"); break; }
+        if (rr_ui_state_save && r > 2) r -= 2;          /* (the rows after the two save-state rows) */
         if (r == 1) snprintf(label, ln, "Test mode: %s", rr_host_test_on() ? "ON" : "OFF");
         else if (r == 2) snprintf(label, ln, "Service button (press)");
         else snprintf(label, ln, "%s", r == 0 ? "Resume" : "Exit");
@@ -195,13 +198,14 @@ static void row_text(int t, int r, char *label, size_t ln, char *value, size_t v
         if (r == C_FREEPLAY) { snprintf(label, ln, "Free play"); snprintf(value, vn, "%s", rr_hw_freeplay() ? "ON" : "OFF (coins)"); }
         else if (r == C_FFB) {
             snprintf(label, ln, "Force feedback");
-            if (g_cfg_ffb_strength) snprintf(value, vn, "%d%%%s", g_cfg_ffb_strength, rr_host_ffb_wheel() ? "" : " (no FFB wheel bound)");
+            if (g_cfg_ffb_strength) snprintf(value, vn, "%d%%%s", g_cfg_ffb_strength, rr_host_ffb_wheel() ? "" : "  (controller rumble)");
             else snprintf(value, vn, "OFF");
         }
         else if (r == C_FFB_DIR) { snprintf(label, ln, "FFB direction"); snprintf(value, vn, "%s", g_cfg_ffb_invert ? "reversed" : "normal"); }
         else if (r == C_FFB_KEEP) { snprintf(label, ln, "FFB keep-alive restart"); snprintf(value, vn, "%s", eng_ffb_restart() ? "ON (every second)" : "OFF (only when stopped)"); }   /* GitHub #73 */
         else if (r == C_FFB_LOG) { snprintf(label, ln, "FFB log"); snprintf(value, vn, "%s", eng_ffb_log() ? "ON (once a second, to the log)" : "OFF"); }
         else if (r == C_STICK) { snprintf(label, ln, "Stick steering"); snprintf(value, vn, "%s", g_stick_steer_name[g_cfg_stick_steer]); }   /* GitHub #42 */
+        else if (r == C_STICKTURN) { snprintf(label, ln, "Stick turn speed"); snprintf(value, vn, "%s", g_stick_turn_name[g_cfg_stick_turn]); }
         else if (r == C_CAR && g_rr_game->ncars > 0) {
             const int c = g_rr_game->car_get ? g_rr_game->car_get() : 0;
             snprintf(label, ln, "Car"); snprintf(value, vn, "%d %s", c + 1, c >= 0 && c < g_rr_game->ncars ? g_rr_game->cars[c] : "?");
@@ -299,6 +303,8 @@ static void row_change(int t, int r, int dir)
     const int d = dir ? dir : 1;
     switch (t) {
     case T_FILE:
+        if (rr_ui_state_save && (r == 1 || r == 2)) { if (dir == 0) { close_menu(); (r == 1 ? rr_ui_state_save : rr_ui_state_load)(); } break; }
+        if (rr_ui_state_save && r > 2) r -= 2;
         if (r == 1) { rr_host_set_test(!rr_host_test_on()); close_menu(); }        /* on to see the test menu; off to leave it */
         else if (dir == 0) {
             if (r == 0) close_menu();
@@ -344,6 +350,7 @@ static void row_change(int t, int r, int dir)
         else if (r == C_FFB_KEEP) rr_host_set_ffb_restart(!eng_ffb_restart());
         else if (r == C_FFB_LOG) rr_host_set_ffb_log(!eng_ffb_log());
         else if (r == C_STICK) rr_host_set_stick_steer(dir ? g_cfg_stick_steer + dir : g_cfg_stick_steer + 1);   /* left/right step, Enter cycles */
+        else if (r == C_STICKTURN) rr_host_set_stick_turn(dir ? g_cfg_stick_turn + dir : g_cfg_stick_turn + 1);
         else if (r == C_CAR && g_rr_game->ncars > 0) {
             const int n = g_rr_game->ncars, c = g_rr_game->car_get ? g_rr_game->car_get() : 0;
             rr_host_set_car(((dir ? c + dir : c + 1) % n + n) % n);                                       /* left/right step, Enter cycles */

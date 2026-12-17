@@ -559,7 +559,7 @@ static void cfg_set(const char *path, const char *key, const char *val)
     fputs(buf, f); fprintf(f, "%s=%s\n", key, val); fclose(f);
 }
 static void cfg_path(const game_t *g, char *out, size_t n) { snprintf(out, n, "%sgames" PS "%s" PS "%s", base, g->folder, g->cfg); }
-/* lights: "off" or a corner (default bottom-left); lights_was remembers the corner while off. record: on (default) / off */
+/* lights: "off" or a corner (default bottom-left); lights_was remembers the corner while off. record: on / off (default) */
 static bool all_on(const char *key, const char *dflt)
 {
     for (int i = 0; i < NGAMES; i++) {
@@ -1096,7 +1096,7 @@ static void act(int key, SDL_Window *win)        /* key: SDLK_UP/DOWN/LEFT/RIGHT
             case SET_TESTS: S.tests = !S.tests; cfg_save(); if (!way_shown(&games[sel_game].m[sel_mode])) sel_mode = 0; break;
             case SET_SCREEN: S.windowed = !S.windowed; cfg_save(); screen_apply(win); break;
             case SET_LIGHTS: all_set("lights", !all_on("lights", "bottom-left")); break;
-            case SET_RECORD: all_set("record", !all_on("record", "on")); break;
+            case SET_RECORD: all_set("record", !all_on("record", "off")); break;
             }
         }
     }
@@ -1343,7 +1343,7 @@ static void draw(int W, int H, SDL_Window *win)
             case SET_SCREEN: snprintf(v, sizeof v, "%s", S.windowed ? "Window" : "Full screen"); break;
             case SET_TESTS: snprintf(v, sizeof v, "%s", S.tests ? "Shown" : "Hidden"); break;
             case SET_LIGHTS: snprintf(v, sizeof v, "%s", all_on("lights", "bottom-left") ? "On" : "Off"); break;
-            case SET_RECORD: snprintf(v, sizeof v, "%s", all_on("record", "on") ? "On" : "Off"); break;
+            case SET_RECORD: snprintf(v, sizeof v, "%s", all_on("record", "off") ? "On" : "Off"); break;
             case SET_ADDR: if (na) snprintf(v, sizeof v, "%s%s%s", addrs[0], na > 1 ? "   " : "", na > 1 ? addrs[1] : ""); else snprintf(v, sizeof v, "No network"); break;
             }
             text(cb, f_mid, r.x + w - tw(f_mid, v) - 24 * k, r.y + 14 * k, v, s ? C_TEXT : C_DIM);
@@ -1495,6 +1495,7 @@ int main(int argc, char **argv)
     else if (want_auto) logm("--auto, but no automatic start is set: the menu");
     if (shot) { screen = shot_screen; sel_game = shot_game % NGAMES; focus = shot_focus; }
     Uint64 next_check = 0, gone_since = 0; int frames = 0;
+    int pad_dir = 0; Uint64 pad_next = 0;                                /* a held pad direction repeats, like a held key */
     while (!want_quit) {
         SDL_Event e;
         nk_input_begin(ctx);
@@ -1517,11 +1518,19 @@ int main(int argc, char **argv)
                 case SDL_CONTROLLER_BUTTON_B: case SDL_CONTROLLER_BUTTON_BACK: key = SDLK_ESCAPE; break;
                 case SDL_CONTROLLER_BUTTON_Y: if (screen == SC_MENU || screen == SC_SETTINGS) screen = screen == SC_MENU ? SC_SETTINGS : SC_MENU; break;
                 }
+                if (key == SDLK_UP || key == SDLK_DOWN || key == SDLK_LEFT || key == SDLK_RIGHT) { pad_dir = key; pad_next = SDL_GetTicks64() + 400; }
+            } else if (e.type == SDL_CONTROLLERBUTTONUP) {
+                const int b = e.cbutton.button;
+                const int k = b == SDL_CONTROLLER_BUTTON_DPAD_UP ? SDLK_UP : b == SDL_CONTROLLER_BUTTON_DPAD_DOWN ? SDLK_DOWN
+                            : b == SDL_CONTROLLER_BUTTON_DPAD_LEFT ? SDLK_LEFT : b == SDL_CONTROLLER_BUTTON_DPAD_RIGHT ? SDLK_RIGHT : 0;
+                if (k && k == pad_dir) pad_dir = 0;
             } else if (e.type == SDL_CONTROLLERAXISMOTION && (e.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY || e.caxis.axis == SDL_CONTROLLER_AXIS_LEFTX)) {
                 static int held[2];                                      /* the stick as a D-pad: once per push */
                 const int a = e.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY, v = e.caxis.value;
                 const int d = v > 20000 ? 1 : v < -20000 ? -1 : 0;
-                if (d && d != held[a]) key = a ? (d > 0 ? SDLK_DOWN : SDLK_UP) : (d > 0 ? SDLK_RIGHT : SDLK_LEFT);
+                const int was = held[a] ? (a ? (held[a] > 0 ? SDLK_DOWN : SDLK_UP) : (held[a] > 0 ? SDLK_RIGHT : SDLK_LEFT)) : 0;
+                if (d && d != held[a]) { key = a ? (d > 0 ? SDLK_DOWN : SDLK_UP) : (d > 0 ? SDLK_RIGHT : SDLK_LEFT); pad_dir = key; pad_next = SDL_GetTicks64() + 400; }
+                else if (!d && was == pad_dir) pad_dir = 0;
                 held[a] = d;
             } else if ((e.type == SDL_MOUSEBUTTONDOWN) && (screen == SC_COUNTDOWN || screen == SC_RESTART)) key = SDLK_ESCAPE;
             if (screen == SC_QUIT && key) { if (key == SDLK_RETURN) want_quit = true; else if (key == SDLK_ESCAPE) screen = SC_MENU; continue; }
@@ -1530,6 +1539,10 @@ int main(int argc, char **argv)
         }
         nk_input_end(ctx);
         const Uint64 now = SDL_GetTicks64();
+        if (pad_dir && now >= pad_next) {                                /* held 0.4 s: then about 11 steps a second */
+            if (screen == SC_MENU || screen == SC_SETTINGS) act(pad_dir, win); else pad_dir = 0;
+            pad_next = now + 90;
+        }
         if ((screen == SC_COUNTDOWN || screen == SC_RESTART) && now >= count_until) {
             logm("countdown over: starting %s - %s", games[S.auto_game].name, games[S.auto_game].m[S.auto_mode].label);
             start_mode(S.auto_game, S.auto_mode, true);

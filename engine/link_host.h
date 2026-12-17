@@ -40,6 +40,7 @@ bool link_host_arg(int argc, char **argv, int *i);             /* one of the opt
 bool link_host_open(const link_host_game *g);                  /* after the options: the network; false = it could not start */
 bool link_host_on(void);
 int  link_host_id(void);                                       /* 0-based cabinet number */
+extern bool link_host_find_off;                               /* set before link_host_gather by a game with no link play: no "Find cabinets" answers, no open port */
 void link_host_gather(const char *title, SDL_Window *win,      /* start-up: wait for the others, the window's title saying who is missing; */
                       void (*hint)(const char *text, int frames),    /* hint: a line on the screen when this one ends up not linked (or NULL); */
                       void (*screen)(const char *const *lines, int n));   /* screen: draws the waiting screen's lines (or NULL) */
