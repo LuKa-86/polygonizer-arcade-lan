@@ -222,7 +222,7 @@ To stop it starting by itself: launcher > Settings > "Start a game when Windows 
                                       cabinet). Hidden at first
    Link status lights (all games)     small lights in a corner showing the link's activity
    Session recordings (all games)     each game keeps the last session's inputs so a problem
-                                      can be replayed (a few KB each); Off keeps none
+                                      can be replayed (a few KB each). Off (the default) keeps none
    This PC's network address          for typing the addresses by hand
 
 The link lights: blue = this cabinet (flickers as it sends); green = that cabinet and this one

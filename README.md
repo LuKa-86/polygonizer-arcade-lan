@@ -69,7 +69,7 @@ each with the launcher and every game.
 
 | System | Package | Notes |
 |---|---|---|
-| **Windows** 10 / 11, 64-bit | `Polygonizer-<version>-windows.zip` | The tested one: what runs in the cabinets |
+| **Windows** 10 / 11, 64-bit | `Polygonizer-<version>-windows-x64.zip` | The tested one: what runs in the cabinets |
 | **Linux**, 64-bit PC | `Polygonizer-<version>-linux-x86_64.tar.gz` | New: needs SDL2 (`sudo apt install libsdl2-2.0-0`) |
 | **macOS**, Apple Silicon | `Polygonizer-<version>-macos-arm64.tar.gz` | New: SDL2 included; not signed by Apple (see the package's READ ME FIRST) |
 
@@ -227,8 +227,8 @@ Time Crisis II and Gunmen Wars have also been tested linking across three real P
 - **Arcade mode:** the original project's online pages are hidden. Coins and Start work as on the original machines;
   each game's test-menu settings (cabinet ID, team colour and so on) are kept per cabinet.
 - **Esc only opens and closes the menu** (the original's double-Esc quits, which a cabinet does not want).
-- **Session recordings:** each game keeps the last session's inputs, so a problem can be replayed exactly. **F9** saves a
-  picture and a replayable capture of a glitch. A crash keeps its recording and log.
+- **Session recordings** (off by default; launcher Settings): each game keeps the last session's inputs, so a problem can be replayed exactly. **F9** saves a
+  picture and a replayable capture of a glitch. A crash keeps its log (and its recording, when recordings are on).
 - **Party modes:** 2 or 4 players on one PC, split screen, a controller each.
 
 </details>

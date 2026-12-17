@@ -131,7 +131,7 @@ Press **S** (or **Y** on a controller) in the launcher.
 | **Launcher display** | Full screen / Window | How the launcher itself is shown. |
 | **Test modes** | Hidden / Shown | Shows the *Test* ways to play (several linked windows on one PC). |
 | **Link status lights (all games)** | Off or a corner of the screen | The small link lights described in [section 5](#5-linking-cabinets). |
-| **Session recordings (all games)** | On / Off | Each game keeps its last session's inputs (a few KB) so a problem can be replayed exactly. Off keeps none. |
+| **Session recordings (all games)** | On / Off (default Off) | On: each game keeps its last session's inputs (a few KB) so a problem can be replayed exactly. Off keeps none. Turn it on to report a problem. |
 | **This PC's network address** | (shown only) | The address to type into the other cabinets' Network page if you ever set the addresses by hand. |
 
 These are saved in `launcher.cfg` beside the launcher.
@@ -189,5 +189,5 @@ Settings are saved in the game's folder, so each cabinet keeps its own.
 - **The game tells you in words** on its menu, waiting screen and title bar: for example "Cabinet 3 can't hear this
   PC", "SET-UP DIFFERS" or "DIFFERENT VERSION" (copy the same package to every PC).
 - **Saw a glitch?** Press **F9** at that moment. The capture goes in the game's `captures` folder; attach it to your report.
-- **A game crashed?** It keeps its recording and log (`crash.log`, `crash.rec`) in its folder: attach those.
+- **A game crashed?** It keeps its log (`crash.log`, and `crash.rec` where it has one) in its folder: attach those. Turn on **Session recordings** in the launcher's Settings first if the crash happens again, so it can be replayed exactly.
 - **Report it** on the [issues page](https://github.com/LuKa-86/polygonizer-arcade-lan/issues) with the logs and captures.
