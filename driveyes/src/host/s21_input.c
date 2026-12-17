@@ -327,11 +327,14 @@ void s21_input_neutral(void)
 
 /* the Controls page: every control (twin_stick.c), the axis deadzone, the Test switch, the wheel and pedals, a reset */
 enum { P_DEADZONE = CS_NCTL, P_TURN, P_TEST, P_RESET, P_WHEEL, P_N = P_WHEEL + 3 };   /* the wheel, gas and brake of a raw wheel set */
-static int nrows(void) { return P_N; }
-static bool has_value(int r) { return r != P_RESET; }
+/* page row -> control: the two "(not used)" stick rows (TS_R_LEFT, TS_R_RIGHT) are kept in the table but not shown */
+#define ROW(r) ((r) >= TS_R_LEFT ? (r) + 2 : (r))
+static int nrows(void) { return P_N - 2; }
+static bool has_value(int r) { return ROW(r) != P_RESET; }
 static bool capture_cb(const SDL_Event *e, void *u) { (void)u; return ts_capture_event(e); }
-static void text(int r, char *l, size_t ln, char *v, size_t vn)
+static void text(int pr, char *l, size_t ln, char *v, size_t vn)
 {
+    const int r = ROW(pr);
     if (r < CS_NCTL) { snprintf(l, ln, "%s", ts_label(r)); ts_value_text(r, v, vn); return; }
     switch (r) {
     case P_DEADZONE: snprintf(l, ln, "Stick deadzone"); snprintf(v, vn, "%d%%", ts_deadzone()); break;
@@ -347,8 +350,9 @@ static void text(int r, char *l, size_t ln, char *v, size_t vn)
         else snprintf(v, vn, "axis %d%s (Enter to rebind, Left clears)", b->axis, b->invert ? " inverted" : "");
     } }
 }
-static void change(int r, int dir)
+static void change(int pr, int dir)
 {
+    const int r = ROW(pr);
     if (r < CS_NCTL) {
         ts_change(r, dir);
         if (dir == 0) eng_ui_capture_input(capture_cb, NULL);
