@@ -238,6 +238,10 @@ static game_t games[] = {                 /* (add_link_ways adds to it at start-
            { "Test: 2 cabinets", "Opens 2 linked windows side by side. Controller 1 plays the left, controller 2 the right; the keyboard plays the window you click.", false, 2, {
                { "--window", "FF_LINK=1:2:23280;S23_CABINET_DIR=try-1;S23_WINPOS=1/2;S23_PAD=0" },
                { "--window", "FF_LINK=2:2:23280;S23_CABINET_DIR=try-2;S23_WINPOS=2/2;S23_PAD=1;S23_MUTE=1" } } } } },
+    { "finfurl2", "Final Furlong 2", "1998", "Final Furlong 2", "FinalFurlong2-LAN.exe",
+      "Horse racing on a rocking saddle, for up to 4 linked cabinets (set up in the game's Esc menu, Network page). New in this package.",
+      "Keys: 5 coin (2 per credit)  \xC2\xB7  1 enter  \xC2\xB7  hold Space to gallop (+ Up: flat out)  \xC2\xB7  G graph  \xC2\xB7  Left / Right reins  \xC2\xB7  Z / X whips  \xC2\xB7  Esc menu", "finfurl2.cfg",
+      8, { S23_NET_MODES("F2_LINK", "23680") } },
     { "gunwars", "Gunmen Wars", "1998", "Gunmen Wars", "GunmenWars-LAN.exe",
       "Team shoot-outs for up to 3 linked cabinets (set up in the game's Esc menu, Network page). New in this package.",
       "Controls: mouse turns  \xC2\xB7  left button fires  \xC2\xB7  right button decide  \xC2\xB7  W A S D move  \xC2\xB7  5 coin  \xC2\xB7  Esc menu (Options: NamCam webcam / photo)", NULL,
@@ -365,7 +369,7 @@ static const char *board_text(const game_t *g)
     static const struct { const char *id, *text; } t[] = {
         { "aircomb", "System 21" }, { "cybsled", "System 21" }, { "solvalou", "System 21" }, { "starblad", "System 21" }, { "driveyes", "System 21" }, { "winrun", "System 21" }, { "winrungp", "System 21" }, { "winrun91", "System 21" }, { "acedrive", "System 22" }, { "victlap", "System 22" }, { "cybrcomm", "System 22" }, { "cybrcycc", "System 22" },
         { "raverace", "System 22" }, { "rapidrvr", "Gorgon" }, { "finfurl", "Gorgon" }, { "timecrs2", "System 23" }, { "crszone", "System 23" }, { "motoxgo", "System 23" }, { "aking", "Super System 23" }, { "500gp", "Super System 23" }, { "ridgerac", "System 22" }, { "ridgera2", "System 22" }, { "panicprk", "System 23" }, { "downhill", "System 23" },
-        { "gunwars", "System 23 + GMEN" }, { "raceon", "Super System 23 + GMEN" } };
+        { "gunwars", "System 23 + GMEN" }, { "raceon", "Super System 23 + GMEN" }, { "finfurl2", "Super System 23 + GMEN" } };
     for (size_t i = 0; i < sizeof t / sizeof *t; i++) if (!strcmp(g->id, t[i].id)) return t[i].text;
     return "Super 22";
 }
@@ -374,7 +378,7 @@ static const char *cabinets_text(const game_t *g)
 {
     static const struct { const char *id, *text; } t[] = {
         { "acedrive", "Link play" }, { "victlap", "Link play" }, { "adillor", "Link play" }, { "cybrcomm", "Link play" },
-        { "cybrcycc", "Link play" }, { "cybsled", "Link play" }, { "gunwars", "Link play" }, { "finfurl", "Link play" }, { "alpinr2", "Link play" },
+        { "cybrcycc", "Link play" }, { "cybsled", "Link play" }, { "gunwars", "Link play" }, { "finfurl", "Link play" }, { "finfurl2", "Link play" }, { "alpinr2", "Link play" },
         { "ridgera2", "Link play" }, { "motoxgo", "Link play" }, { "500gp", "Link play" },
         { "raverace", "Link play" }, { "driveyes", "Three screens" }, { "timecrs2", "Twin cabinet" }, { "tokyowar", "Link play" }, { "winrungp", "Link play" }, { "winrun91", "Link play" } };
     for (size_t i = 0; i < sizeof t / sizeof *t; i++) if (!strcmp(g->id, t[i].id)) return t[i].text;
@@ -475,6 +479,7 @@ static void cfg_save(void)
 /* Linux: an XDG autostart entry (~/.config/autostart/polygonizer.desktop); macOS: a LaunchAgent (~/Library/LaunchAgents) */
 static bool run_key_set(bool on)
 {
+    if (on && getenv("RECOMPLAUNCHER")) return false;      /* started by RecompLauncher: nothing is written outside the game's folder */
     const char *home = getenv("HOME"); if (!home) return false;
     char p[MAX_PATH];
 #ifdef __APPLE__
@@ -510,6 +515,7 @@ static bool run_key_set(bool on)
 /* Windows starts the launcher at sign-in when auto start is on: HKCU\Software\Microsoft\Windows\CurrentVersion\Run */
 static bool run_key_set(bool on)
 {
+    if (on && getenv("RECOMPLAUNCHER")) return false;      /* started by RecompLauncher: nothing is written outside the game's folder */
     HKEY k;
     if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Run", 0, KEY_SET_VALUE, &k) != ERROR_SUCCESS) return false;
     LONG r;
@@ -1053,8 +1059,31 @@ static int auto_next(int dir)
 }
 
 static Uint64 run_since;                          /* when the game was started (the launcher waits for its window) */
+/* --roms DIR (RecompLauncher's Easy Setup: the folder the player keeps their MAME zips in): the zips a game still lacks are copied from there
+ * into its own roms folder just before it starts. Which ones: games\<Game>\roms\needed.txt, one name a line (tools/make_arcade_kit.sh) */
+static const char *roms_from;
+static void roms_fetch(const game_t *g)
+{
+    if (!roms_from || !*roms_from) return;
+    char dir[MAX_PATH], p[MAX_PATH], z[128]; game_dir(g, dir, sizeof dir);
+    snprintf(p, sizeof p, "%s" PS "roms" PS "needed.txt", dir);
+    FILE *l = fopen(p, "r"); if (!l) return;
+    while (fgets(z, sizeof z, l)) {
+        z[strcspn(z, "\r\n")] = 0; if (!*z || strpbrk(z, "/\\:")) continue;
+        snprintf(p, sizeof p, "%s" PS "roms" PS "%s", dir, z); if (file_exists(p)) continue;
+        char src[1024], tmp[MAX_PATH]; snprintf(src, sizeof src, "%s" PS "%s", roms_from, z); snprintf(tmp, sizeof tmp, "%s" PS "roms" PS "copying.tmp", dir);
+        SDL_RWops *in = SDL_RWFromFile(src, "rb"); if (!in) { logm("%s: %s is not in the ROMs folder given", g->name, z); continue; }
+        FILE *out = fopen(tmp, "wb"); static char b[1 << 16]; size_t n; bool ok = out != NULL; Sint64 done = 0; const Sint64 size = SDL_RWsize(in);
+        while (ok && (n = SDL_RWread(in, b, 1, sizeof b)) > 0) { ok = fwrite(b, 1, n, out) == n; done += (Sint64)n; }
+        SDL_RWclose(in); if (out && fclose(out)) ok = false;
+        ok = ok && done == size && rename(tmp, p) == 0; if (!ok) remove(tmp);      /* (never half a zip under its real name) */
+        logm("%s: %s %s", g->name, z, ok ? "copied from the ROMs folder given" : "could not be copied");
+    }
+    fclose(l);
+}
 static void start_mode(int g, int m, bool from_auto)
 {
+    roms_fetch(&games[g]);
     if (!launch(g, m)) { char b[160]; snprintf(b, sizeof b, "%s could not start. Check that games" PS "%s" PS "%s is there.", games[g].name, games[g].folder, exe_name(&games[g])); say(b); screen = SC_MENU; return; }
     auto_session = from_auto;
     screen = SC_RUNNING; run_since = SDL_GetTicks64();
@@ -1446,7 +1475,7 @@ int main(int argc, char **argv)
     signal(SIGCHLD, SIG_DFL);
 #endif
     add_link_ways();                                                     /* before anything reads the ways (the settings, --list) */
-    bool want_auto = false;
+    bool want_auto = false; int only_game = -1;
     const char *shot = NULL; int shot_screen = SC_MENU, shot_game = 0, shot_focus = 0;   /* --shot FILE.bmp [menu|ways|settings] [game]: a picture of one screen */
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--shot") && i + 1 < argc) {
@@ -1457,6 +1486,10 @@ int main(int argc, char **argv)
         }
         else if (!strcmp(argv[i], "--auto")) want_auto = true;
         else if (!strcmp(argv[i], "--window")) S.windowed = 2;
+        else if (!strncmp(argv[i], "--roms=", 7)) roms_from = argv[i] + 7;                    /* (RecompLauncher) the MAME zips' folder */
+        else if (!strncmp(argv[i], "--game=", 7)) {                                          /* (RecompLauncher) straight into that game; closes with it */
+            for (int g = 0; g < NGAMES; g++) if (!strcmp(games[g].id, argv[i] + 7)) only_game = g;
+        }
         else if (!strcmp(argv[i], "--write-advanced") && i + 1 < argc) { write_advanced(argv[++i]); return 0; }
         else if (!strcmp(argv[i], "--list")) {
             for (int g = 0; g < NGAMES; g++) for (int m = 0; m < games[g].nmodes; m++) printf("%s:%d  %s - %s\n", games[g].id, m, games[g].name, games[g].m[m].label);
@@ -1493,6 +1526,7 @@ int main(int argc, char **argv)
 
     if (want_auto && S.auto_game >= 0) { screen = SC_COUNTDOWN; count_until = SDL_GetTicks64() + (Uint64)S.delay * 1000; sel_game = S.auto_game; }
     else if (want_auto) logm("--auto, but no automatic start is set: the menu");
+    if (only_game >= 0 && !shot) { sel_game = only_game; logm("--game=%s", games[only_game].id); start_mode(only_game, 0, false); }
     if (shot) { screen = shot_screen; sel_game = shot_game % NGAMES; focus = shot_focus; }
     Uint64 next_check = 0, gone_since = 0; int frames = 0;
     int pad_dir = 0; Uint64 pad_next = 0;                                /* a held pad direction repeats, like a held key */
@@ -1562,6 +1596,7 @@ int main(int argc, char **argv)
                 else if (now - gone_since >= 3000) {                     /* gone for 3 s (a restart by the game itself is quicker) */
                     forget_procs(); gone_since = 0;
                     logm("%s has closed", games[run_game].name);
+                    if (only_game >= 0 && run_game == only_game) { want_quit = true; break; }
                     take_focus(win);
                     if (auto_session && S.restart && S.auto_game >= 0) { screen = SC_RESTART; count_until = now + 5000; }
                     else screen = SC_MENU;
