@@ -11,8 +11,12 @@
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/games-36-e4002b?style=for-the-badge" alt="36 games">
-  <img src="https://img.shields.io/badge/runs_on-Windows%20%C2%B7%20Linux%20%C2%B7%20macOS-6e7681?style=for-the-badge" alt="Runs on Windows, Linux, macOS">
+  <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/games-37-e4002b?style=for-the-badge" alt="37 games">
+  <img src="https://img.shields.io/badge/runs_on-Windows%20%C2%B7%20Linux-6e7681?style=for-the-badge" alt="Runs on Windows, Linux">
   <img src="https://img.shields.io/badge/boards-System%2021%20%C2%B7%2022%20%C2%B7%20Super%2022%20%C2%B7%20Gorgon%20%C2%B7%2023-1f6feb?style=for-the-badge" alt="Boards: System 21, 22, Super 22, Gorgon, 23">
   <img src="https://img.shields.io/badge/cabinet%20link-over%20LAN-f2a900?style=for-the-badge" alt="Cabinet link over LAN">
   <img src="https://img.shields.io/badge/licence-MIT-2ea043?style=for-the-badge" alt="MIT licence">
@@ -71,11 +75,10 @@ each with the launcher and every game.
 |---|---|---|
 | **Windows** 10 / 11, 64-bit | `Polygonizer-<version>-windows-x64.zip` | The tested one: what runs in the cabinets |
 | **Linux**, 64-bit PC | `Polygonizer-<version>-linux-x86_64.tar.gz` | New: needs SDL2 (`sudo apt install libsdl2-2.0-0`) |
-| **macOS**, Apple Silicon | `Polygonizer-<version>-macos-arm64.tar.gz` | New: SDL2 included; not signed by Apple (see the package's READ ME FIRST) |
 
 Unpack it, put each game's MAME ROM zips in `games/<Game>/roms` (the package's `READ ME.txt` lists them), and start
-`Polygonizer`. The Linux and Mac packages are built on GitHub's own build machines and have not yet been played on
-real Linux or Mac hardware: reports are welcome on the [issues page](https://github.com/LuKa-86/polygonizer-arcade-lan/issues).
+`Polygonizer`. The Linux package is built on GitHub's own build machines and has not yet been played on
+real Linux hardware: reports are welcome on the [issues page](https://github.com/LuKa-86/polygonizer-arcade-lan/issues).
 
 **New to it? Read the [player's guide](docs/GUIDE.md)**: the launcher and its settings, party modes (2 or 4 players
 on one PC), linking cabinets, every page of the in-game menu, and what to do when something goes wrong.
@@ -166,6 +169,7 @@ Every game is grouped by its board, oldest board first, then sorted by name.
   <tr><td><b>Tokyo Wars</b></td><td>1996</td><td><img src="https://img.shields.io/badge/link-up_to_4-1f6feb?style=flat-square" alt="Link: up to 4"></td><td><img src="https://img.shields.io/badge/original_project-6e7681?style=flat-square" alt="From the original project"></td><td>Team tank battles, with party mode for up to 4; where this project started</td></tr>
   <tr><th colspan="5" align="left"><br>Gorgon <sub>· the early System 23 family, 1997 · 2 games</sub></th></tr>
   <tr><td><b>Final Furlong</b></td><td>1997</td><td><img src="https://img.shields.io/badge/link-up_to_4-1f6feb?style=flat-square" alt="Link: up to 4"></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>Horse racing on a rocking horse</td></tr>
+  <tr><td><b>Final Furlong 2</b></td><td>1998</td><td><img src="https://img.shields.io/badge/link-up_to_4-1f6feb?style=flat-square" alt="Link: up to 4"></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>Horse racing on a rocking saddle (Super System 23 + GMEN), a Gallop button for keyboard and pad</td></tr>
   <tr><td><b>Rapid River</b></td><td>1997</td><td><sub>1 cabinet</sub></td><td><img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"></td><td>White-water rafting</td></tr>
   <tr><th colspan="5" align="left"><br>System 23 <sub>· 1997 to 1999 · 6 games</sub></th></tr>
   <tr><td><b>Crisis Zone</b></td><td>1999</td><td><sub>1 cabinet</sub></td><td><img src="https://img.shields.io/badge/original_project-6e7681?style=flat-square" alt="From the original project"></td><td>Light-gun shooter; widescreen and graphics fixes</td></tr>
@@ -527,6 +531,13 @@ of `gunwars.cfg`); the game's **Network** page in its Esc menu edits them. The l
 <details>
 <summary><b>Show the version history</b></summary>
 
+- **0.14.0** (December 2026): **Final Furlong 2** (Super System 23 + GMEN), linked up to 4 cabinets, with split-screen party
+  modes. Hold one button to gallop, an optional riding graph, and distant riders in full detail (the arcade's own look is a
+  setting). Every polygon of it is lit the right way: MAME reads the negative parts of a surface's direction backwards.
+  **RecompLauncher** support: each game starts straight from its own page. Save states loaded right after a System 23 game
+  starts no longer freeze it.
+- **0.13.0** (December 2026): save states in every game, pad rumble, stick turn speed, one menu layout, arcade defaults
+  for new installs.
 - **0.12.0** (December 2026), **the first packaged release**, for **Windows, Linux and macOS**: the launcher and every
   game now build on all three (Linux and macOS packages new and untested on real hardware). Since 0.10.3: renamed
   **Polygonizer**; merged the original project's 0.11.0 and 0.12.0 (sound that stopped for good in nine games,
@@ -592,7 +603,7 @@ Every game lives in its own folder named after its MAME set, with its own build 
 | `tokyowar/` `alpiner/` `alpinr2/` `alpines/` `aquajet/` `airco22/` `adillor/` `dirtdash/` `timecris/` | Super System 22: Tokyo Wars, Alpine Racer, Alpine Racer 2, Alpine Surfer, Aqua Jet, Air Combat 22, Armadillo Racing, Dirt Dash, Time Crisis |
 | `finfurl/` `rapidrvr/` | Gorgon: Final Furlong, Rapid River |
 | `tc2/` `crszone/` `gunwars/` `motoxgo/` `panicprk/` `downhill/` | System 23: Time Crisis II, Crisis Zone, Gunmen Wars, Motocross Go!, Panic Park, Downhill Bikers |
-| `500gp/` `aking/` `raceon/` | Super System 23: 500 GP, Angler King, Race On! |
+| `500gp/` `aking/` `raceon/` `finfurl2/` | Super System 23: 500 GP, Angler King, Race On!, Final Furlong 2 |
 | `tools/` | The translators that turn the arcade programs into C (`tools/gen/`), the package maker, release scripts |
 | `packaging/` | What goes in the download: the READ MEs, firewall helper, LAN test, Linux desktop files |
 | `docs/` | The [player's guide](docs/GUIDE.md), link details, ROM lists, pictures for this page |
