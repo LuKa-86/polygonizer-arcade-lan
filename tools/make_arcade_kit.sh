@@ -43,6 +43,7 @@ GAMES=(
   "Gunmen Wars|GunmenWars-LAN.exe|gunwars/build/gunwars.exe|gunwars.zip namco_asca5.zip|gunwars"
   "Rapid River|RapidRiver.exe|rapidrvr/build/rapidrvr.exe|rapidrvr.zip namco_asca1.zip|rapidrvr"
   "Final Furlong|FinalFurlong-LAN.exe|finfurl/build/finfurl.exe|finfurl.zip namco_asca1.zip|finfurl"
+  "Final Furlong 2|FinalFurlong2-LAN.exe|finfurl2/build/finfurl2.exe|finfurl2.zip namco_asca3a.zip|finfurl2"
   "Angler King|AnglerKing.exe|aking/build/aking.exe|aking.zip namco_fca10.zip|aking"
   "Motocross Go|MotocrossGo.exe|motoxgo/build/motoxgo.exe|motoxgo.zip namco_asca3a.zip|motoxgo"
   "500 GP|500GP.exe|500gp/build/500gp.exe|500gp.zip namco_fca10.zip|500gp"
@@ -81,7 +82,7 @@ for g in "${GAMES[@]}"; do
     [ "$folder" = "Crisis Zone" ] && [ -d "$AUTHOR_RELEASE/hotr" ] && mkdir -p "$d/hotr" && cp "$AUTHOR_RELEASE/hotr/README.txt" "$AUTHOR_RELEASE/hotr/crszone.txt" "$d/hotr/"   # gun recoil (Hook of the Reaper)
     cp "$ROOT/launcher/pictures/$pic.bmp" "$d/picture.bmp"
     [ -f "$ROOT/launcher/pictures/${pic}_logo.bmp" ] && cp "$ROOT/launcher/pictures/${pic}_logo.bmp" "$d/logo.bmp"   # its title logo (32-bit, alpha), beside the picture
-    if [ -n "$zips" ]; then mkdir -p "$d/roms"; fi
+    if [ -n "$zips" ]; then mkdir -p "$d/roms"; printf '%s\n' $zips > "$d/roms/needed.txt"; fi   # (needed.txt: the launcher's --roms=DIR)
     have=""
     for z in $zips; do
         if [ -n "$ZIPS" ] && [ -f "$ZIPS/$z" ]; then cp "$ZIPS/$z" "$d/roms/"; have="$have $z"; fi

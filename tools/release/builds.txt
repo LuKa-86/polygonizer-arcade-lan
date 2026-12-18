@@ -18,6 +18,7 @@ cybsled|cybsled/build|-DS21_OPM_ORACLE=OFF
 gunwars|gunwars/build|
 rapidrvr|rapidrvr/build|
 finfurl|finfurl/build|
+finfurl2|finfurl2/build|
 aking|aking/build|
 motoxgo|motoxgo/build|
 500gp|500gp/build|

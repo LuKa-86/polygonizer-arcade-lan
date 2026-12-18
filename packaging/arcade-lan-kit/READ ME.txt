@@ -31,6 +31,7 @@ WHAT IS IN THIS FOLDER
      Dirt Dash\             one cabinet (the original project's own program)
      Driver's Eyes\         three screens side by side from one PC, one copy per monitor (new in this package)
      Final Furlong\        up to 4 linked cabinets, the rocking-horse racer (new in this package)
+     Final Furlong 2\      up to 4 linked cabinets, the rocking-saddle racer on Super System 23 (new)
      Gunmen Wars\           up to 3 linked cabinets, with the NamCam photo (new in this package)
      Motocross Go\          one cabinet, motocross racing
      Prop Cycle\            one cabinet (the original project's own program)
@@ -68,6 +69,7 @@ itself the first time it starts.
    games\Dirt Dash\roms         dirtdash.zip
    games\Driver's Eyes\roms     driveyes.zip  and  namcoc68.zip
    games\Final Furlong\roms     finfurl.zip  and  namco_asca1.zip
+   games\Final Furlong 2\roms   finfurl2.zip  and  namco_asca3a.zip
    games\Gunmen Wars\roms       gunwars.zip  and  namco_asca5.zip
    games\Motocross Go\roms      motoxgo.zip  and  namco_asca3a.zip
    games\Prop Cycle\roms        propcycl.zip
@@ -251,6 +253,22 @@ cabinet; grey = not in this set.
  - F9 saves a CAPTURE (a picture and the game's state) in the captures folder: press it when
    something looks wrong and send the files with the report. F12 takes a plain screenshot.
 
+
+8. FINAL FURLONG 2
+------------------
+ - Ride by rocking the saddle: Up / Down (or the pad's triggers) rock it forward and back. Easier:
+   HOLD GALLOP (Space, pad B), like an accelerator: the horse builds up to a pace that keeps up
+   with the pack, and slows down when you let go. Gallop + Rock forward (Up) = flat out; Gallop +
+   Rock back (Down) = easier. As on the real cabinet, flat out all the way does not win ("TOO
+   FAST!"): hold Gallop for the first half, then at the Sprint Point add Up and use the whips.
+ - Esc menu > Riding: the pace Gallop holds (35% by default), the RIDING GRAPH (key G: your speed,
+   the pack's, the stamina left; off by default), and Distant riders (Full detail, or Original:
+   the arcade leaves body parts off riders far ahead).
+ - Left / Right are the reins, 1 / Enter starts, 5 coin (2 per credit).
+ - Link play, up to 4 cabinets, and the Party ways (split screen on one PC): everyone who coins up
+   and starts at about the same time rides in the same race.
+ - While linked, GAME OPTIONS > PCB ID (which player this cabinet is) always follows the cabinet
+   number: there is no need to set it in the test menu.
 
 IF SOMETHING GOES WRONG
 -----------------------
