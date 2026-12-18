@@ -72,7 +72,8 @@ for g in "${GAMES[@]}"; do
     src="$ROOT/$build"; [ "${build#@}" != "$build" ] && src="$AUTHOR_RELEASE/${build#@}"   # @: the author's release
     if [ ! -f "$src" ]; then echo "  $folder: no $src (left out)"; continue; fi
     d="$KIT/games/$folder"; mkdir -p "$d"
-    cp "$src" "$d/$exe"; [ -n "$STRIP" ] && [ "$src" = "$ROOT/$build" ] && "$STRIP" "$d/$exe" && fixstamp "$d/$exe"   # (ours: the debug symbols are 5-8x the program)
+    cp "$src" "$d/$exe"; [ -n "$STRIP" ] && [ "$src" = "$ROOT/$build" ] && ( cd "$d" && "$STRIP" "$exe" && fixstamp "$exe" )   # (from inside: MSYS does not translate a path with an apostrophe, Driver's Eyes)
+      # (ours: the debug symbols are 5-8x the program)
     [ "$folder" = "Prop Cycle" ] && [ -d "$AUTHOR_RELEASE/mesa" ] && cp -r "$AUTHOR_RELEASE/mesa" "$d/"           # its software OpenGL, for a PC without a graphics driver
     # Starblade: its settings, gun calibrated, 1 coin 1 credit -- the program drops a coin on START, so it plays free AND shows its attract
     # mode (the game's own FREE PLAY never leaves the title). Made headless: starblad/build/freeplay.nv; never over a cabinet's own
