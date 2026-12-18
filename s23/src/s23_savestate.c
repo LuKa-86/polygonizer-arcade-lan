@@ -199,7 +199,9 @@ void s23_ss_irq_point(uint32_t vec)
         if (!load(lpath)) { eng_ui_set_hint("SAVED STATE NOT LOADED: IT IS FROM ANOTHER VERSION OF THE GAME", 60 * 4); return; }
         eng_ui_set_hint("STATE LOADED (F4)", 60 * 2);
         rr_ss_resumed = 1;                           /* the saved shadow stack stays: returns into it unwind to the host (src/s23_cpu.c) */
-        s23_ss_resume_pc = vec;
+        /* the vector from the LOADED Status, not this run's: a load at frame 2 is still in the boot monitor (BEV set -> 0xBFC00380), and Final
+         * Furlong 2's monitor takes interrupts that early -- the saved game then ran the monitor's handler and sat in its wait loop forever */
+        { uint32_t s23_irq_vector(void); s23_ss_resume_pc = s23_irq_vector(); (void)vec; }
         __builtin_longjmp(s23_ss_jb, 1);
     }
 }

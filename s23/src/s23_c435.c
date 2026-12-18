@@ -317,6 +317,7 @@ static void render_model(void)                    /* 8: a model of the point ROM
     const uint16_t *b = c435.buffer;
     const int size = b[0] & 0xF;
     if (b[1] == 0) { s23_irq_set(S23_SRC_C435, 1); s23_c435_seg++; return; }
+    if (s23_game.blank_model && b[1] == s23_game.blank_model) return;   /* (s23_game.h) */
     s23_render_entry *e = new_entry(S23_RE_MODEL);
     if (!e) return;
     e->model = b[1];
@@ -333,7 +334,7 @@ static void render_model(void)                    /* 8: a model of the point ROM
     e->mirror_x = (b[0] >> 13) & 1;
     e->model_blend_factor = model_blend_factor;
     e->tx = (b[0] & 0x200) ? tx : 0; e->ty = (b[0] & 0x200) ? ty : 0;
-    e->pal46 = pal46;
+    e->pal46 = s23_game.pal_state46 == 2 && !(b[0] & 0x800) ? 0 : pal46;   /* 2: only a model whose header asks for it (bit 11) */
     memcpy(e->m, getm(b[size - 1]), sizeof e->m);
     memcpy(e->v, getv(b[size]), sizeof e->v);
     memcpy(e->light_vector, light_vector, sizeof e->light_vector);

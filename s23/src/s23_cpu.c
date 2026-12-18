@@ -97,6 +97,8 @@ int rr_ss_cont(uint32_t *cont)
     return 0;
 }
 int rr_ss_resumed; uint32_t rr_ss_after_irq;
+/* the interrupt vector for the current Status: BEV (bit 22) = the boot ROM's, else the game's (also a loaded state's: src/s23_savestate.c) */
+uint32_t s23_irq_vector(void) { return (RG8(S23_R_STATUS) & (1u << 22)) ? 0xBFC00380u : 0x80000180u; }
 /* the lifted code came back to the host: a return into a frame of the loaded state (or its interrupt's eret) -- where to carry on */
 int rr_ss_base_unwound(uint32_t *next)
 {
@@ -173,7 +175,7 @@ static void take_exception(void)
     RS8(S23_R_EPC, (uint64_t)(int64_t)(int32_t)rr_pc);
     RS8(S23_R_CAUSE, RG8(S23_R_CAUSE) & ~0x7CULL);                    /* ExcCode = 0: an interrupt */
     RS8(S23_R_STATUS, sr | 2);                                        /* EXL */
-    const uint32_t vec = (sr & (1u << 22)) ? 0xBFC00380u : 0x80000180u;
+    const uint32_t vec = s23_irq_vector();
     rr_n_irq++; rr_in_irq++;
     s23_trace_mark("IRQ", (uint32_t)RG8(S23_R_CAUSE));
     if (sh_n >= SHADOW_MAX) fatal(4, "shadow stack overflow");

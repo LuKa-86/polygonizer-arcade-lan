@@ -111,7 +111,8 @@ static s23_built *BLD;                                 /* the frame being built 
 #define GFX (BLD->fx)
 
 static int32_t s24(uint32_t v) { return (v & 0x800000) ? (int32_t)(v | 0xFF000000u) : (int32_t)(v & 0xFFFFFF); }
-static int32_t s10(uint32_t v) { return (v & 0x200) ? (int32_t)((0x3FF - (v & 0x3FF)) | 0xFFFFFE00u) : (int32_t)(v & 0x1FF); }
+static int32_t s10(uint32_t v) { if (s23_game.normal_signed) return (v & 0x200) ? (int32_t)(v & 0x3FF) - 1024 : (int32_t)(v & 0x1FF);   /* (s23_game.h) */
+    return (v & 0x200) ? (int32_t)((0x3FF - (v & 0x3FF)) | 0xFFFFFE00u) : (int32_t)(v & 0x1FF); }
 
 static void transform(const s23_render_entry *e, int32_t xi, int32_t yi, int32_t zi, float *x, float *y, float *z)
 {
@@ -397,7 +398,7 @@ static void render_model(const s23_render_entry *e)
         const int cmode = (int)((type & 0x70000000u) >> (s23_game.cmode_shift29 ? 29 : 28));   /* (s23_game.h: 500 GP's jumbotrons) */
         const int tbase = (int)(((type & 0x0F000000u) >> 24) << 12 | (type >> 31) << 16);
         int color = (int)((h >> 24) & 0x7F); const int lmode = (int)((type >> 19) & 3), ne = (int)((type >> 8) & 15), stencil = (int)((h >> 11) & 1);
-        if (s23_game.pal_state46 && e->pal46 && color >= 0x60 && color <= 0x77) color = e->pal46 & 0x7F;   /* (s23_game.h pal_state46) */
+        if (s23_game.pal_state46 && e->pal46 && (s23_game.pal_state46 == 2 || (color >= 0x60 && color <= 0x77))) color = e->pal46 & 0x7F;   /* (s23_game.h pal_state46) */
         uint32_t polyshift = 0;
         if (type & 0x1000) polyshift = data[offs++];
         uint32_t light = 0, extptr = 0;
@@ -489,7 +490,7 @@ static void render_model(const s23_render_entry *e)
                * not even on its pen-0 texels (the C404 alpha pen: Motocross Go!'s result screen showed the rider and the mechanic partly see-through) */
             if (s23_game.over_text && s23_game.over_text(e->model)) p->prioverchar = 7;   /* the game's own: over the text layer */
             if (s23_game.over_text_entry && s23_game.over_text_entry(e)) p->prioverchar = 7;
-            if (s23_game.cmode1_over_text && (cmode & 7) == 1) p->prioverchar = 7;   /* MAME render_direct_poly's rule, for models (s23_game.h) */
+            if (s23_game.cmode1_over_text && (cmode & 7) == 1 && (s23_game.cmode1_over_text != 2 || (p->zkey >> 21 & 15) < 10)) p->prioverchar = 7;   /* MAME render_direct_poly's rule, for models (s23_game.h) */
             p->solid = 0;
             static int nosolid = -1; if (nosolid < 0) nosolid = getenv("S23_NOSOLID") != NULL;   /* test: the game's poly_solid off */
             if (s23_game.poly_solid && !nosolid) { uint32_t rgb = 0; int m = s23_game.poly_solid(e, tbase, ru0, rv0, ru1, rv1, &rgb);   /* (s23_game.h) */
@@ -581,7 +582,8 @@ static void render_direct(const s23_render_entry *e)
         int zsort = 0, ap = e->absolute_priority & 7;
         if (polyshift >> 21 & 1) zsort = (int)(polyshift & 0x1FFFFF);
         else { zsort += (polyshift >> 17 & 1) ? (int)(polyshift | 0xFFFC0000u) : (int)(polyshift & 0x1FFFF); ap += (int)((polyshift & 0x1C0000) >> 18); }
-        if (s23_game.direct_prio) { ap += ((d[1] >> 9) & 7) - 4; if (ap < 0) ap = 0; if (ap > 15) ap = 15; }   /* (s23_game.h direct_prio) */
+        if (s23_game.direct_prio == 2) ap += (d[1] >> 10 & 1) << 2;   /* (s23_game.h direct_prio) */
+        else if (s23_game.direct_prio) { ap += ((d[1] >> 9) & 7) - 4; if (ap < 0) ap = 0; if (ap > 15) ap = 15; }   /* (s23_game.h direct_prio) */
         if (zsort < 0) zsort = 0;
         if (zsort > 0x1FFFFF) zsort = 0x1FFFFF;
         p->zkey = (uint32_t)zsort | (uint32_t)ap << 21; p->index = (uint32_t)GNPOLY;
@@ -812,7 +814,7 @@ static void triangle(const poly *p, const pvert *a, const pvert *b, const pvert 
         else xs = v[2]->y == v[1]->y ? v[1]->x : v[1]->x + (v[2]->x - v[1]->x) * (yc - v[1]->y) / (v[2]->y - v[1]->y);
         float xa = xl0 < xs ? xl0 : xs, xb = xl0 < xs ? xs : xl0;
         int x0 = (int)ceilf(xa - 0.5f), x1 = (int)ceilf(xb - 0.5f);
-        if (x0 < 0) x0 = 0; if (x1 > 640) x1 = 640;
+        { const int xm = p->vp_size_x > 320 ? 2 * p->vp_size_x : 640; if (x0 < 0) x0 = 0; if (x1 > xm) x1 = xm; }   /* (the viewport's own x: Final Furlong 2's photo finish is 800 wide) */
         if (x0 >= x1) continue;
         float s[4];
         for (int q = 0; q < 4; q++) s[q] = v[0]->p[q] + dpdx[q] * ((float)x0 + 0.5f - v[0]->x) + dpdy[q] * (yc - v[0]->y);
@@ -967,7 +969,8 @@ static void build(s23_built *b)
           fprintf(stderr, "[C404] alpha_color %02X alpha_pen %02X alpha %02X\n", GFX.alpha_color, GFX.alpha_pen, GFX.alpha);
           for (int k = 0; k < fs->list.count; k++) { const s23_render_entry *e = &fs->list.e[k];
               fprintf(stderr, "[ENTRY] %4d type %d model %5d model2 %5d ap %d v %d %d %d  m %d %d %d / %d %d %d / %d %d %d  scale %.3f  blend %d fov %.1f seg %d zoff %X vpp %X vp %d,%d\n", k, e->type, e->model, e->model2,
-                      e->absolute_priority, e->v[0], e->v[1], e->v[2], e->m[0], e->m[1], e->m[2], e->m[3], e->m[4], e->m[5], e->m[6], e->m[7], e->m[8], e->scaling, e->model_blend_factor, e->vp_fov, e->seg, e->zoff, e->vp_prio, e->vp_size_x, e->vp_size_y); }
+                      e->absolute_priority, e->v[0], e->v[1], e->v[2], e->m[0], e->m[1], e->m[2], e->m[3], e->m[4], e->m[5], e->m[6], e->m[7], e->m[8], e->scaling, e->model_blend_factor, e->vp_fov, e->seg, e->zoff, e->vp_prio, e->vp_size_x, e->vp_size_y);
+              if (e->type == S23_RE_DIRECT) fprintf(stderr, "[DIRECT] %4d d %04X %04X %04X %04X  prio bits %d\n", k, e->d[0], e->d[1], e->d[2], e->d[3], (e->d[1] >> 9) & 7); }
           for (int k = 0; k < GNPOLY; k++) {
               const poly *q = &GPOLYS[b->order[k]]; float x0 = 1e9f, y0 = 1e9f, x1 = -1e9f, y1 = -1e9f;
               for (int j = 0; j < q->n; j++) { if (q->pv[j].x < x0) x0 = q->pv[j].x; if (q->pv[j].x > x1) x1 = q->pv[j].x; if (q->pv[j].y < y0) y0 = q->pv[j].y; if (q->pv[j].y > y1) y1 = q->pv[j].y; }

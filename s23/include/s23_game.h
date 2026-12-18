@@ -24,7 +24,8 @@ typedef struct {
                                                    * Evolution 2), not MAME's line * 2 | vblank: Motocross Go!'s attract film decodes "while the count < 485"
                                                    * from just after vblank and waits at 520 for the wrap below 12 -- in MAME's format the count is already
                                                    * 960 there, nothing was ever decoded and the film stayed black (in MAME too) */
-    int cmode1_over_text;                         /* 1 = a model polygon of colour mode 1 stays OVER the text layer (prioverchar 7: MAME's render_direct_poly
+    int cmode1_over_text;                         /* 2 = only pieces in front of the models' usual priority group (10): Final Furlong 2's runners-list header
+                                                   * and menu wipes (6, 7), not its course-map panel or the scene (10). 1 = a model polygon of colour mode 1 stays OVER the text layer (prioverchar 7: MAME's render_direct_poly
                                                    * rule, applied to models too): Motocross Go!'s attract film plays on the text layer and its letter masks
                                                    * (models 0x48DA/0x48DB, cmode 1) cover it -- under the redrawn text the film filled the whole screen */
     int uv_clamp;                                 /* 1 = GPU: a polygon's texel (plain, unfiltered) kept inside its own uv box -- the first texel and the last one
@@ -44,6 +45,10 @@ typedef struct {
     int direct_cmode1_over_text;                  /* 1 = a DIRECT quad of colour mode 1 stays over the text layer (prioverchar 7: MAME render_direct_poly's own
                                                    * rule, which its render_flush then overrides with 2). 500 GP's title: the (c) line, the namco logo and
                                                    * CREDIT are direct quads over the checkered text band; the band (a text-layer fade-in) covered them */
+    int normal_signed;                            /* 1 = a vertex normal's three 10-bit parts are plain SIGNED numbers. MAME turns the negative ones round
+                                                   * (-1 read as -512): every normal with a negative part pointed the wrong way and the light broke at each
+                                                   * joint of Final Furlong 2's after-race horse (the user, 2026-12-18). The ROM proves it: read signed, all
+                                                   * its normals are 255 long; read MAME's way, 255 to 765. Other games: not checked yet */
     int lit_raw_normal;                           /* 1 = a light-mode-3 normal is NOT normalised: its length is the brightness, 511 = 1 (MAME normalises it).
                                                    * Panic Park's stages bake their light into it: Electric Panic's wall panels carry normals 12 long (dark)
                                                    * and 128 / 256 long where the current runs (lit), as the arcade shows them; the characters' are ~511 */
@@ -145,7 +150,13 @@ typedef struct {
     int direct_prio;                              /* 1 = a DIRECT quad's word 1 bits 9-11 (MAME masks them off) move its priority by (bits - 4): higher = farther.
                                                    * Fitted to Downhill Bikers (the arcade footage): 7 on the backdrop, the title bars and the rider cards
                                                    * the 3D riders (priority 8) stand in front of; 4 on the HUD bar and the panels framing a model window,
-                                                   * which stay over the 3D view; 0 on the message box and the arrows */
+                                                   * which stay over the 3D view; 0 on the message box and the arrows.
+                                                   * 2 = Final Furlong 2: only bit 10 counts, +4 = into the models' usual group (their own shift word adds 4).
+                                                   * Its how-to-play panels (bits 3, depth 0x7000) lie between the riders (0x0F85) and the wallpaper (0x18869)
+                                                   * of that group; the race HUD (bits 1) stays in front. It fits Downhill Bikers' 7 / 4 / 0 too */
+    int blank_model;                            /* a model the game sends for an EMPTY slot, left out of the picture: Final Furlong 2's 0x80, the first model of
+                                                   * its ROM, a flat white 204 x 204 tile, held in every jockey's hand while there is no whip in it (the user,
+                                                   * 2026-12-18: "a white square under the jockey") */
     int vp_win_scene;                             /* > 0: a viewport WINDOW (any size / offset but the full 320x240) that collects more than this many models
                                                    * before the game puts the full view back is the 3D scene sent into it by mistake: those models get the full
                                                    * view that follows. 500 GP sends its scene between the Solo / ADVICE icon window and the restore on the
@@ -208,7 +219,8 @@ typedef struct {
     int stencil_blend;                          /* 1 = a STENCIL polygon (the game's screen-door checker in the C412 SRAM, read per texel) is drawn 50%
                                                    * see-through instead: Race On!'s GAME OVER is a checker of texels magnified ~4x -- big squares here, a blend
                                                    * on the cabinet's CRT (the user, 2026-12-08: "looks bad"). Off: s23_stencil_checker = 1 (src/s23_render.c) */
-    int pal_state46;                            /* 1 = Race On!: the C435 state 4.6 (MAME: unknown) picks each CAR's paint palette -- it is sent before a car's
+    int pal_state46;                            /* 2 = only models whose header has bit 11 take the palette, whatever their own (Final Furlong 2: each horse's
+                                                   * coat; Race On!'s cars have the bit too: header 8843). 1 = Race On!: the C435 state 4.6 (MAME: unknown) picks each CAR's paint palette -- it is sent before a car's
                                                    * models, and their polygons whose ROM palette is 0x60-0x77 (the car bodies; no scenery uses them) take it.
                                                    * Without it every car of one model wore that model's ROM palette: wrong pens, a mottled body (the user, 2026-12-08) */
     int lmode2_ambient;                         /* 1 = a polygon of light mode 2 is as bright as its entry's AMBIENT (state 4.8, 0x40 = full) plus

@@ -300,7 +300,7 @@ void s23_on_vblank(uint32_t frame)
     { static int tf = -2; static const char *tp; if (tf == -2) { const char *e = getenv("S23_TEXTDUMP"); tf = -1; if (e) { tf = atoi(e); tp = strchr(e, ':'); if (tp) tp++; } }
       if (tf >= 0 && (int)frame == tf && tp) {   /* $S23_TEXTDUMP=frame:file -- the C361 character RAM + tile map (0x06800000-0x0681FFFF), big-endian */
           uint8_t *s23_vram_ptr(uint32_t); FILE *f = fopen(tp, "wb"); if (f) { fwrite(s23_vram_ptr(0x06800000u), 1, 0x20000, f); fclose(f); } } }
-    static int pclog = -1; if (pclog < 0) pclog = getenv("S23_PCLOG") != NULL;
+    static int pclog = -1; if (pclog < 0) { S23_SS_ENV(pclog); pclog = getenv("S23_PCLOG") != NULL; }
     if (pclog) fprintf(stderr, "[PC] frame %u pc %08X status %08X cause %08X\n", frame, rr_pc, (uint32_t)RG8(S23_R_STATUS), (uint32_t)RG8(S23_R_CAUSE));
     { void s23_render_frame_end(void); s23_render_frame_end(); }   /* the picture: background, text, the 3D render list (src/s23_render.c) */
     { void s23_out_poll(uint16_t); uint8_t s23_h8_outputs(void); s23_out_poll(s23_h8_outputs()); }   /* the gun recoil out (src/s23_out.c) */
