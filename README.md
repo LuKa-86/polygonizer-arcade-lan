@@ -85,7 +85,7 @@ on one PC), linking cabinets, every page of the in-game menu, and what to do whe
 
 ## Highlights
 
-- **35 games on one launcher**, from 1988's Winning Run to 1999's Crisis Zone. Pick a game and the way to play it
+- **37 games on one launcher**, from 1988's Winning Run to 1999's Crisis Zone. Pick a game and the way to play it
   (one cabinet, linked cabinets, a window, three screens), and the cabinet can start straight into it at power-on.
 - **Cabinet link over a network**: up to 4 cabinets race or fight together, each one a PC, the way the original boards
   linked by cable. Tested across real PCs, not just on one machine.
