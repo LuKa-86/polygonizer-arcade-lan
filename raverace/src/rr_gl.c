@@ -215,13 +215,13 @@ static bool wide_screen_quad(const geo_quad *q, geo_quad *w)
     return true;
 }
 
-/* REDRAWN ART (rr_game_t.art: Ridge Racer Full Scale's undumped textures, our own pictures): the polygon at its place on the screen,
+/* REDRAWN ART (rr_game_t.art: our own pictures for textures nobody has): the polygon at its place on the screen,
  * textured from the picture by its own u / v (the picture covers the model's texture frame u0.. / v0.., `res` picture pixels a texel).
  * Opaque, destination alpha 0 (the text layer may draw over it, as over any polygon that does not set prioverchar) -- or, an OVERLAY,
  * blended over the polygon's own texture (drawn first, as usual) with the picture's alpha, the destination alpha left alone. */
 static bool art_bind(const struct rr_art *a)
 {
-    static GLuint tex[16]; static const uint8_t *who[16];           /* one texture per PICTURE (many models may share one: Full Scale's title tiles) */
+    static GLuint tex[16]; static const uint8_t *who[16];           /* one texture per PICTURE (many models may share one) */
     int k = 0;
     while (k < 16 && who[k] && who[k] != a->z) k++;
     if (k == 16) return false;
@@ -268,7 +268,7 @@ static void draw_art(const geo_quad *q, const struct rr_art *a)
     glColor4f(1, 1, 1, 1);
 }
 
-/* A FLAT PICTURE ON A SIDE SCREEN (rr_game_t.flat_*: Full Scale's title, models flat_lo..flat_hi): the game culls the picture's tiles to
+/* A FLAT PICTURE ON A SIDE SCREEN (rr_game_t.flat_*: models flat_lo..flat_hi): the game culls the picture's tiles to
  * its own centre view, so a side copy (ENG_VIEWYAW, side -1 left / +1 right) gets only slivers; the real cabinet shows the picture going
  * on flat across the three screens. Drawn here over the whole side screen with the GAME'S OWN TEXTURE, from the centre view's mapping
  * (texture u = flat_u0 + x * flat_scale, v likewise), moved one screen over: quads cut on the tile grid, each a copy of one of the

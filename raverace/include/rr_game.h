@@ -61,13 +61,13 @@ typedef struct {
      * own selection writes: once the mode word reads debug_mode and the state word debug_menu_state (the menu waiting for a pick),
      * entry goes into the state word and (entry - 1) / 2 into the cursor word, as a press of gas on that item does. */
     uint32_t debug_dsw;
-    uint16_t view_bit;                /* the View button's input bit when not 0x0040 (Ridge Racer Full Scale: 0x0020, the ignition key) */
-    int no_link;                          /* 1 = the game has no link play at all: no Network or Online page (Ridge Racer, Ridge Racer Full Scale) */
-    const struct rr_art *art; int nart;   /* REDRAWN ART (src/rr_gl.c): these models' polygons drawn with our own pictures (Ridge Racer Full Scale's undumped textures) */
-    int flat_lo, flat_hi; float flat_u0, flat_v0, flat_scale; int flat_period, flat_box[4]; const struct rr_art *flat_overlay;   /* models flat_lo..flat_hi: a picture drawn flat across the SIDE screens (src/rr_gl.c draw_flat_side; Full Scale's title): texture u / v at the centre view's pixel 0,0, texels a pixel, checker period, the picture's texture box (u, v, w, h), an overlay over it */
-    void (*frame_hook)(void);           /* each frame, before the picture is built (Ridge Racer Full Scale: Ridge Racer's colours for its city buildings) */
-    void (*points_fixup)(int32_t *pt, uint32_t words, const char *rom_dir);   /* after the point ROM is loaded (Ridge Racer Full Scale: ridgeracf/src/rf_fix.c) */
-    uint32_t dsw_on;                  /* DIP switches ON by default, MAME's defaults (Ridge Racer Full Scale: SW2:2, 0x00020000 -- off, the game sits in its start-up state) */
+    uint16_t view_bit;                /* the View button's input bit when not 0x0040 */
+    int no_link;                          /* 1 = the game has no link play at all: no Network or Online page (Ridge Racer) */
+    const struct rr_art *art; int nart;   /* REDRAWN ART (src/rr_gl.c): these models' polygons drawn with our own pictures */
+    int flat_lo, flat_hi; float flat_u0, flat_v0, flat_scale; int flat_period, flat_box[4]; const struct rr_art *flat_overlay;   /* models flat_lo..flat_hi: a picture drawn flat across the SIDE screens (src/rr_gl.c draw_flat_side; a title): texture u / v at the centre view's pixel 0,0, texels a pixel, checker period, the picture's texture box (u, v, w, h), an overlay over it */
+    void (*frame_hook)(void);           /* each frame, before the picture is built */
+    void (*points_fixup)(int32_t *pt, uint32_t words, const char *rom_dir);   /* after the point ROM is loaded */
+    uint32_t dsw_on;                  /* DIP switches ON by default, MAME's defaults */
     uint32_t debug_mode_addr, debug_state_addr, debug_cursor_addr;   /* 16-bit work-RAM words */
     uint16_t debug_mode, debug_menu_state;
     /* A player's first run: the chips taken out of these MAME zips by the ENGINE's table-driven unpacker (engine/romzip.c) when

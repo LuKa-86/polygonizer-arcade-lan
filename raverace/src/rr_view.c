@@ -1,13 +1,11 @@
 /*
- * rr_view.c -- ONE GAME ON SEVERAL SCREENS (Ridge Racer Full Scale: three projectors, one System 22 board each).
+ * rr_view.c -- ONE GAME ON SEVERAL SCREENS, side by side, a copy of the program for each.
  *
- * The real machine's centre board reads the car and tells the two side boards where to look; the side boards only draw (a DIP switch
- * picks each board's view). Here every copy runs the whole game: fed the same controls on the same frames, they play the same race
- * (checked: the same time and speed in all three views), so only the view differs. The centre copy ("lead") sends its controls each
- * frame over UDP on this PC; a side copy ("follow") waits for that frame's controls and takes them instead of its own.
+ * Every copy runs the whole game: fed the same controls on the same frames, they play the same race (checked: the same time and speed in
+ * all of them), so only the view differs. The centre copy ("lead") sends its controls each frame over UDP on this PC; a side copy
+ * ("follow") waits for that frame's controls and takes them instead of its own.
  * THE SIDE VIEWS: the same game with the camera turned one screen's width (ENG_VIEWYAW=-33 / 33, engine/slave_list.c: the centre's view
- * is 33 degrees wide) and no text layer (RR_NO_TEXT=1: the time and position are on the centre screen only, as the machine's).
- * (Full Scale's own DIP SW3 views turn 46 degrees and draw a quarter of a 2x2 picture: not this machine's three screens side by side.)
+ * is 33 degrees wide) and no text layer (RR_NO_TEXT=1: the time and position are on the centre screen only).
  *   RR_VIEWLINK=lead:PORT[,PORT...]   the centre: send each frame's controls to these local ports
  *   RR_VIEWLINK=follow:PORT          a side: take the controls from this port (no EEPROM saving: the centre keeps the records)
  *   RR_SCREEN=L|C|R                  the window in that third of the monitor (windowed) or on that monitor, left to right (full screen)

@@ -945,7 +945,7 @@ bool rr_host_frame(void)
             static bool was; const bool v = held(RR_VIEW);
             if (v && !was) rr_cam_cycle();
             was = v;
-        } else if (!tw && g_rr_game->view_bit) {           /* Ridge Racer Full Scale's ignition key: the game wants it held 60 frames, so a tap holds it 1.5 s */
+        } else if (!tw && g_rr_game->view_bit) {           /* a button the game wants held for 60 frames, so a tap holds it 1.5 s */
             static int hold;
             if (held(RR_VIEW)) hold = 90;
             set_bit(g_rr_game->view_bit, hold > 0);

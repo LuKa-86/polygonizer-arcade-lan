@@ -110,7 +110,7 @@ int eng_walk_list(eng_word_fn pw, const eng_list_cfg *cfg, geo_quad_cb cb, void 
                     viewq[row][col] = q15v(pw(p + 0x0c + col * 3 + row));
             reflectq(viewq, reflection);
             { static double yaw = -1e9; if (yaw < -1e8) { const char *e = getenv("ENG_VIEWYAW"); yaw = e ? atof(e) * 3.14159265358979 / 180.0 : 0; }
-              /* ENG_VIEWYAW=degrees: the camera turned about the vertical axis (Ridge Racer Full Scale's side screens: a copy of the centre
+              /* ENG_VIEWYAW=degrees: the camera turned about the vertical axis (the side screens of a game on several: a copy of the centre
                * board's picture, one screen to the left or right). camera = point x viewq, so viewq x Ry */
               if (yaw != 0) { const double c = cos(yaw), s = sin(yaw);
                   for (int r = 0; r < 3; r++) { const double x = viewq[r][0], z = viewq[r][2];
@@ -131,7 +131,7 @@ int eng_walk_list(eng_word_fn pw, const eng_list_cfg *cfg, geo_quad_cb cb, void 
                     viewq[row][col] = q15v(pw(p + 1 + col * 3 + row));
             reflectq(viewq, reflection);
             { static double yaw = -1e9; if (yaw < -1e8) { const char *e = getenv("ENG_VIEWYAW"); yaw = e ? atof(e) * 3.14159265358979 / 180.0 : 0; }
-              /* ENG_VIEWYAW=degrees: the camera turned about the vertical axis (Ridge Racer Full Scale's side screens: a copy of the centre
+              /* ENG_VIEWYAW=degrees: the camera turned about the vertical axis (the side screens of a game on several: a copy of the centre
                * board's picture, one screen to the left or right). camera = point x viewq, so viewq x Ry */
               if (yaw != 0) { const double c = cos(yaw), s = sin(yaw);
                   for (int r = 0; r < 3; r++) { const double x = viewq[r][0], z = viewq[r][2];
