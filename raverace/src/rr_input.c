@@ -37,6 +37,8 @@ int g_cfg_fullscreen = 0, g_cfg_scale = 2, g_cfg_scaling = 0;
  * (0x0 = native, the window's own pixels; 640x480 = the board, the default);
  * widescreen; and the picture aspect when widescreen is off (0 stretch, 1 4:3,
  * 2 8:7, 3 16:9) */
+int g_cfg_menu_new = 1;      /* Display > Menu style: menu_style = new | classic */
+int g_cfg_menu_size = 0;     /* Display > Menu size: 0 automatic, 1..5 = 100..300 % (engine/eng_ui_size.h) */
 int g_cfg_draw = 0;          /* draw distance level 0..3 (rr_host_set_draw) */
 int g_cfg_fxfilter = 0;      /* Display > Effects: the game's effect polygons (rr_game_t.fx_tex) sampled bilinearly (rr_host_set_fxfilter) */
 int g_cfg_texaniso = 0;      /* anisotropic filtering with the trilinear modes: 0 off, else 2/4/8/16 (rr_host_set_texaniso) */
@@ -143,6 +145,8 @@ static void load_kv(const char *path, char *k, char *v)
         return; }
     if (!strcmp(k, "frame_rate")) { g_cfg_fps = atoi(v); return; }
     if (!strcmp(k, "wide_aspect")) { g_cfg_wide_169 = !strcmp(v, "16:9"); return; }
+    if (!strcmp(k, "menu_style")) { g_cfg_menu_new = strcmp(v, "classic") != 0; return; }
+    if (!strcmp(k, "menu_size")) { const int p = atoi(v); g_cfg_menu_size = p >= 100 && p <= 300 && p % 50 == 0 ? p / 50 - 1 : 0; return; }
     if (!strcmp(k, "widescreen")) { g_cfg_wide = atoi(v) ? 1 : 0; return; }
     if (!strcmp(k, "wide_hud")) { extern int g_eng_hud_edges_on; g_eng_hud_edges_on = atoi(v) ? 1 : 0; return; }
     if (!strcmp(k, "texture_filter")) { g_cfg_texfilter = (!strcmp(v, "sharp-trilinear") || !strcmp(v, "4")) ? 4 : (!strcmp(v, "trilinear") || !strcmp(v, "3")) ? 3

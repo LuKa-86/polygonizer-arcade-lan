@@ -1123,11 +1123,11 @@ int main(int argc, char* argv[]) {
                 if (ev.type == SDL_KEYDOWN) {
                     switch (ev.key.keysym.sym) {
                     case SDLK_ESCAPE:
-                        /* Escape opens the menu; Escape again, with the menu
-                         * open, leaves the game (Backspace closes it). A key
+                        /* Escape opens the menu and closes it again, never the
+                         * game (as every other game here; File > Exit does). A key
                          * being rebound takes the Escape as "cancel" instead. */
                         if (!ui_is_open()) ui_toggle();
-                        else if (!ui_cancel_capture()) running = false;
+                        else if (!ui_cancel_capture()) ui_toggle();
                         break;
                     case SDLK_BACKSPACE:
                         if (ui_is_open() && !ui_cancel_capture()) ui_toggle();

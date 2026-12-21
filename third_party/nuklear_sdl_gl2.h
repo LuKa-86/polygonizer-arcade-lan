@@ -66,6 +66,13 @@ nk_sdl_device_upload_atlas(const void *image, int width, int height)
                 GL_RGBA, GL_UNSIGNED_BYTE, image);
 }
 
+/* Polygonizer: the menus drawn nk_sdl_scale times bigger (engine/eng_ui_size.h): laid out in a window that many times smaller, the mouse with it */
+static float nk_sdl_scale = 1;
+static inline void nk_sdl_ui_size(SDL_Window *win, int *w, int *h)
+{
+    int a, b; SDL_GetWindowSize(win, &a, &b); if (w) *w = (int)((float)a / nk_sdl_scale); if (h) *h = (int)((float)b / nk_sdl_scale);
+}
+
 NK_API void
 nk_sdl_render(enum nk_anti_aliasing AA)
 {
@@ -81,8 +88,8 @@ nk_sdl_render(enum nk_anti_aliasing AA)
 
     SDL_GetWindowSize(sdl.win, &width, &height);
     SDL_GL_GetDrawableSize(sdl.win, &display_width, &display_height);
-    scale.x = (float)display_width/(float)width;
-    scale.y = (float)display_height/(float)height;
+    scale.x = (float)display_width/(float)width * nk_sdl_scale;
+    scale.y = (float)display_height/(float)height * nk_sdl_scale;
 
     glPushAttrib(GL_ENABLE_BIT|GL_COLOR_BUFFER_BIT|GL_TRANSFORM_BIT);
     glDisable(GL_CULL_FACE);
@@ -97,7 +104,7 @@ nk_sdl_render(enum nk_anti_aliasing AA)
     glMatrixMode(GL_PROJECTION);
     glPushMatrix();
     glLoadIdentity();
-    glOrtho(0.0f, width, height, 0.0f, -1.0f, 1.0f);
+    glOrtho(0.0f, (float)width / nk_sdl_scale, (float)height / nk_sdl_scale, 0.0f, -1.0f, 1.0f);
     glMatrixMode(GL_MODELVIEW);
     glPushMatrix();
     glLoadIdentity();
@@ -155,7 +162,7 @@ nk_sdl_render(enum nk_anti_aliasing AA)
             glBindTexture(GL_TEXTURE_2D, (GLuint)cmd->texture.id);
             glScissor(
                 (GLint)(cmd->clip_rect.x * scale.x),
-                (GLint)((height - (GLint)(cmd->clip_rect.y + cmd->clip_rect.h)) * scale.y),
+                (GLint)(((float)height / nk_sdl_scale - (float)(GLint)(cmd->clip_rect.y + cmd->clip_rect.h)) * scale.y),
                 (GLint)(cmd->clip_rect.w * scale.x),
                 (GLint)(cmd->clip_rect.h * scale.y));
             glDrawElements(GL_TRIANGLES, (GLsizei)cmd->elem_count, GL_UNSIGNED_SHORT, offset);
@@ -343,7 +350,7 @@ nk_sdl_handle_event(SDL_Event *evt)
         case SDL_MOUSEBUTTONDOWN:
             {
                 int down = evt->type == SDL_MOUSEBUTTONDOWN;
-                const int x = evt->button.x, y = evt->button.y;
+                const int x = (int)((float)evt->button.x / nk_sdl_scale), y = (int)((float)evt->button.y / nk_sdl_scale);
                 switch(evt->button.button)
                 {
                     case SDL_BUTTON_LEFT:
@@ -361,9 +368,9 @@ nk_sdl_handle_event(SDL_Event *evt)
         case SDL_MOUSEMOTION:
             if (ctx->input.mouse.grabbed) {
                 int x = (int)ctx->input.mouse.prev.x, y = (int)ctx->input.mouse.prev.y;
-                nk_input_motion(ctx, x + evt->motion.xrel, y + evt->motion.yrel);
+                nk_input_motion(ctx, x + (int)((float)evt->motion.xrel / nk_sdl_scale), y + (int)((float)evt->motion.yrel / nk_sdl_scale));
             }
-            else nk_input_motion(ctx, evt->motion.x, evt->motion.y);
+            else nk_input_motion(ctx, (int)((float)evt->motion.x / nk_sdl_scale), (int)((float)evt->motion.y / nk_sdl_scale));
             return 1;
 
         case SDL_TEXTINPUT:

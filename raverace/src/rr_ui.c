@@ -39,6 +39,7 @@
 #include "../../third_party/nuklear_sdl_gl2.h"  /* Prop Cycle's backend: the window is OpenGL */
 #include "../../engine/eng_nk_style.h"
 #include "../../engine/eng_nk_click.h"
+#include "../../engine/eng_ui_size.h"
 
 #include "rr_ui.h"
 #include "rr_game.h"
@@ -82,7 +83,7 @@ static int row = 0;                    /* -1 = the tab strip */
 static bool kb_moved;                  /* keep the selected row in view after a key */
 
 /* ---- the rows ------------------------------------------------------------- */
-enum { D_WIDE, D_DRAW, D_MODE, D_SIZE, D_RES, D_ASPECT, D_SCALING, D_HUD, D_FPS, D_TIMING, D_TEXF, D_ANISO, D_FX, D_N };   /* D_FX last: only a game with fx_tex shows it */
+enum { D_WIDE, D_DRAW, D_MODE, D_SIZE, D_RES, D_ASPECT, D_SCALING, D_HUD, D_FPS, D_TIMING, D_TEXF, D_ANISO, D_MENU, D_STYLE, D_FX, D_N };   /* D_FX last: only a game with fx_tex shows it */
 enum { C_FREEPLAY, C_FFB, C_FFB_DIR, C_FFB_KEEP, C_FFB_LOG, C_STICK, C_STICKTURN, C_CAR, C_FIXED = C_CAR };   /* the Controls page's rows before the bindings */
 #define C_RAW (C_FIXED + (g_rr_game->ncars > 0))               /* + Car, for a game that lists its cars (rr_game_t.cars) */
 /* the rows this game shows: no FFB rows and no Stick steering for twin sticks (Cyber Commando: no wheel); "FFB log" never (a developer's) */
@@ -139,8 +140,10 @@ static bool has_value(int t, int r)
     if (t == T_ONLINE) return r == O_SERVER || r == O_NAME || (rr_net_connected() && r == O_LOBBY0 + rr_net_roster_count());   /* server / name / ready */
     return false;
 }
+extern int g_cfg_menu_new;                              /* Display > Menu style: 1 the new menu (engine/eng_ui_new.h), 0 the classic one */
 static bool row_enabled(int t, int r)
 {
+    if (t == T_DISPLAY && r == D_MENU) return !g_cfg_menu_new;
     if (t == T_DISPLAY && r == D_ANISO) return g_cfg_texfilter >= 3;     /* anisotropy rides on the trilinear modes' mips */
     if (t == T_DISPLAY && r == D_SIZE) return g_cfg_winmode == 0;
     if (t == T_DISPLAY && r == D_HUD) return g_cfg_wide;
@@ -179,6 +182,8 @@ static void row_text(int t, int r, char *label, size_t ln, char *value, size_t v
                         { static const char *const nm[5] = { "Off (arcade)", "Bilinear (3D only)", "Sharp bilinear (3D only)", "Trilinear (3D only)", "Sharp trilinear (3D only)" };
                           snprintf(value, vn, "%s", nm[g_cfg_texfilter < 0 || g_cfg_texfilter > 4 ? 0 : g_cfg_texfilter]); }
                         break;
+        case D_MENU:    { extern int g_cfg_menu_size; snprintf(label, ln, "Menu size"); if (g_cfg_menu_new) snprintf(value, vn, "Fits the screen by itself"); else uis_text(g_cfg_menu_size, value, vn); break; }
+        case D_STYLE:   snprintf(label, ln, "Menu style"); snprintf(value, vn, "%s", g_cfg_menu_new ? "New" : "Classic"); break;
         case D_FX:      { extern int g_cfg_fxfilter; snprintf(label, ln, "Effects (explosions)");
                           snprintf(value, vn, "%s", g_cfg_fxfilter ? "Smooth (2D effects only)" : "Off (arcade)"); } break;
         case D_ANISO:   snprintf(label, ln, "Anisotropic filter");
@@ -327,6 +332,8 @@ static void row_change(int t, int r, int dir)
         case D_ASPECT:  if (g_cfg_wide) rr_host_set_wide_169(!g_cfg_wide_169); else rr_host_set_aspect(cyc(g_cfg_aspect, d, 4)); break;
         case D_SCALING: rr_host_set_scaling(cyc(g_cfg_scaling, d, 3)); break;
         case D_TEXF:    rr_host_set_texfilter(cyc(g_cfg_texfilter, d, 5)); break;
+        case D_MENU:    { extern int g_cfg_menu_size; void rr_host_set_menu_size(int, const char *); const int n = cyc(g_cfg_menu_size, d, UIS_N + 1); rr_host_set_menu_size(n, uis_value(n)); break; }
+        case D_STYLE:   { void rr_host_set_menu_new(int); rr_host_set_menu_new(!g_cfg_menu_new); break; }
         case D_FX:      { extern int g_cfg_fxfilter; rr_host_set_fxfilter(!g_cfg_fxfilter); break; }
         case D_ANISO:   { static const int lv[5] = { 0, 2, 4, 8, 16 }; int i = 0; for (int k = 0; k < 5; k++) if (lv[k] == g_cfg_texaniso) i = k;
                           rr_host_set_texaniso(lv[cyc(i, d, 5)]); break; }
@@ -391,6 +398,60 @@ static void row_change(int t, int r, int dir)
 }
 
 /* ---- lifecycle -------------------------------------------------------------- */
+static void menu_fit(void) { extern int g_cfg_menu_size; uis_fit(ctx, uwin, g_cfg_menu_size); }
+/* THE NEW MENU (engine/eng_ui_new.h) over this menu's own rows */
+#include "../../engine/eng_ui_new.h"
+static const char *pad_name(SDL_GameControllerButton b)    /* as it is called on the pad, not in SDL */
+{
+    static const char *const n[SDL_CONTROLLER_BUTTON_MAX] = { [SDL_CONTROLLER_BUTTON_A] = "A", [SDL_CONTROLLER_BUTTON_B] = "B", [SDL_CONTROLLER_BUTTON_X] = "X", [SDL_CONTROLLER_BUTTON_Y] = "Y",
+        [SDL_CONTROLLER_BUTTON_BACK] = "Back", [SDL_CONTROLLER_BUTTON_GUIDE] = "Guide", [SDL_CONTROLLER_BUTTON_START] = "Start", [SDL_CONTROLLER_BUTTON_LEFTSTICK] = "left stick click",
+        [SDL_CONTROLLER_BUTTON_RIGHTSTICK] = "right stick click", [SDL_CONTROLLER_BUTTON_LEFTSHOULDER] = "LB", [SDL_CONTROLLER_BUTTON_RIGHTSHOULDER] = "RB",
+        [SDL_CONTROLLER_BUTTON_DPAD_UP] = "D-pad up", [SDL_CONTROLLER_BUTTON_DPAD_DOWN] = "D-pad down", [SDL_CONTROLLER_BUTTON_DPAD_LEFT] = "D-pad left", [SDL_CONTROLLER_BUTTON_DPAD_RIGHT] = "D-pad right" };
+    return b >= 0 && b < SDL_CONTROLLER_BUTTON_MAX && n[b] ? n[b] : "?";
+}
+static int nur_nth(int i) { for (int t = 0; t < T_N; t++) if (tab_shown(t) && i-- == 0) return t; return -1; }
+static bool nur_tab(int i, const char **name, bool *cur) { const int t = nur_nth(i); if (t < 0) return false; *name = tab_name[t]; *cur = t == tab; return true; }
+static void nur_pick(int i) { const int t = nur_nth(i); if (t >= 0) { tab = t; row = 0; rebinding = -1; } }
+static int nur_rows(void) { return nrows(tab); }
+static int nur_sel(void) { return row; }
+static void nur_choose(int r) { row = r; }
+static bool nur_row(int r, char *l, size_t ln, char *v, size_t vn, bool *val, bool *on)
+{
+    if (r < 0 || r >= nrows(tab)) return false;
+    *l = *v = 0; row_text(tab, r, l, ln, v, vn); *on = row_enabled(tab, r); *val = has_value(tab, r);
+    if (tab == T_CONTROLS && r >= C_N && r < C_N + n_acts()) {       /* a key: its pad button as well, in words; no arrows, Enter sets it */
+        const int a = act_of(r - C_N); *val = false;
+        if (!strncmp(v, "Return", 6)) { char t[120]; snprintf(t, sizeof t, "Enter%s", v + 6); snprintf(v, vn, "%s", t); }
+        if (!strcmp(v, "(none)")) snprintf(v, vn, "not set");
+        if (rebinding == a) snprintf(v, vn, "press it now...");
+        else if (g_bind[a].pad != SDL_CONTROLLER_BUTTON_INVALID && g_joy_button[a] < 0) { const size_t n = strlen(v); const char *p = pad_name(g_bind[a].pad);
+            if (!strcmp(v, "not set")) snprintf(v, vn, "pad %s", p); else snprintf(v + n, vn - n, "  or  pad %s", p); }
+    }
+    if (tab == T_AUDIO && r == 1) { snprintf(l, ln, "Quick volume"); snprintf(v, vn, "%s", eng_vol_box_name[eng_vol_box_at]); *val = true; }
+    if (tab == T_FILE && !strncmp(l, "Test mode: ", 11)) { snprintf(v, vn, "%s", l + 11); l[9] = 0; }
+    return true;
+}
+static void nur_press(int r, int dir) { row = r; kb_moved = true; if (rebinding < 0 && row_enabled(tab, r)) row_change(tab, r, dir); }
+static float nur_bar(int r, float at) { if (tab != T_AUDIO || r) return -1; if (at >= 0) rr_host_set_volume((int)(at * 20 + 0.5f) * 5); return (float)g_cfg_volume / 100; }
+static void nur_notes(void (*line)(const char *fmt, ...))
+{
+    if (tab == T_NETWORK) link_page_notes(line);
+    else if (tab == T_CONTROLS && g_rr_game->twin_stick) { line("Stick rows: a key replaces the row's keys, a pad input its pad inputs; a joystick fills one of two slots."); line("Left clears a stick row, Right puts its defaults back. Two joysticks of one model show as #2."); }
+    else if (tab == T_RECORD) { line("Keeps the cabinet's inputs, frame by frame, in the recordings folder."); line("F9 in the game saves a glitch capture: send both files to report a problem."); }
+    else if (tab == T_DEBUG) { line("Developer screens left in the program: nothing in the game reaches them."); line("They run while the Test switch is on. F2 goes back to the game."); }
+    else if (tab == T_ONLINE) { if (link_host_on()) line("The Network page's link is on: online play is off this run."); if (!rr_net_connected()) line("On a LAN: one player picks Host a LAN game, the others Find LAN games and Join."); }
+}
+static void nur_help(char *w, size_t wn, char *m, size_t mn)
+{
+    (void)w; (void)wn; if (tab == T_CONTROLS && row >= C_N) snprintf(m, mn, "Enter, then press the key, button, pedal or lever you want");
+}
+static void new_menu(float W, float H)
+{
+    static nu_menu q = { NULL, false, NULL, nur_tab, nur_pick, nur_rows, nur_sel, nur_choose, nur_row, nur_press, nur_bar, nur_notes, nur_help };
+    q.game = g_rr_game->title; q.goes_on = link_host_on(); q.taking = rebinding >= 0 ? "Press the key, button, pedal or lever for this" : editing >= 0 || link_page_editing() ? "Type it, then press Enter" : NULL;
+    if (tab != T_AUDIO || row != 1) { eng_vol_box_fresh = true; for (int k = 0; k < 4; k++) if (eng_vol_box_val[k] == g_cfg_volume) eng_vol_box_at = k; }
+    nu_draw(ctx, uwin, &q, W, H); kb_moved = false;
+}
 bool rr_ui_init(SDL_Window *win)
 {
     uwin = win;
@@ -404,12 +465,12 @@ bool rr_ui_init(SDL_Window *win)
     ui_scale = ww > 0 ? (float)ow / ww : 1.0f;
     if (ui_scale < 1.0f) ui_scale = 1.0f;
     struct nk_font_atlas *atlas;
-    struct nk_font_config cfg = nk_font_config(0);
     nk_sdl_font_stash_begin(&atlas);
-    struct nk_font *font = nk_font_atlas_add_default(atlas, 15 * ui_scale, &cfg);
+    uis_bake(atlas, 15, ui_scale);
+    nu_fonts(atlas);
     nk_sdl_font_stash_end();
-    font->handle.height /= ui_scale;
-    nk_style_set_font(ctx, &font->handle);
+    uis_baked(15);
+    uis_fit(ctx, win, 1);
     eng_nk_style_highlight(ctx);
     return true;
 }
@@ -616,7 +677,7 @@ bool rr_ui_hint_active(void) { return ctx && !open_ && hint_left > 0 && hint_tex
 void rr_ui_draw_message(const char *const *lines, int n)
 {
     if (!ctx || n <= 0) return;
-    int ww, wh; SDL_GetWindowSize(uwin, &ww, &wh);
+    int ww, wh; menu_fit(); nk_sdl_ui_size(uwin, &ww, &wh);
     const float w = 560 < ww - 16 ? 560.0f : (float)ww - 16, h = 24.0f + (float)n * 22;
     if (nk_begin(ctx, "linkwait", nk_rect(((float)ww - w) / 2, ((float)wh - h) / 2, w, h), NK_WINDOW_NO_SCROLLBAR | NK_WINDOW_BORDER | NK_WINDOW_NO_INPUT)) {
         nk_layout_row_dynamic(ctx, 18, 1);
@@ -871,7 +932,7 @@ void rr_ui_draw(bool *quit)
       if (!rr_net_connected()) { if (!rr_net_switching()) auto_done = false; }
       else if (open_ && !auto_done && !sess) { auto_done = true; dlg_open = true; if (editing < 0) begin_edit(E_CHAT); } }
     if (ctx && (rr_ui_hint_active() || !open_)) {           /* the hint; the menu closed: the link lights and the chat overlay */
-        int hw, hh; SDL_GetWindowSize(uwin, &hw, &hh);
+        int hw, hh; menu_fit(); nk_sdl_ui_size(uwin, &hw, &hh);
         if (rr_ui_hint_active()) {
             hint_left--;
             const float w = 440 < hw - 8 ? 440.0f : (float)hw - 8;
@@ -888,7 +949,13 @@ void rr_ui_draw(bool *quit)
     }
     if (!ctx) return;
     int ww, wh;
-    SDL_GetWindowSize(uwin, &ww, &wh);
+    menu_fit(); nk_sdl_ui_size(uwin, &ww, &wh);
+    if (g_cfg_menu_new) {
+        new_menu((float)ww, (float)wh);
+        if (dlg_open) { if ((rr_net_connected() || rr_net_switching()) && !rr_net_session_active()) lobby_window(ww, wh); else online_dialog(ww, wh); }
+        nk_sdl_render(NK_ANTI_ALIASING_ON);
+        return;
+    }
     /* THE MENU BAR across the top of the window, as in Prop Cycle. The chosen
      * page drops down under its title; on the keyboard the bar is the row
      * above the first row of the dropdown. */

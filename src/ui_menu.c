@@ -34,6 +34,9 @@
 #include "../engine/eng_modeguard.h"
 #include "../third_party/nuklear.h"
 #include "../third_party/nuklear_sdl_gl2.h"
+#include "../engine/eng_ui_size.h"
+static int menu_new = 1;                                /* Display > Menu style (src/ui_menu_new.h) */
+static int menu_size;                                   /* Display > Menu size (engine/eng_ui_size.h): 0 automatic */
 #include "../engine/eng_nk_style.h"
 
 #include "ui_menu.h"
@@ -107,6 +110,8 @@ int ui_controls_save(void) {
     if (exclusive_ok[0]) fprintf(f, "exclusive_ok=%s\n", exclusive_ok);
     fprintf(f, "resolution=%dx%d\n", want_w, want_h);
     fprintf(f, "frame_rate=%d\n", g_ui_fps);
+    fprintf(f, "menu_size=%s\n", uis_value(menu_size));
+    fprintf(f, "menu_style=%s\n", menu_new ? "new" : "classic");
     { extern int g_eng_tex_filter_setting;
       static const char *const nm[5] = { "off", "bilinear", "sharp", "trilinear", "sharp-trilinear" };
       extern int g_eng_tex_aniso_setting;
@@ -123,6 +128,8 @@ static void load_setting(char *line, char *eq) {
     eq--;                                   /* the lines below read eq + 1 */
     if (!strcmp(line, "volume")) { audio_hle_set_volume(atoi(eq + 1) / 100.0f); return; }
     if (!strcmp(line, "freeplay")) { g_freeplay_cfg = atoi(eq + 1) ? 1 : 0; return; }
+    if (!strcmp(line, "menu_style")) { menu_new = strncmp(eq + 1, "classic", 7) != 0; return; }
+    if (!strcmp(line, "menu_size")) { menu_size = uis_parse(eq + 1); return; }
     if (!strcmp(line, "widescreen")) { widescreen = atoi(eq + 1) ? 1 : 0; display_cfg = 1; return; }
     if (!strcmp(line, "wide_hud")) { extern int g_wide_hud_center; wide_hud_edges = atoi(eq + 1) ? 1 : 0; g_wide_hud_center = !wide_hud_edges; display_cfg = 1; return; }
     if (!strcmp(line, "aspect")) { int a = atoi(eq + 1); if (a >= 0 && a < naspect()) cur_aspect = a;
@@ -139,6 +146,7 @@ static void load_setting(char *line, char *eq) {
     if (!strcmp(line, "fullscreen")) { int on = atoi(eq + 1) != 0; if (on && win_mode == 0) win_mode = 1; else if (!on) win_mode = 0; display_cfg = 1; return; }   /* the other games' key (--set fullscreen=1) */
     if (!strcmp(line, "exclusive_ok")) { snprintf(exclusive_ok, sizeof exclusive_ok, "%s", eq + 1); exclusive_ok[strcspn(exclusive_ok, "\r\n")] = 0; return; }
     if (!strcmp(line, "window_mode")) { int m = atoi(eq + 1); if (m >= 0 && m <= 2) win_mode = m; display_cfg = 1; return; }
+    if (!strcmp(line, "resolution") && !strncmp(eq + 1, "native", 6)) { want_w = want_h = 0; display_cfg = 1; return; }      /* (as the other games write it) */
     if (!strcmp(line, "resolution")) { int w, h; if (sscanf(eq + 1, "%dx%d", &w, &h) == 2 &&
                                                       ((w >= 320 && h >= 240) || (w == 0 && h == 0))) { want_w = w; want_h = h; }
                                        display_cfg = 1; return; }
@@ -433,13 +441,18 @@ static void mode_guard(void) {
     }
 }
 
+#include "ui_menu_new.h"
+
 /* ---- lifecycle ---------------------------------------------------------- */
 void ui_init(SDL_Window *win) {
     g_win = win;
     ctx = nk_sdl_init(win);
     struct nk_font_atlas *atlas;
     nk_sdl_font_stash_begin(&atlas);
+    uis_bake(atlas, 13, 1);
+    nu_fonts(atlas);
     nk_sdl_font_stash_end();
+    uis_baked(13); uis_fit(ctx, win, 1);
     eng_nk_style_highlight(ctx);
     ui_controls_defaults();
     ui_controls_load();          /* a saved remap wins over the defaults */
@@ -464,6 +477,7 @@ bool ui_cancel_capture(void) { if (rebinding < 0) return false; rebinding = -1; 
 void ui_toggle(void) {
     menu_open = !menu_open;
     if (!menu_open) rebinding = -1;
+    classic_once = false;
     SDL_SetRelativeMouseMode(SDL_FALSE);
 }
 
@@ -480,6 +494,7 @@ bool ui_handle_event(SDL_Event *e) {
         return true;
     }
     if (!menu_open) return false;
+    if (pc_new() && pc_event(e)) return true;
     nk_sdl_handle_event(e);
     return true;                 /* menu open: the game does not see input */
 }
@@ -524,7 +539,7 @@ static void __attribute__((constructor)) pc_ss_hooks(void)
 void ui_draw(SDL_Window *win, bool *quit) {
     if (ctx && !menu_open && hint_left > 0 && hint_text[0]) {
         hint_left--;
-        int hw, hh; SDL_GetWindowSize(win, &hw, &hh);
+        int hw, hh; uis_fit(ctx, win, menu_size); nk_sdl_ui_size(win, &hw, &hh);
         const float w = 440 < hw - 8 ? 440.0f : (float)hw - 8;
         if (nk_begin(ctx, "hint", nk_rect(((float)hw - w) / 2, (float)hh - 36, w, 28), NK_WINDOW_NO_SCROLLBAR)) {
             nk_layout_row_dynamic(ctx, 18, 1);
@@ -536,9 +551,10 @@ void ui_draw(SDL_Window *win, bool *quit) {
     }
     if (!ctx || !menu_open) return;
     int ww, wh;
-    SDL_GetWindowSize(win, &ww, &wh);
+    uis_fit(ctx, win, menu_size); nk_sdl_ui_size(win, &ww, &wh);
     { static int lw, lh; if (ww != lw || wh != lh) { fprintf(stderr, "[DISPLAY] f%u window now %dx%d\n", g_sys.frame_count, ww, wh); lw = ww; lh = wh; } }
 
+    if (pc_new()) { pc_draw((float)ww, (float)wh); if (pc_quit) { pc_quit = false; *quit = true; } return; }
     if (nk_begin(ctx, "menubar", nk_rect(0, 0, (float)ww, 28),
                  NK_WINDOW_NO_SCROLLBAR)) {
         nk_menubar_begin(ctx);
@@ -655,6 +671,17 @@ void ui_draw(SDL_Window *win, bool *quit) {
             nk_label(ctx, eng_vsync_rate_name(g_ui_fps), NK_TEXT_CENTERED);
             nk_layout_row_push(ctx, 30);
             if (nk_button_label(ctx, ">")) { g_ui_fps = eng_vsync_rate_step(g_ui_fps, +1); changed = true; }
+            nk_layout_row_end(ctx);
+            nk_layout_row_dynamic(ctx, 20, 1);
+            if (nk_button_label(ctx, "Back to the new menu")) { menu_new = true; classic_once = false; changed = true; }
+            nk_label(ctx, "Menu size", NK_TEXT_LEFT);
+            nk_layout_row_begin(ctx, NK_STATIC, 24, 3);
+            nk_layout_row_push(ctx, 30);
+            if (nk_button_label(ctx, "<")) { menu_size = (menu_size + UIS_N) % (UIS_N + 1); changed = true; }
+            nk_layout_row_push(ctx, 230);
+            { char ms[40]; uis_text(menu_size, ms, sizeof ms); nk_label(ctx, ms, NK_TEXT_CENTERED); }
+            nk_layout_row_push(ctx, 30);
+            if (nk_button_label(ctx, ">")) { menu_size = (menu_size + 1) % (UIS_N + 1); changed = true; }
             nk_layout_row_end(ctx);
             /* 3D texture filter: off is the board's own NEAREST; the others smooth the 3D polygons only (the HUD, text and sprites stay sharp);
              * the trilinear modes add mipmaps, and the anisotropic filter rides on them */

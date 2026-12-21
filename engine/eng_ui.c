@@ -22,6 +22,8 @@
 #include "../third_party/nuklear_sdl_gl2.h"
 #include "eng_nk_style.h"
 #include "eng_nk_click.h"
+#include "eng_ui_size.h"
+#include "eng_cfg.h"
 
 #include "eng_ui.h"
 #include "link_host.h"
@@ -45,6 +47,8 @@ static bool (*input_cap_cb)(const SDL_Event *, void *);
 static void *cap_u;
 
 static int cyc(int v, int d, int n) { return ((v + d) % n + n) % n; }
+static int menu_size = -1;                              /* Display > Menu size (engine/eng_ui_size.h); read from the settings at the first drawing */
+static void menu_fit(void) { if (menu_size < 0) menu_size = uis_parse(eng_cfg_get("menu_size")); uis_fit(ctx, uwin, menu_size); }
 
 /* ---- File ------------------------------------------------------------------ */
 /* SAVE STATES: a game that has them sets both hooks (F5 / F4 call them too); the File page then shows the two rows */
@@ -72,7 +76,8 @@ static void file_change(int r, int dir)
 static const eng_ui_page page_file = { "File", 220, 0, 0, file_n, file_val, NULL, file_text, file_change, NULL };
 
 /* ---- Display: the choices of engine/eng_display.h ------------------------------ */
-enum { D_WIDE, D_MODE, D_SIZE, D_RES, D_ASPECT, D_SCALING, D_HUD, D_FPS, D_TIMING, D_TEXF, D_ANISO, D_FX, D_BRIGHT, D_CONTRAST, D_CROSS, D_XIMG, D_N };   /* D_CROSS.. last: only light-gun games show them; D_TEXF only a game with textured polygons; D_FX only a game that names its effect sprites */
+enum { D_WIDE, D_MODE, D_SIZE, D_RES, D_ASPECT, D_SCALING, D_HUD, D_FPS, D_TIMING, D_TEXF, D_ANISO, D_FX, D_BRIGHT, D_CONTRAST, D_MENU, D_STYLE, D_CROSS, D_XIMG, D_N };   /* D_CROSS.. last: only light-gun games show them; D_TEXF only a game with textured polygons; D_FX only a game that names its effect sprites */
+static bool new_on(void); static void new_set(int on);      /* the new menu (eng_ui_new.h) */
 static bool disp_has(int r) { return !(((r == D_WIDE || r == D_HUD) && g_eng_disp_no_wide) || ((r == D_TEXF || r == D_ANISO) && !g_eng_tex_filter_known) || (r == D_FX && !g_eng_fx_known) || (r >= D_CROSS && !g_eng_disp_light_gun)); }
 static int disp_n(void) { int n = 0; for (int r = 0; r < D_N; r++) n += disp_has(r); return n; }
 static int disp_row(int i) { for (int r = 0; r < D_N; r++) if (disp_has(r) && i-- == 0) return r; return D_N - 1; }   /* menu line -> D_ row: the lines a game does not have are left out */
@@ -83,6 +88,7 @@ static bool disp_enabled(int r)
     if (r == D_SIZE) return g_eng_disp.winmode == 0;
     if (r == D_HUD) return g_eng_disp.wide;
     if (r == D_XIMG) return g_eng_disp.crosshair;
+    if (r == D_MENU) return !new_on();
     if (r == D_BRIGHT || r == D_CONTRAST) return g_eng_disp_adjust;
     if (r == D_ANISO) return g_eng_disp.tex_filter >= 3;     /* anisotropy rides on the trilinear modes' mips */
     return true;
@@ -110,6 +116,8 @@ static void disp_text(int r, char *l, size_t ln, char *v, size_t vn)
     case D_BRIGHT:  snprintf(l, ln, "Brightness %+d", g_eng_disp.brightness); break;
     case D_CONTRAST: snprintf(l, ln, "Contrast %+d", g_eng_disp.contrast); break;
     case D_CROSS:   snprintf(l, ln, "Crosshair"); snprintf(v, vn, "%s", g_eng_disp.crosshair ? "ON" : "OFF"); break;
+    case D_MENU:    snprintf(l, ln, "Menu size"); if (new_on()) snprintf(v, vn, "Fits the screen by itself"); else uis_text(menu_size, v, vn); break;
+    case D_STYLE:   snprintf(l, ln, "Menu style"); snprintf(v, vn, "%s", new_on() ? "New" : "Classic"); break;
     case D_XIMG:    snprintf(l, ln, "Crosshair image"); snprintf(v, vn, eng_xhair_count() ? "%s" : "%s (no PNG in crosshairs/)", eng_xhair_name()); break;
     }
 }
@@ -140,6 +148,8 @@ static void disp_change(int r, int dir)
     case D_BRIGHT:  eng_disp_set_brightness(dir ? g_eng_disp.brightness + 5 * dir : 0); break;      /* Enter: back to the board's picture */
     case D_CONTRAST: eng_disp_set_contrast(dir ? g_eng_disp.contrast + 5 * dir : 0); break;
     case D_CROSS:   eng_disp_set_crosshair(!g_eng_disp.crosshair); break;
+    case D_STYLE:   new_set(!new_on()); break;
+    case D_MENU:    menu_size = cyc(menu_size, d, UIS_N + 1); eng_cfg_set("menu_size", uis_value(menu_size)); break;
     case D_XIMG:    eng_xhair_step(d); break;
     }
 }
@@ -227,6 +237,21 @@ void eng_ui_add_page(const eng_ui_page *p)
     pages[at] = p; npages++;
 }
 
+#include "eng_ui_new.h"
+/* a row with a slider: where it is, 0..1 (-1: it has none); at >= 0 puts it there */
+static float new_bar(int r, float at)
+{
+    const eng_ui_page *p = pages[tab];
+    if (p == &page_audio && r == 0) { if (at >= 0) eng_disp_set_volume((int)(at * 20 + 0.5f) * 5); return (float)g_eng_disp.volume / 100; }
+    if (p == &page_audio && mixer && r <= mixer->rows() && !aud_boxes(r)) { if (at >= 0) mixer->set(r - 1, (int)(at * (float)mixer->max + 0.5f)); return (float)mixer->get(r - 1) / (float)mixer->max; }
+    if (p == &page_display && (disp_row(r) == D_BRIGHT || disp_row(r) == D_CONTRAST)) {
+        const bool b = disp_row(r) == D_BRIGHT; if (at >= 0) { const int v = (int)lroundf((at * 100 - 50) / 5) * 5; if (b) eng_disp_set_brightness(v); else eng_disp_set_contrast(v); }
+        return (float)((b ? g_eng_disp.brightness : g_eng_disp.contrast) + 50) / 100; }
+    return -1;
+}
+#define NU_BAR new_bar
+#define NU_BOXES aud_boxes
+#include "eng_ui_new_eng.h"
 /* ENG_UI_DUMP=1 (tests: menu audits): every page's rows as text to the log, once, the first time the menu is drawn */
 static void ui_dump(void)
 {
@@ -251,12 +276,12 @@ bool eng_ui_init(SDL_Window *win, const char *title)
     ui_scale = ww > 0 ? (float)ow / ww : 1.0f;
     if (ui_scale < 1.0f) ui_scale = 1.0f;
     struct nk_font_atlas *atlas;
-    struct nk_font_config cfg = nk_font_config(0);
     nk_sdl_font_stash_begin(&atlas);
-    struct nk_font *font = nk_font_atlas_add_default(atlas, 15 * ui_scale, &cfg);
+    uis_bake(atlas, 15, ui_scale);
+    nu_fonts(atlas);
     nk_sdl_font_stash_end();
-    font->handle.height /= ui_scale;
-    nk_style_set_font(ctx, &font->handle);
+    uis_baked(15);
+    uis_fit(ctx, win, 1);
     eng_nk_style_highlight(ctx);
     /* the three every game shares come first; the game's pages are added after */
     if (npages == 0) { pages[npages++] = &page_file; pages[npages++] = &page_display; pages[npages++] = &page_audio; }
@@ -407,7 +432,8 @@ void eng_ui_set_hint(const char *text, int frames) { snprintf(hint_text, sizeof 
 void eng_ui_draw_message(const char *const *lines, int n)
 {
     if (!ctx || n <= 0) return;
-    int ww, wh; SDL_GetWindowSize(uwin, &ww, &wh);
+    menu_fit();
+    int ww, wh; nk_sdl_ui_size(uwin, &ww, &wh);
     const float w = 560 < ww - 16 ? 560.0f : (float)ww - 16, h = 24.0f + (float)n * 22;
     if (nk_begin(ctx, "linkwait", nk_rect(((float)ww - w) / 2, ((float)wh - h) / 2, w, h), NK_WINDOW_NO_SCROLLBAR | NK_WINDOW_BORDER | NK_WINDOW_NO_INPUT)) {
         nk_layout_row_dynamic(ctx, 18, 1);
@@ -421,8 +447,9 @@ void eng_ui_draw(bool *quit)
 {
     if (quit_req && quit) *quit = true;
     if (!ctx) return;
+    menu_fit();
     if (!open_) {                                    /* the menu-button hint (a pad has no Esc), for a few seconds after the start */
-        int hw, hh; SDL_GetWindowSize(uwin, &hw, &hh);
+        int hw, hh; nk_sdl_ui_size(uwin, &hw, &hh);
         bool any = hint_left > 0 && hint_text[0];
         for (int i = 0; i < nlayers; i++) if (layers[i]->draw) { layers[i]->draw(ctx, hw, hh, false); any = true; }
         if (hint_left > 0 && hint_text[0]) {
@@ -439,7 +466,13 @@ void eng_ui_draw(bool *quit)
         return;
     }
     int ww, wh;
-    SDL_GetWindowSize(uwin, &ww, &wh);
+    if (new_on()) {
+        ui_dump(); nk_sdl_ui_size(uwin, &ww, &wh); nue_draw((float)ww, (float)wh, link_host_on());
+        for (int i = 0; i < nlayers; i++) if (layers[i]->draw) layers[i]->draw(ctx, ww, wh, true);
+        nk_sdl_render(NK_ANTI_ALIASING_ON);
+        return;
+    }
+    nk_sdl_ui_size(uwin, &ww, &wh);
     /* THE MENU BAR across the top of the window. The chosen page drops down under its title; on the keyboard the bar is the
      * row above the first row of the dropdown. */
     float title_w[MAXPAGES], title_x[MAXPAGES], x = 4;

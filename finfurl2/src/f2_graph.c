@@ -24,6 +24,7 @@ int f2_graph_on(void) { if (on < 0) { const char *e = getenv("F2_TGRAPH"); on = 
 void f2_graph_set(int v) { on = v; eng_cfg_set_int("riding_graph", v); }
 void f2_graph_sample(void)                      /* each vertical blank */
 {
+    { const char *e = getenv("F2_TGRAPH"); if (e && *e == '2') { live = 1; stamina0 = 100; stamina = 60; count = N; head = 0; for (int i = 0; i < N; i++) { you[i] = 450 + (float)(i % 40); pack[i] = 455; } return; } }      /* TEST: made-up speeds, outside a race */
     const int me = rdh(0x8016720E), n = rdh(0x8016737C);
     if (rdh(0x8016720A) != 36 || n < 2 || n > 16 || me >= n) { live = count = head = 0; stamina0 = 0; return; }
     #define REC(i) (0x8024AE90u + 0x980u * (uint32_t)(i))

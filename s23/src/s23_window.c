@@ -86,7 +86,7 @@ bool s23_pic_rect_win(float *x, float *y, float *w, float *h)
     int ww, wh, dw, dh;
     if (!win || pic_r.w <= 0 || pic_r.h <= 0) return false;
     SDL_GetWindowSize(win, &ww, &wh); SDL_GL_GetDrawableSize(win, &dw, &dh);
-    const float s = ww > 0 && dw > 0 ? (float)ww / dw : 1.0f;
+    float eng_ui_scale(void); const float s = (ww > 0 && dw > 0 ? (float)ww / dw : 1.0f) / eng_ui_scale();      /* (in the menu's units, for what is drawn with it) */
     *x = pic_r.x * s; *y = pic_r.y * s; *w = pic_r.w * s; *h = pic_r.h * s;
     return true;
 }

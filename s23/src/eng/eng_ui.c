@@ -23,6 +23,7 @@
 #include "../../third_party/nuklear_sdl_gl2.h"
 #include "eng_nk_style.h"                      /* our fork: the amber selected row, the volume boxes on the keys */
 #include "eng_nk_click.h"                      /* our fork: quick clicks / touchpad taps */
+#include "eng_ui_size.h"
 
 #include "eng_ui.h"
 #include "eng_crosshair.h"
@@ -36,8 +37,13 @@ static struct nk_context *ctx;
 static SDL_Window *uwin;
 static bool open_, quit_req, restart_req;
 static struct nk_font *big_font[3];            /* larger copies of the default font (20 / 28 / 40): the subtitles */
-const struct nk_user_font *eng_ui_font_big(float h)   /* the largest of them no taller than h window units (else the smallest) */
-{ struct nk_font *f = big_font[0]; for (int i = 1; i < 3; i++) if (big_font[i] && big_font[i]->handle.height <= h) f = big_font[i]; return f ? &f->handle : NULL; }
+const struct nk_user_font *eng_ui_font_big(float h)   /* the largest of them no taller than h menu units (else the smallest) */
+{
+    static struct nk_user_font use[3]; int k = 0; if (!big_font[0]) return NULL;      /* (their real size on the screen stays what it was, whatever the menu's) */
+    for (int i = 0; i < 3; i++) { use[i] = big_font[i]->handle; use[i].height /= nk_sdl_scale; if (i && use[i].height <= h) k = i; }
+    return &use[k];
+}
+float eng_ui_scale(void) { return nk_sdl_scale; }     /* window units in a menu unit */
 static float ui_scale = 1.0f;                 /* drawable pixels per window unit (HiDPI) */
 static const eng_ui_page *pages[MAXPAGES];
 static int npages;
@@ -48,6 +54,8 @@ static bool (*input_cap_cb)(const SDL_Event *, void *);
 static void *cap_u;
 
 static int cyc(int v, int d, int n) { return ((v + d) % n + n) % n; }
+static int menu_size = -1;                              /* Display > Menu size (engine/eng_ui_size.h); read from the settings at the first drawing */
+static void menu_fit(void) { if (menu_size < 0) menu_size = uis_parse(eng_cfg_get("menu_size")); uis_fit(ctx, uwin, menu_size); }
 
 /* ---- File ------------------------------------------------------------------ */
 /* SAVE STATES: a game that has them sets both hooks (F5 / F4 call them too); the File page then shows the two rows */
@@ -87,7 +95,7 @@ static void bar(char *v, size_t vn, int val, int lo, int hi, const char *txt)   
     b[10] = 0; snprintf(v, vn, "[%s] %s", b, txt);
 }
 /* ---- Display: the choices of engine/eng_display.h ------------------------------ */
-enum { D_WIDE, D_MODE, D_SIZE, D_RES, D_ASPECT, D_SCALING, D_HUD, D_FPS, D_TEXF, D_ANISO, D_FX, D_SMOOTH, D_DEPTH, D_C404, D_GAMMA, D_BRIGHT, D_VIEW, D_CROSS, D_XIMG, D_FLASH, D_OUTNET, D_LAMPS, D_RUMBLE, D_N };   /* D_CROSS.. last: only light-gun games show them */
+enum { D_WIDE, D_MODE, D_SIZE, D_RES, D_ASPECT, D_SCALING, D_HUD, D_FPS, D_TEXF, D_ANISO, D_FX, D_SMOOTH, D_DEPTH, D_C404, D_GAMMA, D_BRIGHT, D_VIEW, D_MENU, D_STYLE, D_CROSS, D_XIMG, D_FLASH, D_OUTNET, D_LAMPS, D_RUMBLE, D_N };   /* D_CROSS.. last: only light-gun games show them */
 /* the rows THIS game shows (each game its own: Fighter view only where the game has it, the crosshair for an aimed gun, the shot flash and
  * the recoil / lamp outputs only for a light gun) -- the page's row r is vis[r] */
 static int vis[D_N], nvis;
@@ -107,9 +115,11 @@ static int disp_n(void)
     return nvis;
 }
 static int vrow(int r) { if (!nvis) disp_n(); return r >= 0 && r < nvis ? vis[r] : D_N; }
+static bool new_on(void); static void new_set(int on);      /* the new menu (eng_ui_new_eng.h) */
 static bool disp_enabled(int r)
 {
     r = vrow(r);
+    if (r == D_MENU) return !new_on();
     if (r == D_SIZE) return g_eng_disp.winmode == 0;
     if (r == D_ASPECT) return !g_eng_disp.wide;
     if (r == D_HUD) return g_eng_disp.wide;
@@ -144,6 +154,8 @@ static void disp_text(int r, char *l, size_t ln, char *v, size_t vn)
                       snprintf(l, ln, "Brightness"); bar(v, vn, s23_pic_bright, 50, 150, t); break; }
     case D_VIEW:    snprintf(l, ln, "Fighter view"); snprintf(v, vn, "%s", !s23_game_has_view() ? "(not in this game)" : s23_first_person ? "first person (your fighter hidden)" : "behind your fighter"); break;
     case D_CROSS:   snprintf(l, ln, "Crosshair"); snprintf(v, vn, "%s", g_eng_disp.crosshair ? "ON" : "OFF"); break;
+    case D_MENU:    snprintf(l, ln, "Menu size"); if (new_on()) snprintf(v, vn, "Fits the screen by itself"); else uis_text(menu_size, v, vn); break;
+    case D_STYLE:   snprintf(l, ln, "Menu style"); snprintf(v, vn, "%s", new_on() ? "New" : "Classic"); break;
     case D_XIMG:    snprintf(l, ln, "Crosshair image"); snprintf(v, vn, eng_xhair_count() ? "%s" : "%s (no PNG in crosshairs/)", eng_xhair_name()); break;
     case D_FLASH:   snprintf(l, ln, "Gun shot flash"); if (ss22_input_gun_flash() == 100) snprintf(v, vn, "100%% (as the arcade)"); else if (ss22_input_gun_flash()) snprintf(v, vn, "%d%%", ss22_input_gun_flash()); else snprintf(v, vn, "OFF (no white flash)"); break;
     case D_OUTNET:  snprintf(l, ln, "Recoil outputs (Hook of the Reaper)"); snprintf(v, vn, "%s", s23_out_net ? "ON (tcp port 8000)" : "OFF"); break;
@@ -185,6 +197,8 @@ static void disp_change(int r, int dir)
                     if (s23_pic_bright < 50) s23_pic_bright = 50; if (s23_pic_bright > 150) s23_pic_bright = 150; eng_cfg_set_int("pic_bright", s23_pic_bright); break;
     case D_VIEW:    s23_first_person = !s23_first_person; eng_cfg_set_int("first_person", s23_first_person); break;
     case D_CROSS:   eng_disp_set_crosshair(!g_eng_disp.crosshair); break;
+    case D_STYLE:   new_set(!new_on()); break;
+    case D_MENU:    menu_size = cyc(menu_size, d, UIS_N + 1); eng_cfg_set("menu_size", uis_value(menu_size)); break;
     case D_XIMG:    eng_xhair_step(d); break;
     case D_FLASH:   ss22_input_flash_step(dir); break;
     case D_OUTNET:  s23_out_set_net(!s23_out_net); break;
@@ -275,6 +289,17 @@ void eng_ui_add_page(const eng_ui_page *p)
     pages[at] = p; npages++;
 }
 
+#include "eng_ui_new.h"
+static float new_bar(int r, float at)                   /* the Audio page's four volumes: where each is, 0..1 (-1: no slider); at >= 0 puts it there */
+{
+    if (pages[tab] != &page_audio || r < 0 || r > 3) return -1;
+    if (at >= 0) aud_set(r, (int)(at * 20 + 0.5f) * 5);
+    return (float)aud_get(r) / 100;
+}
+static bool new_boxes(int r) { return r == 4; }
+#define NU_BAR new_bar
+#define NU_BOXES new_boxes
+#include "eng_ui_new_eng.h"
 /* ENG_UI_DUMP=1 (tests: menu audits): every page's rows as text to the log, once, the first time the menu is drawn */
 static void ui_dump(void)
 {
@@ -301,13 +326,14 @@ bool eng_ui_init(SDL_Window *win, const char *title)
     struct nk_font_atlas *atlas;
     struct nk_font_config cfg = nk_font_config(0);
     nk_sdl_font_stash_begin(&atlas);
-    struct nk_font *font = nk_font_atlas_add_default(atlas, 15 * ui_scale, &cfg);
+    uis_bake(atlas, 15, ui_scale);
+    nu_fonts(atlas);
     { static const float bs[3] = { 20, 28, 40 }; for (int i = 0; i < 3; i++) big_font[i] = nk_font_atlas_add_default(atlas, bs[i] * ui_scale, &cfg); }   /* the subtitles' (src/s23_subs.c) */
     nk_sdl_font_stash_end();
-    font->handle.height /= ui_scale;
+    uis_baked(15);
     eng_nk_style_highlight(ctx);
     for (int i = 0; i < 3; i++) big_font[i]->handle.height /= ui_scale;
-    nk_style_set_font(ctx, &font->handle);
+    uis_fit(ctx, win, 1);
     /* the three every game shares come first; the game's pages are added after */
     if (npages == 0) { pages[npages++] = &page_file; pages[npages++] = &page_display; pages[npages++] = &page_audio; }
     else {                                     /* pages were added before init: put the standard ones in front */
@@ -457,7 +483,8 @@ void eng_ui_set_hint(const char *text, int frames) { snprintf(hint_text, sizeof 
 void eng_ui_draw_message(const char *const *lines, int n)
 {
     if (!ctx || n <= 0) return;
-    int ww, wh; SDL_GetWindowSize(uwin, &ww, &wh);
+    menu_fit();
+    int ww, wh; nk_sdl_ui_size(uwin, &ww, &wh);
     const float w = 600 < ww - 16 ? 600.0f : (float)ww - 16, h = 24.0f + (float)n * 22;
     if (nk_begin(ctx, "linkwait", nk_rect(((float)ww - w) / 2, ((float)wh - h) / 2, w, h), NK_WINDOW_NO_SCROLLBAR | NK_WINDOW_BORDER | NK_WINDOW_NO_INPUT)) {
         nk_layout_row_dynamic(ctx, 18, 1);
@@ -478,7 +505,7 @@ static bool draw_link_lights(void)
     const int pos = eng_link_lights_n ? eng_link_lights_n(kind, lit, &self, &n) : s23_c422_lights(kind, lit);
     if (!pos || n < 1) return false;
     if (n > 8) n = 8;
-    int ww, wh; SDL_GetWindowSize(uwin, &ww, &wh);
+    int ww, wh; nk_sdl_ui_size(uwin, &ww, &wh);
     const float bw = 24, bh = 20, lw = 36, w = lw + (float)n * (bw + 4) + 20, h = bh + 14;
     const float x = pos == 1 || pos == 4 ? 6.0f : pos == 3 || pos == 6 ? (float)ww - w - 6 : ((float)ww - w) / 2;
     const float y = pos >= 4 ? 6.0f : (float)wh - h - 6;
@@ -513,13 +540,14 @@ void eng_ui_draw(bool *quit)
 {
     if (quit_req && quit) *quit = true;
     if (!ctx) return;
+    menu_fit();
     if (!open_) {                                    /* the menu-button hint (a pad has no Esc), for a few seconds after the start */
-        int lw, lh; SDL_GetWindowSize(uwin, &lw, &lh);
+        int lw, lh; nk_sdl_ui_size(uwin, &lw, &lh);
         bool any = draw_link_lights() || (hint_left > 0 && hint_text[0]);   /* (our fork: the link lights) */
         for (int i = 0; i < nlayers; i++) if (layers[i]->draw) { layers[i]->draw(ctx, lw, lh, false); any = true; }
         if (hint_left > 0 && hint_text[0]) {
             hint_left--;
-            int hw, hh; SDL_GetWindowSize(uwin, &hw, &hh);
+            int hw, hh; nk_sdl_ui_size(uwin, &hw, &hh);
             const float w = 440 < hw - 8 ? 440.0f : (float)hw - 8;
             if (nk_begin(ctx, "hint", nk_rect(((float)hw - w) / 2, (float)hh - 36, w, 28), NK_WINDOW_NO_SCROLLBAR)) {
                 nk_layout_row_dynamic(ctx, 18, 1);
@@ -531,7 +559,13 @@ void eng_ui_draw(bool *quit)
         return;
     }
     int ww, wh;
-    SDL_GetWindowSize(uwin, &ww, &wh);
+    nk_sdl_ui_size(uwin, &ww, &wh);
+    if (new_on()) {
+        bool s23_c422_linked(void); ui_dump(); nue_draw((float)ww, (float)wh, s23_c422_linked());
+        for (int i = 0; i < nlayers; i++) if (layers[i]->draw) layers[i]->draw(ctx, ww, wh, true);
+        nk_sdl_render(NK_ANTI_ALIASING_ON);
+        return;
+    }
     /* THE MENU BAR across the top of the window. The chosen page drops down under its title; on the keyboard the bar is the
      * row above the first row of the dropdown. */
     float title_w[MAXPAGES], title_x[MAXPAGES], x = 4;

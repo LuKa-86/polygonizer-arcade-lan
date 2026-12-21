@@ -210,6 +210,8 @@ static const int   draw_extra[4] = { 0, 6, 12, 24 };
 static const char *draw_cfg[4]   = { "original", "far", "farther", "maximum" };
 static const char *draw_label[4] = { "Original (5 track pieces)", "Far (+6)", "Farther (+12)", "Maximum (+24)" };
 const char *rr_host_draw_name(int level) { return draw_label[level < 0 ? 0 : level > 3 ? 3 : level]; }
+void rr_host_set_menu_new(int on) { extern int g_cfg_menu_new; g_cfg_menu_new = on != 0; save_opt("menu_style", on ? "new" : "classic"); }
+void rr_host_set_menu_size(int n, const char *v) { extern int g_cfg_menu_size; g_cfg_menu_size = n; save_opt("menu_size", v); }
 void rr_host_set_draw(int level)
 {
     extern int g_rr_draw_extra;
