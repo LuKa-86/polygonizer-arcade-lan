@@ -30,6 +30,7 @@
 #include <ws2tcpip.h>
 #include <windows.h>
 #include <tlhelp32.h>
+#include <shlobj.h>
 #include <iphlpapi.h>
 #define PS "\\"                           /* the path separator */
 #define EXE_SUFFIX ""
@@ -142,11 +143,11 @@ typedef struct {
 
 static game_t games[] = {                 /* (add_link_ways adds to it at start-up) */
     { "500gp", "500 GP", "1998", "500 GP", "500GP.exe",
-      "Motorbike Grand Prix racing for up to 4 linked cabinets (set up in the game's Esc menu, Network page). Calibrate the controls once in the test menu (F2) the first time.",
+      "Grand Prix motorbike racing on a full-size ride-on bike: lean it into the corners and fight for position in a pack of riders. Up to 4 cabinets can link and race each other. Set the link up in the Esc menu, Network page. The first time, calibrate the controls once in the test menu (F2).",
       "Keys: 5 coin  \xC2\xB7  1 start  \xC2\xB7  Left / Right lean  \xC2\xB7  Up throttle  \xC2\xB7  Down brake  \xC2\xB7  V view  \xC2\xB7  Esc menu", "500gp.cfg",
       8, { S23_NET_MODES("GP_LINK", "23480") } },
     { "acedrive", "Ace Driver", "1994", "Ace Driver", "AceDriver-LAN.exe",
-      "Formula racing for linked cabinets (more than 4 is experimental). Linked play is new in this package.",
+      "Wheel-to-wheel formula racing at very high speed, built around racing other people. Linked cabinets share one race: up to 4 is tested, more than 4 is experimental.",
       "Keys: 5 coin (2 per credit)  \xC2\xB7  arrows steer  \xC2\xB7  X accelerate  \xC2\xB7  Z brake  \xC2\xB7  A / S shift  \xC2\xB7  V view  \xC2\xB7  Esc menu", "link.cfg",
       9, { M_NET_FULL("roms"), M_NET_WIN("roms"), M_TRY2("roms"), M_TRY4("roms"),
         { "Test: 8 cabinets (experimental)", "Opens 8 small linked windows. Only cabinet 1 has sound. Needs a powerful PC; not guaranteed to keep up.", false, 8, {
@@ -156,69 +157,69 @@ static game_t games[] = {                 /* (add_link_ways adds to it at start-
             { "roms --window 1 --link 7 --link-cabinets 8 --mute", NULL }, { "roms --window 1 --link 8 --link-cabinets 8 --mute", NULL } } },
         M_PARTY2K("roms"), M_PARTY2P("roms"), M_PARTY4K("roms"), M_PARTY4P("roms") } },
     { "victlap", "Ace Driver: Victory Lap", "1996", "Ace Driver Victory Lap", "VictoryLap-LAN.exe",
-      "Ace Driver's 1996 sequel: a three-round championship for up to 4 linked cabinets. New in this package.",
+      "The 1996 sequel to Ace Driver. Instead of one race you drive a three-round championship, on your own or against up to 3 other linked cabinets.",
       "Keys: 5 coin (2 per credit)  \xC2\xB7  arrows steer  \xC2\xB7  X accelerate  \xC2\xB7  Z brake  \xC2\xB7  A / S shift  \xC2\xB7  V view  \xC2\xB7  Esc menu", "link.cfg",
       8, { NET_MODES("roms") } },   /* (8 cabinets link, but 8 windows on one PC did not keep up: left out) */
     { "aircomb", "Air Combat", "1992", "Air Combat", "AirCombat.exe",
-      "Jet-fighter combat for one cabinet: the original System 21 Air Combat (US), before Air Combat 22. New in this package.",
+      "The first Air Combat, from 1992: jet-fighter dogfights with a gun and missiles. This is the original US version on System 21 hardware, made before Air Combat 22.",
       "Controls: mouse, stick or arrows fly  \xC2\xB7  W / S (or right stick) throttle  \xC2\xB7  left button (or Ctrl) gun  \xC2\xB7  right button (or Alt) missile  \xC2\xB7  5 coin (4 a credit)  \xC2\xB7  1 start  \xC2\xB7  Esc menu", NULL,
       2, { M_SOLO_FULL("extracted"), M_SOLO_WIN("extracted", "") } },
     { "airco22", "Air Combat 22", "1995", "Air Combat 22", "AirCombat22.exe",
-      "Jet-fighter missions for a single cabinet. New in this package.",
+      "The 1995 follow-up to Air Combat on much more powerful hardware, with detailed scenery and aircraft. Fly a set of missions against enemy fighters with gun and missiles, for one cabinet.",
       "Keys: 5 coin  \xC2\xB7  Enter start / view  \xC2\xB7  arrows fly  \xC2\xB7  W boost  \xC2\xB7  S brake  \xC2\xB7  Space gun  \xC2\xB7  Alt missile  \xC2\xB7  Esc menu", NULL,
       2, { M_SOLO_FULL("roms"), M_SOLO_WIN("roms", " 2") } },
     { "alpiner", "Alpine Racer", "1995", "Alpine Racer", "AlpineRacer.exe",
-      "Downhill skiing for a single cabinet. New in this package.",
+      "Stand on a pair of skis and race down the mountain, leaning into every turn and beating the clock to each checkpoint. One of Namco's best-known ride-on games, for one cabinet.",
       "Keys: 5 coin  \xC2\xB7  Enter decide / change view  \xC2\xB7  Z, X select  \xC2\xB7  arrows ski  \xC2\xB7  Esc menu", NULL,
       2, { M_SOLO_FULL("roms"), M_SOLO_WIN("roms", " 2") } },
     { "alpinr2", "Alpine Racer 2", "1996", "Alpine Racer 2", "AlpineRacer2-LAN.exe",
-      "Downhill skiing: racing, gate racing, free skiing and moguls; 2 linked cabinets race head to head. New in this package.",
+      "More skiing than the first game: choose racing, gate racing, free skiing or moguls. Two cabinets can link, so two skiers race each other head to head.",
       "Keys: 5 coin  \xC2\xB7  Enter decide / change view  \xC2\xB7  Z, X select  \xC2\xB7  arrows ski  \xC2\xB7  Esc menu", "link.cfg",
       5, { M_NET_FULL("roms"), M_NET_WIN("roms"), M_TRY2("roms"), M_PARTY2K("roms"), M_PARTY2P("roms") } },
     { "alpines", "Alpine Surfer", "1996", "Alpine Surfer", "AlpineSurfer.exe",
-      "Snowboarding for a single cabinet: freeriding and gate racing. New in this package.",
+      "The snowboarding member of the Alpine family. Stand on the board and carve down the slopes, either riding freely or racing through the gates, for one cabinet.",
       "Keys: 5 coin  \xC2\xB7  Enter decide / change view  \xC2\xB7  Z, X select  \xC2\xB7  arrows ride  \xC2\xB7  Esc menu", NULL,
       2, { M_SOLO_FULL("roms"), M_SOLO_WIN("roms", " 2") } },
     { "aking", "Angler King", "1998", "Angler King", "AnglerKing.exe",
-      "Sea fishing with a rod and reel, for a single cabinet, its captions redrawn in English. The original project's game, on this package's System 23 engine.",
+      "Sea fishing with a real rod and reel: cast, wait for the bite, then fight the fish in. The Japanese captions have been redrawn in English. The original project's game, running on this package's System 23 engine.",
       "Controls: mouse / arrows / stick aim the rod  \xC2\xB7  left button or Space casts and selects  \xC2\xB7  hold R to reel  \xC2\xB7  5 coin  \xC2\xB7  Esc menu", NULL,
       2, { { "Full screen", "The normal choice for a cabinet.", true, 1, { { "--window --fullscreen", NULL } } },
            { "Window", "The same in a window.", false, 1, { { "--window", NULL } } } } },
     { "aquajet", "Aqua Jet", "1996", "Aqua Jet", "AquaJet.exe",
-      "Jet-ski racing for a single cabinet: the novice and expert courses. New in this package.",
+      "Jet-ski racing on a ride-on machine. Lean your weight to turn, take the jumps and beat the clock on the novice or expert course, for one cabinet.",
       "Keys: 5 coin  \xC2\xB7  Enter start / view  \xC2\xB7  arrows lean  \xC2\xB7  Up throttle  \xC2\xB7  Z / X lean forward / back  \xC2\xB7  Esc menu", NULL,
       2, { M_SOLO_FULL("roms"), M_SOLO_WIN("roms", " 2") } },
     { "adillor", "Armadillo Racing", "1997", "Armadillo Racing", "ArmadilloRacing-LAN.exe",
-      "Trackball racing for up to 4 linked cabinets: red, blue, yellow and green. New in this package.",
+      "You are an armadillo, curled up into a ball and racing downhill, rolled along by a trackball. Up to 4 linked cabinets race as the red, blue, yellow and green armadillos.",
       "Controls: mouse, trackball or arrows roll  \xC2\xB7  touchpad: two-finger scroll  \xC2\xB7  5 coin  \xC2\xB7  1 start  \xC2\xB7  Esc menu", "link.cfg",
       8, { NET_MODES("roms") } },
     { "crszone", "Crisis Zone", "1999", "Crisis Zone", "CrisisZone.exe",
-      "Light-gun shooting with a riot shield, for a single cabinet. The original project's build.",
+      "The Time Crisis spin-off with a machine gun and a riot shield. Hold the pedal to come out shooting and let go to hide behind the shield, as you clear the building of gunmen. The original project's build.",
       "Controls: mouse or light gun aims and shoots  \xC2\xB7  the pedal takes cover  \xC2\xB7  Esc menu", NULL,
       2, { { "Full screen", "The normal choice for a cabinet.", true, 1, { { "--window --fullscreen", NULL } } },
            { "Window", "The same in a window.", false, 1, { { "--window", NULL } } } } },
     { "cybrcomm", "Cyber Commando", "1994", "Cyber Commando", "CyberCommando-LAN.exe",
-      "Robot battles: 2 linked cabinets fight each other. Linked play is new in this package.",
+      "Robot battles in 3D arenas, with guns and missiles. Play alone against the computer, or link 2 cabinets and fight each other.",
       "Keys: 5 coin (2 per credit)  \xC2\xB7  arrows move  \xC2\xB7  Z fire  \xC2\xB7  X missile  \xC2\xB7  C view  \xC2\xB7  Esc menu", "link.cfg",
       5, { M_NET_FULL("roms"), M_NET_WIN("roms"), M_TRY2("roms"), M_PARTY2K("roms"), M_PARTY2P("roms") } },
     { "cybrcycc", "Cyber Cycles", "1995", "Cyber Cycles", "CyberCycles-LAN.exe",
-      "Motorbike racing for up to 4 linked cabinets. New in this package.",
+      "Futuristic motorbike racing on a ride-on bike that you lean into the corners, with the bikes flat out from start to finish. Up to 4 cabinets can link and race each other.",
       "Keys: 5 coin  \xC2\xB7  Enter start / view  \xC2\xB7  arrows lean  \xC2\xB7  Up throttle  \xC2\xB7  Down brake  \xC2\xB7  Esc menu", "link.cfg",
       8, { NET_MODES("roms") } },
     { "cybsled", "Cyber Sled", "1993", "Cyber Sled", "CyberSled-LAN.exe",
-      "Twin-stick hover-tank battles: 2 linked cabinets, left and right, fight each other. Linked play is new in this package.",
+      "Armed hover tanks hunt each other through walled arenas, steered with two sticks like a real tracked vehicle. Play alone against the computer, or link a left and a right cabinet and fight each other.",
       "Keys: 5 coin  \xC2\xB7  1 start  \xC2\xB7  arrows drive (Shift strafes)  \xC2\xB7  Ctrl fire  \xC2\xB7  Esc menu", "link.cfg",
       5, { M_NET_FULL("extracted"), M_NET_WIN("extracted"), M_TRY2("extracted"), M_PARTY2K("extracted"), M_PARTY2P("extracted") } },
     { "dirtdash", "Dirt Dash", "1995", "Dirt Dash", "DirtDash.exe",
-      "Off-road rally racing for a single cabinet. The original project's build.",
+      "Rally racing away from the tarmac: slide round the bends, take the jumps and beat the clock over rough ground. For one cabinet. The original project's build.",
       "Keys: 5 coin (2 per credit)  \xC2\xB7  arrows steer  \xC2\xB7  X gas  \xC2\xB7  Z brake  \xC2\xB7  Q / E shift  \xC2\xB7  C view  \xC2\xB7  Esc menu", NULL,
       2, { M_SOLO_FULL("roms"), M_SOLO_WIN("roms", "") } },
     { "downhill", "Downhill Bikers", "1997", "Downhill Bikers", "DownhillBikers.exe",
-      "Mountain bike racing for up to 4 linked cabinets (set up in the game's Esc menu, Network page).",
+      "Mountain bike racing with real pedals: work hard on the flat, then brake and steer for your life on the way down. Up to 4 cabinets can link and race each other. Set the link up in the Esc menu, Network page.",
       "Keys: 5 coin  \xC2\xB7  1 start  \xC2\xB7  Up pedal  \xC2\xB7  Left / Right steer  \xC2\xB7  Z / X brakes  \xC2\xB7  Esc menu", "downhill.cfg",
       8, { S23_NET_MODES("DH_LINK", "23580") } },
     { "driveyes", "Driver's Eyes", "1990", "Driver's Eyes", "DriversEyes.exe",
-      "Formula racing on three screens side by side, from one PC. New in this package.",
+      "Formula racing seen as a driver sees it, with the track ahead on the centre screen and the view to each side on two more. One PC runs all three screens, or the centre one alone.",
       "Keys: 5 coin (3 per credit)  \xC2\xB7  arrows steer, gas and brake  \xC2\xB7  A / Q gear up / down  \xC2\xB7  Ctrl green button  \xC2\xB7  Esc menu", NULL,
       4, { { "Three screens", "One copy of the game on each of three monitors (left, centre, right by where they sit). Sound from the centre.", true, 3,
              { { "extracted --fullscreen --screen left --link 2 --link-cabinets 3 --mute", "DE_DISPLAY=L" },      /* the centre last: it has */
@@ -231,7 +232,7 @@ static game_t games[] = {                 /* (add_link_ways adds to it at start-
                { "extracted --window --screen right --link 3 --link-cabinets 3 --mute", "DE_SPLIT=R" },
                { "extracted --window --screen centre --link 1 --link-cabinets 3", "DE_SPLIT=C" } } } } },
     { "finfurl", "Final Furlong", "1997", "Final Furlong", "FinalFurlong-LAN.exe",
-      "Horse racing on a rocking horse, for up to 4 linked cabinets (set up in the game's Esc menu, Network page). New in this package.",
+      "Horse racing on a rocking horse you actually ride: rock in rhythm to gallop, steer with the reins and save the whip for the finish. Up to 4 cabinets can link for one race. Set the link up in the Esc menu, Network page.",
       "Keys: 5 coin (2 per credit)  \xC2\xB7  tap Up in rhythm to ride  \xC2\xB7  Left / Right reins  \xC2\xB7  Z / X whips (Z starts)  \xC2\xB7  Esc menu", NULL,
       3, { { "Full screen", "The normal choice for a cabinet. It plays on its own.", true, 1, { { "--window --fullscreen", NULL } } },
            { "Window", "The same in a window.", false, 1, { { "--window", NULL } } },
@@ -239,11 +240,11 @@ static game_t games[] = {                 /* (add_link_ways adds to it at start-
                { "--window", "FF_LINK=1:2:23280;S23_CABINET_DIR=try-1;S23_WINPOS=1/2;S23_PAD=0" },
                { "--window", "FF_LINK=2:2:23280;S23_CABINET_DIR=try-2;S23_WINPOS=2/2;S23_PAD=1;S23_MUTE=1" } } } } },
     { "finfurl2", "Final Furlong 2", "1998", "Final Furlong 2", "FinalFurlong2-LAN.exe",
-      "Horse racing on a rocking saddle, for up to 4 linked cabinets (set up in the game's Esc menu, Network page). New in this package.",
+      "The second Final Furlong. Rock the saddle to gallop, pace your horse and time the final sprint. Up to 4 cabinets can link for one race. Set the link up in the Esc menu, Network page.",
       "Keys: 5 coin (2 per credit)  \xC2\xB7  1 enter  \xC2\xB7  hold Space to gallop (+ Up: flat out)  \xC2\xB7  G graph  \xC2\xB7  Left / Right reins  \xC2\xB7  Z / X whips  \xC2\xB7  Esc menu", "finfurl2.cfg",
       8, { S23_NET_MODES("F2_LINK", "23680") } },
     { "gunwars", "Gunmen Wars", "1998", "Gunmen Wars", "GunmenWars-LAN.exe",
-      "Team shoot-outs for up to 3 linked cabinets (set up in the game's Esc menu, Network page). New in this package.",
+      "Team shoot-outs seen through your own eyes: move, take aim and work together to beat the other side. Up to 3 cabinets can link, and the NamCam can put your own photo in the game (Esc menu, Options). Set the link up in the Esc menu, Network page.",
       "Controls: mouse turns  \xC2\xB7  left button fires  \xC2\xB7  right button decide  \xC2\xB7  W A S D move  \xC2\xB7  5 coin  \xC2\xB7  Esc menu (Options: NamCam webcam / photo)", NULL,
       5, { { "Full screen", "The normal choice for a cabinet. It plays on its own.", true, 1,
                { { "--window --fullscreen", NULL } } },
@@ -258,56 +259,56 @@ static game_t games[] = {                 /* (add_link_ways adds to it at start-
                { "--window", "GW_LINK=1:2:23180;S23_CABINET_DIR=try-1;S23_WINPOS=1/2;S23_PARTY=1;S23_PAD=0" },
                { "--window", "GW_LINK=2:2:23180;S23_CABINET_DIR=try-2;S23_WINPOS=2/2;S23_PARTY=1;S23_PAD=1;S23_MUTE=1" } } } } },
     { "motoxgo", "Motocross Go!", "1997", "Motocross Go", "MotocrossGo.exe",
-      "Motocross racing for up to 4 linked cabinets (set up in the game's Esc menu, Network page): three courses and two bikes.",
+      "Motocross on a ride-on bike, with mud, jumps and tight corners. Choose from three courses and two bikes. Up to 4 cabinets can link and race each other. Set the link up in the Esc menu, Network page.",
       "Keys: 5 coin (two a game)  \xC2\xB7  Enter start  \xC2\xB7  Left / Right lean  \xC2\xB7  Up / Down steer  \xC2\xB7  X throttle  \xC2\xB7  Z brake  \xC2\xB7  V view  \xC2\xB7  Esc menu", "motoxgo.cfg",
       8, { S23_NET_MODES("MX_LINK", "23380") } },
     { "panicprk", "Panic Park", "1998", "Panic Park", "PanicPark.exe",
-      "Party mini-games for two players on one cabinet. Calibrate the levers once in the test menu (F2) the first time.",
+      "A collection of quick, silly party games for two players side by side, each with a lever to shove the other out of the way. The first time, calibrate the levers once in the test menu (F2).",
       "Keys: 5 coin  \xC2\xB7  1 / 2 start  \xC2\xB7  Left / Right player 1  \xC2\xB7  A / D player 2  \xC2\xB7  Esc menu", NULL,
       2, { { "Full screen", "The normal choice for a cabinet.", true, 1, { { "--window --fullscreen", NULL } } },
            { "Window", "The same in a window.", false, 1, { { "--window", NULL } } } } },
     { "propcycl", "Prop Cycle", "1996", "Prop Cycle", "PropCycle.exe",
-      "Pedal-powered flying for a single cabinet. The original project's build.",
+      "Pedal a flying bicycle through a strange world, steering between the rocks and popping balloons before time runs out. The harder you pedal, the higher you climb. For one cabinet. The original project's build.",
       "Keys: 5 coin  \xC2\xB7  Enter start  \xC2\xB7  arrows steer and lean  \xC2\xB7  Esc menu", NULL,
       2, { { "Full screen", "The normal choice for a cabinet.", true, 1, { { "--set window_mode=1", NULL } } },   /* this run only: */
            { "Window", "The same in a window.", false, 1, { { "--set window_mode=0", NULL } } } } },        /* its own menu setting is kept */
     { "rapidrvr", "Rapid River", "1997", "Rapid River", "RapidRiver.exe",
-      "White-water rafting for a single cabinet. New in this package.",
+      "White-water rafting in an inflatable boat with a real paddle. Ride the rapids, steer round the rocks and choose your way down the river before time runs out, for one cabinet.",
       "Keys: 5 coin (2 per credit)  \xC2\xB7  1 start  \xC2\xB7  Up paddle  \xC2\xB7  Left / Right steer  \xC2\xB7  Esc menu", NULL,
       2, { { "Full screen", "The normal choice for a cabinet.", true, 1, { { "--window --fullscreen", NULL } } },
            { "Window", "The same in a window.", false, 1, { { "--window", NULL } } } } },
     { "raceon", "Race On!", "1998", "Race On", "RaceOn.exe",
-      "Bumper-car racing for a single cabinet, with the NamCam photo (webcam or photo file: Esc menu, Options). New in this package.",
+      "Bumper-car racing where pushing the others aside is part of the plan, for one cabinet. The NamCam puts your own photo in the game, from a webcam or a picture file (Esc menu, Options).",
       "Keys: 5 coin  \xC2\xB7  1 enter  \xC2\xB7  Up gas  \xC2\xB7  Down brake  \xC2\xB7  Left / Right steer  \xC2\xB7  V view  \xC2\xB7  Esc menu", NULL,
       2, { { "Full screen", "The normal choice for a cabinet.", true, 1, { { "--window --fullscreen", NULL } } },
            { "Window", "The same in a window.", false, 1, { { "--window", NULL } } } } },
     { "raverace", "Rave Racer", "1995", "Rave Racer", "RaveRacer-LAN.exe",
-      "Racing for up to 4 linked cabinets.",
+      "The third Ridge Racer game in the arcades, and the last on System 22. It adds new city and mountain courses to the original roads, with the same long, sweeping drifts. Up to 4 cabinets can link and race each other.",
       "Keys: 5 coin  \xC2\xB7  1 start  \xC2\xB7  arrows steer  \xC2\xB7  X accelerate  \xC2\xB7  Z brake  \xC2\xB7  Esc menu", "link.cfg",
       8, { NET_MODES("roms") } },
     { "ridgerac", "Ridge Racer", "1993", "Ridge Racer", "RidgeRacer.exe",
-      "The first Ridge Racer, for a single cabinet.",
+      "The 1993 game that started it all, and one of the first arcade racers with fully textured 3D graphics. Throw the car sideways round the bends and chase the pack along the coast road, for one cabinet.",
       "Keys: 5 coin (two a game)  \xC2\xB7  arrows steer  \xC2\xB7  X gas  \xC2\xB7  Z brake  \xC2\xB7  A / S shift  \xC2\xB7  Esc menu", NULL,
       2, { { "Full screen", "The normal choice for a cabinet.", true, 1, { { "--window --fullscreen", NULL } } },
            { "Window", "The same in a window.", false, 1, { { "--window", NULL } } } } },
     { "ridgera2", "Ridge Racer 2", "1994", "Ridge Racer 2", "RidgeRacer2.exe",
-      "Racing for up to 4 linked cabinets (the first start of each linked cabinet sets its number; it links from the next start).",
+      "Ridge Racer again, made for racing against other people: up to 4 cabinets can link. The first time each linked cabinet starts, it sets its own number; the link works from the next start.",
       "Keys: 5 coin (three a credit)  \xC2\xB7  X gas (also confirms)  \xC2\xB7  Z brake  \xC2\xB7  arrows steer  \xC2\xB7  A / S shift  \xC2\xB7  Esc menu", "link.cfg",
       8, { NET_MODES("roms") } },
     { "solvalou", "Solvalou", "1991", "Solvalou", "Solvalou.exe",
-      "Xevious in 3D: fly the Solvalou over the Nazca plains for one cabinet. New in this package.",
+      "Xevious in 3D, seen from the cockpit. Fly the Solvalou low over the Nazca plains, with the Zapper for targets in the air and the Blaster for those on the ground, for one cabinet.",
       "Controls: arrows, pad or joystick fly (mouse optional)  \xC2\xB7  Ctrl or left button Zapper, also START  \xC2\xB7  Alt or right button Blaster  \xC2\xB7  5 coin  \xC2\xB7  F2 test menu  \xC2\xB7  Esc menu", NULL,
       2, { M_SOLO_FULL("extracted"), M_SOLO_WIN("extracted", "") } },
     { "starblad", "Starblade", "1991", "Starblade", "Starblade.exe",
-      "Space-battle gun shooting for one cabinet, set to free play. Esc > Cabinet: lamps, vibration, screen effects. New in this package.",
+      "Man the guns of a spaceship as it flies itself through huge battles, past asteroids and enemy fleets. A landmark of early 3D, for one cabinet and set to free play. For lamps, vibration and screen effects: Esc menu, Cabinet.",
       "Controls: mouse, stick or arrows aim  \xC2\xB7  left / right button (or Ctrl / Alt) fire  \xC2\xB7  middle button or 1 start  \xC2\xB7  F2 test menu (wheel moves)  \xC2\xB7  Esc menu", NULL,
       2, { M_SOLO_FULL("extracted"), M_SOLO_WIN("extracted", "") } },
     { "timecris", "Time Crisis", "1995", "Time Crisis", "TimeCrisis.exe",
-      "Light-gun shooting for a single cabinet. The original project's build.",
+      "The light-gun game that brought in the pedal: step on it to come out and shoot, let go to take cover and reload. Fight through the castle to rescue the president's daughter before the clock runs out. The original project's build.",
       "Controls: mouse or light gun aims and shoots  \xC2\xB7  right button or Z is the pedal  \xC2\xB7  5 coin (3 per credit)  \xC2\xB7  Esc menu", NULL,
       2, { M_SOLO_FULL("roms"), M_SOLO_WIN("roms", "") } },
     { "timecrs2", "Time Crisis II", "1997", "Time Crisis II", "TimeCrisis2-LAN.exe",
-      "The twin light-gun cabinet: the left and right sides link for 2 players.",
+      "Two agents, two screens, two pedals. The left and right sides link, so two players go through the same fight from different angles and cover each other. One player can also play alone.",
       "Controls: mouse or light gun aims and shoots  \xC2\xB7  the pedal takes cover  \xC2\xB7  Esc menu", "tc2_link.cfg",
       8, {
         { "Left side (red player), full screen", "This PC is the left side of the twin cabinet. The normal choice for a cabinet.", true, 1,
@@ -329,19 +330,19 @@ static game_t games[] = {                 /* (add_link_ways adds to it at start-
             { "--window", "TC2_LINK=L:23031:127.0.0.1:23032;TC2_CABINET_DIR=party-left;S23_WINPOS=1/2;S23_PARTY=1;S23_PAD=0" },
             { "--window", "TC2_LINK=R:23032:127.0.0.1:23031;TC2_CABINET_DIR=party-right;S23_WINPOS=2/2;S23_PARTY=1;S23_PAD=1;S23_MUTE=1" } } } } },
     { "tokyowar", "Tokyo Wars", "1996", "Tokyo Wars", "TokyoWars-LAN.exe",
-      "Team tank battles for up to 4 linked cabinets.",
+      "Team tank battles through the streets and parks of Tokyo. Use the buildings for cover and work with your own side to wipe out the other. Up to 4 cabinets can link.",
       "Keys: 5 coin  \xC2\xB7  1 start  \xC2\xB7  arrows drive  \xC2\xB7  Ctrl fire  \xC2\xB7  Esc menu", "link.cfg",
       8, { NET_MODES("roms") } },
     { "winrun", "Winning Run", "1988", "Winning Run", "WinningRun.exe",
-      "Formula racing, Namco's first polygon racer. New in this package.",
+      "Namco's first polygon racing game, from 1988, when a car you could see from every side was something new. A formula race against the clock and a field of rivals, for one cabinet.",
       "Keys: 5 coin  \xC2\xB7  1 start  \xC2\xB7  arrows steer, gas and brake  \xC2\xB7  A / Q shift up / down  \xC2\xB7  Esc menu", NULL,
       2, { M_SOLO_FULL("extracted"), M_SOLO_WIN("extracted", "") } },
     { "winrungp", "Winning Run Suzuka Grand Prix", "1989", "Winning Run Suzuka GP", "WinningRunSuzukaGP-LAN.exe",
-      "Formula racing at Suzuka, for linked cabinets (set up in the game's Esc menu, Network page). New in this package.",
+      "The second Winning Run, from 1989, set on the Suzuka circuit in Japan. Formula racing on your own or with linked cabinets. Set the link up in the Esc menu, Network page.",
       "Keys: 5 coin  \xC2\xB7  1 start  \xC2\xB7  arrows steer, gas and brake  \xC2\xB7  A / Q shift up / down  \xC2\xB7  Esc menu", "link.cfg",
       4, { M_NET_FULL("extracted"), M_NET_WIN("extracted"), M_TRY2("extracted"), M_TRY4("extracted") } },
     { "winrun91", "Winning Run '91", "1991", "Winning Run 91", "WinningRun91-LAN.exe",
-      "Formula racing for linked cabinets (set up in the game's Esc menu, Network page). New in this package.",
+      "The last of the three Winning Run games, from 1991. Formula racing on your own or with linked cabinets. Set the link up in the Esc menu, Network page.",
       "Keys: 5 coin  \xC2\xB7  1 start  \xC2\xB7  arrows steer, gas and brake  \xC2\xB7  A / Q shift up / down  \xC2\xB7  Esc menu", "link.cfg",
       4, { M_NET_FULL("extracted"), M_NET_WIN("extracted"), M_TRY2("extracted"), M_TRY4("extracted") } },
 };
@@ -431,14 +432,44 @@ static void add_link_ways(void)
 static bool way_shown(const way_t *m) { return S.tests || strncmp(m->label, "Test: ", 6) != 0; }
 static const int delays[] = { 5, 10, 20, 30, 60 };
 
+/* GRAPHICS FOR ALL GAMES (Settings): each row "Each game's own" (0), or one value given to every game this launcher starts, for that run only
+ * (ENG_SET, engine/eng_args.h): the games' own settings files are not touched, so 0 brings back what each had */
+typedef struct { const char *key, *name, *hint; int n; const char *val[12], *label[12]; int sel; } gfx_t;
+static gfx_t gfx[] = {
+    { "resolution", "Resolution", "How finely the 3D picture is drawn. This screen's own size is the sharpest; lower it if a game is slow.", 5,
+      { "native", "640x480", "1280x960", "1920x1440", "2560x1920" }, { "This screen's own size", "640 x 480 (the arcade's)", "1280 x 960", "1920 x 1440", "2560 x 1920" }, 0 },
+    { "widescreen", "Widescreen", "Fills a wide screen with more of the scene at the sides. Off keeps the arcade's 4:3 picture.", 2, { "1", "0" }, { "On", "Off (4:3)" }, 0 },
+    { "frame_rate", "Frame rate", "Pictures drawn each second. The games always run at the arcade's speed.", 7,
+      { "0", "60", "75", "90", "120", "144", "240" }, { "The screen's own", "60", "75", "90", "120", "144", "240" }, 0 },
+    { "texture_filter", "3D texture filter", "Smooths the textures. Off is the arcade's sharp, blocky look.", 5,
+      { "off", "bilinear", "sharp", "trilinear", "sharp-trilinear" }, { "Off (arcade)", "Bilinear", "Sharp", "Trilinear", "Sharp trilinear" }, 0 },
+    { "effects_filter", "Effects filter", "Smooths explosions, smoke and dust, in the games that have the choice.", 2, { "on", "off" }, { "Smooth", "Off (arcade)" }, 0 },
+    { "menu_size", "Size of the menus in the games", "Automatic keeps the menus as large on a 4K screen as on a smaller one.", 6,
+      { "auto", "100", "150", "200", "250", "300" }, { "Automatic", "100%", "150%", "200%", "250%", "300%" }, 0 },
+};
+#define NGFX ((int)(sizeof gfx / sizeof *gfx))
+static int gfx_count(void) { int n = 0; for (int i = 0; i < NGFX; i++) n += gfx[i].sel != 0; return n; }
+static void gfx_env(void)                          /* just before a game starts */
+{
+    char b[512] = ""; for (int i = 0; i < NGFX; i++) if (gfx[i].sel) snprintf(b + strlen(b), sizeof b - strlen(b), "%s%s=%s", *b ? "\n" : "", gfx[i].key, gfx[i].val[gfx[i].sel - 1]);
+#ifdef _WIN32
+    SetEnvironmentVariableA("ENG_SET", *b ? b : NULL);
+#else
+    if (*b) setenv("ENG_SET", b, 1); else unsetenv("ENG_SET");
+#endif
+}
+static char roms_dir[1024];                        /* the player's ROMs folder, UTF-8 ("" none): Settings > ROMs folder, or --roms */
+
 static void cfg_load(void)
 {
     char p[MAX_PATH]; snprintf(p, sizeof p, "%slauncher.cfg", base);
     FILE *f = fopen(p, "r"); if (!f) return;
-    char line[256];
+    char line[1200];
     while (fgets(line, sizeof line, f)) {
-        char k[64], v[128];
-        if (line[0] == '#' || sscanf(line, " %63[^= ] = %127[^\r\n]", k, v) != 2) continue;
+        char k[64], v[1024];
+        if (line[0] == '#' || sscanf(line, " %63[^= ] = %1023[^\r\n]", k, v) != 2) continue;
+        if (!strncmp(k, "all_", 4)) for (int i = 0; i < NGFX; i++) if (!strcmp(k + 4, gfx[i].key)) for (int j = 0; j < gfx[i].n; j++) if (!strcmp(v, gfx[i].val[j])) gfx[i].sel = j + 1;
+        if (!strcmp(k, "roms") && !*roms_dir) snprintf(roms_dir, sizeof roms_dir, "%s", v);
         if (!strcmp(k, "auto_start")) {
             S.auto_game = -1;
             char gid[64]; int m = 0;
@@ -472,6 +503,9 @@ static void cfg_save(void)
             S.restart ? "restart" : "menu");
     fprintf(f, "screen=%s\n", S.windowed ? "window" : "fullscreen");
     fprintf(f, "# test_modes: show the Test ways (several linked windows on this PC) in the menu\ntest_modes=%s\n", S.tests ? "on" : "off");
+    if (*roms_dir) fprintf(f, "# roms: the folder with your MAME zips; the ones a game lacks are copied from there when it starts\nroms=%s\n", roms_dir);
+    if (gfx_count()) fprintf(f, "# all_...: graphics settings given to every game started here (Settings > Graphics for all games)\n");
+    for (int i = 0; i < NGFX; i++) if (gfx[i].sel) fprintf(f, "all_%s=%s\n", gfx[i].key, gfx[i].val[gfx[i].sel - 1]);
     fclose(f);
 }
 
@@ -1010,10 +1044,27 @@ static void text(struct nk_command_buffer *cb, struct nk_font *f, float x, float
     nk_draw_text(cb, nk_rect(x, y, tw(f, s) + 4, f->handle.height + 4), s, (int)strlen(s), &f->handle, nk_rgba(0, 0, 0, 0), c);
 }
 static void text_c(struct nk_command_buffer *cb, struct nk_font *f, float cx, float y, const char *s, struct nk_color c) { text(cb, f, cx - tw(f, s) / 2, y, s, c); }
+/* as many lines as it needs within w, broken at the spaces (a dot between two keys stays at the end of its line); cb NULL: measured only. Its height */
+static float wrap(struct nk_command_buffer *cb, struct nk_font *f, float x, float y, float w, const char *s, struct nk_color c)
+{
+    const float lh = f->handle.height * 1.25f, y0 = y;
+    while (*s) {
+        size_t fit = 0, at = 0;
+        for (;;) {                                       /* one word more, while it fits */
+            size_t e = at + strspn(s + at, " "); e += strcspn(s + e, " ");
+            const size_t sp = strspn(s + e, " "); if (!strncmp(s + e + sp, "\xC2\xB7", 2)) e += sp + 2;
+            if (fit && f->handle.width(f->handle.userdata, f->handle.height, s, (int)e) > w) break;
+            fit = at = e; if (!s[e]) break;
+        }
+        if (cb) nk_draw_text(cb, nk_rect(x, y, f->handle.width(f->handle.userdata, f->handle.height, s, (int)fit) + 4, f->handle.height + 4), s, (int)fit, &f->handle, nk_rgba(0, 0, 0, 0), c);
+        y += lh; s += fit; s += strspn(s, " ");
+    }
+    return y - y0;
+}
 /* a one-sentence hint without its full stop (longer hints keep theirs) */
 static const char *no_stop(const char *s)
 {
-    static char b[256]; snprintf(b, sizeof b, "%s", s);
+    static char b[512]; snprintf(b, sizeof b, "%s", s);
     const size_t n = strlen(b);
     if (n && b[n - 1] == '.' && !strstr(b, ". ")) b[n - 1] = 0;
     return b;
@@ -1036,12 +1087,14 @@ static float keyhint(struct nk_command_buffer *cb, float x, float y, float k, co
 }
 
 /* ---- THE SCREENS ------------------------------------------------------------------------------------------------------ */
-enum { SC_MENU, SC_SETTINGS, SC_COUNTDOWN, SC_RUNNING, SC_RESTART, SC_QUIT };
+enum { SC_MENU, SC_SETTINGS, SC_COUNTDOWN, SC_RUNNING, SC_RESTART, SC_QUIT, SC_ROMS };      /* SC_ROMS: a game cannot start, and exactly what it lacks */
 static int screen = SC_MENU, sel_game, sel_mode, focus;     /* focus 0: the games, 1: the ways to play */
 static int sel_set; static Uint64 count_until; static char message[160]; static Uint64 message_until;
 static bool auto_session;                                   /* started by Windows (--auto): the watchdog's restart applies */
 static bool want_quit;
-enum { SET_AUTO, SET_DELAY, SET_CLOSED, SET_SCREEN, SET_TESTS, SET_LIGHTS, SET_RECORD, SET_ADDR, SET_N };
+enum { SET_AUTO, SET_DELAY, SET_CLOSED, SET_SCREEN, SET_TESTS, SET_GFX, SET_LIGHTS, SET_RECORD, SET_ROMS, SET_ADDR, SET_N };
+static bool gfx_page;                             /* Settings > Graphics for all games: its rows are gfx[] and Back */
+#define SET_ROWS (gfx_page ? NGFX + 1 : SET_N)
 
 static void say(const char *m) { snprintf(message, sizeof message, "%s", m); message_until = SDL_GetTicks64() + 4000; }
 
@@ -1059,40 +1112,195 @@ static int auto_next(int dir)
 }
 
 static Uint64 run_since;                          /* when the game was started (the launcher waits for its window) */
-/* --roms DIR (RecompLauncher's Easy Setup: the folder the player keeps their MAME zips in): the zips a game still lacks are copied from there
- * into its own roms folder just before it starts. Which ones: games\<Game>\roms\needed.txt, one name a line (tools/make_arcade_kit.sh) */
-static const char *roms_from;
-static void roms_fetch(const game_t *g)
+/* THE PLAYER'S ROMS FOLDER: Settings > ROMs folder, a folder dropped on this window, or --roms=PATH (RecompLauncher's Easy Setup: the folder, or any one
+ * zip in it). A game reads its zips from there (engine/rom_where.h): nothing is copied. Which ones: games\<Game>\roms\needed.txt,
+ * one name a line (tools/make_arcade_kit.sh). They are looked for in its subfolders too, in any mix of capitals. Paths are UTF-8 */
+typedef struct { char z[64], at[1024]; bool seven; } need_t;      /* at: where it is; seven: only as a .7z */
+static need_t need[160]; static int nneed = -1, n7z, walked; static bool roms_seen;
+static void needs(const game_t *g, void (*fn)(const char *z, void *u), void *u)
 {
-    if (!roms_from || !*roms_from) return;
-    char dir[MAX_PATH], p[MAX_PATH], z[128]; game_dir(g, dir, sizeof dir);
-    snprintf(p, sizeof p, "%s" PS "roms" PS "needed.txt", dir);
+    char p[MAX_PATH], z[128]; snprintf(p, sizeof p, "%sgames" PS "%s" PS "roms" PS "needed.txt", base, g->folder);
     FILE *l = fopen(p, "r"); if (!l) return;
-    while (fgets(z, sizeof z, l)) {
-        z[strcspn(z, "\r\n")] = 0; if (!*z || strpbrk(z, "/\\:")) continue;
-        snprintf(p, sizeof p, "%s" PS "roms" PS "%s", dir, z); if (file_exists(p)) continue;
-        char src[1024], tmp[MAX_PATH]; snprintf(src, sizeof src, "%s" PS "%s", roms_from, z); snprintf(tmp, sizeof tmp, "%s" PS "roms" PS "copying.tmp", dir);
-        SDL_RWops *in = SDL_RWFromFile(src, "rb"); if (!in) { logm("%s: %s is not in the ROMs folder given", g->name, z); continue; }
-        FILE *out = fopen(tmp, "wb"); static char b[1 << 16]; size_t n; bool ok = out != NULL; Sint64 done = 0; const Sint64 size = SDL_RWsize(in);
-        while (ok && (n = SDL_RWread(in, b, 1, sizeof b)) > 0) { ok = fwrite(b, 1, n, out) == n; done += (Sint64)n; }
-        SDL_RWclose(in); if (out && fclose(out)) ok = false;
-        ok = ok && done == size && rename(tmp, p) == 0; if (!ok) remove(tmp);      /* (never half a zip under its real name) */
-        logm("%s: %s %s", g->name, z, ok ? "copied from the ROMs folder given" : "could not be copied");
-    }
+    while (fgets(z, sizeof z, l)) { z[strcspn(z, "\r\n")] = 0; if (*z && strlen(z) < 64 && !strpbrk(z, "/\\:")) fn(z, u); }
     fclose(l);
+}
+static need_t *need_of(const char *z) { for (int i = 0; i < nneed; i++) if (!_stricmp(need[i].z, z)) return &need[i]; return NULL; }
+static void need_add(const char *z, void *u) { (void)u; if (!need_of(z) && nneed < 160) { snprintf(need[nneed].z, sizeof need[0].z, "%s", z); need[nneed].seven = false; need[nneed++].at[0] = 0; } }
+static void rom_file(const char *dir, const char *name)
+{
+    const size_t n = strlen(name); char z[80]; need_t *w;
+    if (n > 4 && n < 64 && !_stricmp(name + n - 4, ".zip") && (w = need_of(name)) != NULL && !w->at[0]) snprintf(w->at, sizeof w->at, "%s" PS "%s", dir, name);
+    if (n > 3 && n < 64 && !_stricmp(name + n - 3, ".7z")) { snprintf(z, sizeof z, "%.*s.zip", (int)n - 3, name); if ((w = need_of(z)) != NULL) { w->seven = true; n7z++; } }
+}
+static void rom_walk(const char *dir, int deep)          /* this folder's own files first, then the folders in it */
+{
+    char sub[1024]; if (deep > 6 || walked > 200000) return;
+#ifdef _WIN32
+    wchar_t w[1100]; WIN32_FIND_DATAW d; char pat[1100], name[800]; snprintf(pat, sizeof pat, "%s\\*", dir); MultiByteToWideChar(CP_UTF8, 0, pat, -1, w, 1100);
+    for (int pass = 0; pass < 2; pass++) {
+        HANDLE h = FindFirstFileW(w, &d); if (h == INVALID_HANDLE_VALUE) return;
+        do {
+            const bool folder = d.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY; if (folder != (pass == 1) || d.cFileName[0] == '.' || (d.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT && folder)) continue;
+            WideCharToMultiByte(CP_UTF8, 0, d.cFileName, -1, name, sizeof name, NULL, NULL); walked++;
+            if (!folder) rom_file(dir, name); else if ((size_t)snprintf(sub, sizeof sub, "%s\\%s", dir, name) < sizeof sub) rom_walk(sub, deep + 1);
+        } while (FindNextFileW(h, &d));
+        FindClose(h);
+    }
+#else
+    for (int pass = 0; pass < 2; pass++) {
+        DIR *h = opendir(dir); if (!h) return; struct dirent *e; struct stat st;
+        while ((e = readdir(h)) != NULL) {
+            if (e->d_name[0] == '.' || (size_t)snprintf(sub, sizeof sub, "%s/%s", dir, e->d_name) >= sizeof sub || lstat(sub, &st) != 0) continue;
+            if (S_ISLNK(st.st_mode) && (stat(sub, &st) != 0 || S_ISDIR(st.st_mode))) continue;      /* (a linked zip counts; a linked folder could go round in circles) */
+            if (S_ISDIR(st.st_mode) != (pass == 1)) continue;
+            walked++; if (pass) rom_walk(sub, deep + 1); else rom_file(dir, e->d_name);
+        }
+        closedir(h);
+    }
+#endif
+}
+static bool dir_exists(const char *u)                   /* UTF-8 */
+{
+#ifdef _WIN32
+    wchar_t w[1024]; MultiByteToWideChar(CP_UTF8, 0, u, -1, w, 1024); const DWORD a = GetFileAttributesW(w); return a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY);
+#else
+    struct stat st; return stat(u, &st) == 0 && S_ISDIR(st.st_mode);
+#endif
+}
+static void roms_scan(void)
+{
+    roms_seen = true; nneed = 0; n7z = walked = 0; for (int i = 0; i < NGAMES; i++) needs(&games[i], need_add, NULL);
+    if (!*roms_dir || !nneed) return;
+    rom_walk(roms_dir, 0); int n = 0; for (int i = 0; i < nneed; i++) n += need[i].at[0] != 0;
+    logm("ROMs folder %s: %d of the %d zips the games use, %d files looked at%s", roms_dir, n, nneed, walked, n7z ? " (some are .7z: the games read .zip only)" : "");
+}
+static void roms_set(const char *p)                      /* a folder, or a file in it */
+{
+    snprintf(roms_dir, sizeof roms_dir, "%s", p); size_t n = strlen(roms_dir);
+    if (n > 3 && (!_stricmp(roms_dir + n - 4, ".zip") || !_stricmp(roms_dir + n - 3, ".7z"))) { while (n && roms_dir[n - 1] != '/' && roms_dir[n - 1] != '\\') n--; roms_dir[n] = 0; }
+    while (n > 1 && (roms_dir[n - 1] == '/' || roms_dir[n - 1] == '\\') && roms_dir[n - 2] != ':') roms_dir[--n] = 0;
+    roms_seen = false;
+}
+/* has the game unpacked its ROMs already? (or were they put there loose): then it needs no zip. zips: any zip of the player's own in its roms folder */
+static bool plain_rom(const char *n)
+{
+    const char *x = strrchr(n, '.'); return n[0] != '.' && _stricmp(n, "needed.txt") && !(x && (!_stricmp(x, ".zip") || !_stricmp(x, ".7z") || !_stricmp(x, ".nv") || !_stricmp(x, ".tmp") || !_stricmp(x, ".txt")));
+}
+static bool unpacked(const game_t *g, bool *zips)
+{
+    bool any = false; *zips = false;
+    for (int k = 0; k < 2; k++) {
+        char p[MAX_PATH + 8]; snprintf(p, sizeof p, "%sgames" PS "%s" PS "%s", base, g->folder, k ? "roms" : "extracted");
+#ifdef _WIN32
+        strcat(p, "\\*"); WIN32_FIND_DATAA d; HANDLE h = FindFirstFileA(p, &d); if (h == INVALID_HANDLE_VALUE) continue;
+        do { const char *n = d.cFileName; if (!strcmp(n, ".") || !strcmp(n, "..")) continue;
+#else
+        DIR *h = opendir(p); struct dirent *e; if (!h) continue;
+        while ((e = readdir(h)) != NULL) { const char *n = e->d_name; if (!strcmp(n, ".") || !strcmp(n, "..")) continue;
+#endif
+            any |= !k || plain_rom(n); const char *x = strrchr(n, '.'); *zips |= k && x && !_stricmp(x, ".zip");
+#ifdef _WIN32
+        } while (FindNextFileA(h, &d));
+        FindClose(h);
+#else
+        }
+        closedir(h);
+#endif
+    }
+    return any;
+}
+/* WHAT A GAME LACKS, for the screen that says so (SC_ROMS) */
+static struct { char z[64]; int st; } lack[8]; static int nlack, lack_game = -1, lack_mode, lack_btn; static char bad[64][48]; static int nbad; static char zips_env[8192];      /* st: 0 missing, 1 found, 2 only as .7z */
+static void lack_fn(const char *z, void *u)
+{
+    char p[MAX_PATH]; const game_t *g = u; if (nlack >= 8) return; snprintf(p, sizeof p, "%sgames" PS "%s" PS "roms" PS "%s", base, g->folder, z); const need_t *w = need_of(z);
+    const bool here = file_exists(p), there = w && w->at[0]; snprintf(lack[nlack].z, sizeof lack[0].z, "%s", z); lack[nlack++].st = here || there ? 1 : w && w->seven ? 2 : 0;
+    if (there && strlen(zips_env) + strlen(w->at) + 2 < sizeof zips_env) { if (*zips_env) strcat(zips_env, "\n"); strcat(zips_env, w->at); }
+}
+static int lacking(const game_t *g) { if (!roms_seen) roms_scan(); nlack = 0; zips_env[0] = 0; needs(g, lack_fn, (void *)g); int n = 0; for (int i = 0; i < nlack; i++) n += lack[i].st != 1; return n; }
+static int roms_ready(int *of)                           /* how many games can play: unpacked before, or all their zips are there */
+{
+    int n = 0; *of = 0; bool z;
+    for (int i = 0; i < NGAMES; i++) { const int l = lacking(&games[i]); if (nlack) { ++*of; n += !l || unpacked(&games[i], &z); } }
+    return n;
+}
+static void put_env(const char *k, const char *v)      /* v UTF-8, or "" for none */
+{
+#ifdef _WIN32
+    wchar_t w[8192], kw[64]; MultiByteToWideChar(CP_UTF8, 0, k, -1, kw, 64); MultiByteToWideChar(CP_UTF8, 0, v, -1, w, 8192); SetEnvironmentVariableW(kw, *v ? w : NULL);
+#else
+    if (*v) setenv(k, v, 1); else unsetenv(k);
+#endif
+}
+#define REPORT "rom_problem.txt"                      /* in the game's folder: the chips it did not find */
+static void report_path(const game_t *g, char *p, size_t n) { snprintf(p, n, "%sgames" PS "%s" PS REPORT, base, g->folder); }
+static bool roms_ok(int gi, int mi)                     /* before a start: false = the screen is up instead */
+{
+    const game_t *g = &games[gi]; char p[MAX_PATH]; bool zips; report_path(g, p, sizeof p); remove(p); nbad = 0;
+    const int l = lacking(g); put_env("N22_ROM_ZIPS", zips_env); put_env("N22_ROM_REPORT", nlack ? REPORT : "");
+    if (!l || unpacked(g, &zips) || zips) return true;   /* (another zip in its folder: a set under another name -- the game looks, and says) */
+    lack_game = gi; lack_mode = mi; lack_btn = 0; for (int i = 0; i < nlack; i++) if (lack[i].st != 1) logm("%s: %s is %s", g->name, lack[i].z, lack[i].st == 2 ? "there only as a .7z" : "missing");
+    return false;
+}
+static bool roms_reported(int gi, int mi)               /* after it closed: did it say something was missing? */
+{
+    char p[MAX_PATH], l[48]; report_path(&games[gi], p, sizeof p); FILE *f = fopen(p, "r"); if (!f) return false; nbad = 0;
+    while (fgets(l, sizeof l, f)) { l[strcspn(l, "\r\n")] = 0; if (*l && nbad < 64) snprintf(bad[nbad++], sizeof bad[0], "%s", l); }
+    fclose(f); remove(p); if (!nbad) return false;
+    roms_seen = false; lacking(&games[gi]); lack_game = gi; lack_mode = mi; lack_btn = 0; logm("%s: %d ROM files missing, the first %s", games[gi].name, nbad, bad[0]); return true;
+}
+static void roms_choose(void)                            /* Settings > ROMs folder: the system's own folder window */
+{
+    char p[1024] = "";
+#ifdef _WIN32
+    wchar_t w[MAX_PATH] = L""; CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
+    BROWSEINFOW bi = { 0 }; bi.hwndOwner = GetActiveWindow(); bi.lpszTitle = L"Choose the folder with your MAME ROM zips"; bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE | BIF_NONEWFOLDERBUTTON;
+    LPITEMIDLIST id = SHBrowseForFolderW(&bi); if (id) { if (SHGetPathFromIDListW(id, w)) WideCharToMultiByte(CP_UTF8, 0, w, -1, p, sizeof p, NULL, NULL); CoTaskMemFree(id); }
+#else
+    FILE *f = popen("zenity --file-selection --directory --title='The folder with your MAME ROM zips' 2>/dev/null || kdialog --getexistingdirectory 2>/dev/null", "r");
+    if (f) { if (fgets(p, sizeof p, f)) p[strcspn(p, "\r\n")] = 0; pclose(f); }
+#endif
+    if (*p) { roms_set(p); cfg_save(); }
 }
 static void start_mode(int g, int m, bool from_auto)
 {
-    roms_fetch(&games[g]);
+    if (!roms_ok(g, m)) { screen = SC_ROMS; return; }
+    gfx_env();
     if (!launch(g, m)) { char b[160]; snprintf(b, sizeof b, "%s could not start. Check that games" PS "%s" PS "%s is there.", games[g].name, games[g].folder, exe_name(&games[g])); say(b); screen = SC_MENU; return; }
     auto_session = from_auto;
     screen = SC_RUNNING; run_since = SDL_GetTicks64();
 }
 
+/* WHERE A GAME'S WAYS TO PLAY GO: kind 0 Play, 1 Test, 2 Party, 3 Link (-1 not shown), the column of each, and how tall the taller column is in
+ * buttons and headings. Left: Play, then the Tests (or, without any, Link); right: Party, then Link. order: as the arrows go through them */
+typedef struct { int kind[12], col[12], order[12], n; int btn[2], head[2]; } ways_t;
+static void plan_ways(const game_t *g, ways_t *w)
+{
+    memset(w, 0, sizeof *w); int party = 0, test = 0, plain = 0, last[2] = { -1, -1 };
+    for (int i = 0; i < g->nmodes; i++) {
+        const char *l = g->m[i].label; w->kind[i] = !way_shown(&g->m[i]) ? -1 : g->m[i].link ? 3 : !strncmp(l, "Party: ", 7) ? 2 : !strncmp(l, "Test: ", 6) ? 1 : 0;
+        party |= w->kind[i] == 2; test |= w->kind[i] == 1; plain += w->kind[i] == 0;
+    }
+    for (int i = 0; i < g->nmodes; i++) w->col[i] = w->kind[i] == 2 ? 1 : w->kind[i] == 3 ? !(party && !test && plain <= 3) : w->kind[i] == 1 ? !party : 0;
+    for (int c = 0; c < 2; c++) for (int i = 0; i < g->nmodes; i++) if (w->kind[i] >= 0 && w->col[i] == c) { w->order[w->n++] = i; w->btn[c]++; if (w->kind[i] != last[c]) { w->head[c]++; last[c] = w->kind[i]; } }
+}
+static int way_step(const game_t *g, int from, int d)    /* the next one up or down; -1 past the end */
+{
+    ways_t w; plan_ways(g, &w); int at = 0; while (at < w.n && w.order[at] != from) at++;
+    at += d; return at < 0 ? w.order[w.n - 1] : at >= w.n ? -1 : w.order[at];
+}
+static int only_game = -1;                         /* --game: straight into it, and away with it */
+static void lack_act(int key)                      /* the missing-ROMs screen: its three buttons */
+{
+    if (key == SDLK_LEFT || key == SDLK_UP) lack_btn = (lack_btn + 2) % 3; else if (key == SDLK_RIGHT || key == SDLK_DOWN) lack_btn = (lack_btn + 1) % 3;
+    else if (key == SDLK_ESCAPE || (key == SDLK_RETURN && lack_btn == 2)) { if (only_game >= 0) want_quit = true; screen = SC_MENU; }
+    else if (key == SDLK_RETURN) { if (lack_btn == 0) { char was[1024]; snprintf(was, sizeof was, "%s", roms_dir); roms_choose(); if (!strcmp(was, roms_dir) && roms_seen) return; } roms_seen = false; start_mode(lack_game, lack_mode, false); }
+}
 static int bar = -1;                              /* the bottom bar's buttons with the keys / a pad: -1 none, 0 Settings (Games), 1 Quit */
 static void act(int key, SDL_Window *win)        /* key: SDLK_UP/DOWN/LEFT/RIGHT/RETURN/ESCAPE (pads are mapped to these) */
 {
     if (screen == SC_COUNTDOWN || screen == SC_RESTART) { screen = SC_MENU; logm("countdown stopped: the menu"); return; }
+    if (screen == SC_ROMS) { lack_act(key); return; }
     if (bar >= 0 && (screen == SC_MENU || screen == SC_SETTINGS)) {   /* reached by Down past the last item; Up / Back return */
         if (key == SDLK_LEFT || key == SDLK_RIGHT) bar ^= 1;
         else if (key == SDLK_UP || key == SDLK_ESCAPE) bar = -1;
@@ -1107,16 +1315,20 @@ static void act(int key, SDL_Window *win)        /* key: SDLK_UP/DOWN/LEFT/RIGHT
             else if (key == SDLK_RIGHT || key == SDLK_RETURN) { focus = 1; sel_mode = 0; }
             else if (key == SDLK_ESCAPE) screen = SC_QUIT;
         } else {
-            if (key == SDLK_UP) do sel_mode = (sel_mode + g->nmodes - 1) % g->nmodes; while (!way_shown(&g->m[sel_mode]));
-            else if (key == SDLK_DOWN) { int n = sel_mode; do n = (n + 1) % g->nmodes; while (!way_shown(&g->m[n])); if (n <= sel_mode) bar = 0; else sel_mode = n; }
+            if (key == SDLK_UP) sel_mode = way_step(g, sel_mode, -1);
+            else if (key == SDLK_DOWN) { const int n = way_step(g, sel_mode, 1); if (n < 0) bar = 0; else sel_mode = n; }
             else if (key == SDLK_LEFT || key == SDLK_ESCAPE) focus = 0;
             else if (key == SDLK_RETURN) start_mode(sel_game, sel_mode, false);
         }
     } else if (screen == SC_SETTINGS) {
         const int d = key == SDLK_LEFT ? -1 : 1;
-        if (key == SDLK_UP) sel_set = (sel_set + SET_N - 1) % SET_N;
-        else if (key == SDLK_DOWN) { if (sel_set == SET_N - 1) bar = 0; else sel_set++; }
-        else if (key == SDLK_ESCAPE) screen = SC_MENU;
+        if (key == SDLK_UP) sel_set = (sel_set + SET_ROWS - 1) % SET_ROWS;
+        else if (key == SDLK_DOWN) { if (sel_set == SET_ROWS - 1) bar = 0; else sel_set++; }
+        else if (key == SDLK_ESCAPE) { if (gfx_page) { gfx_page = false; sel_set = SET_GFX; } else screen = SC_MENU; }
+        else if (gfx_page) {
+            if (sel_set == NGFX) { if (key == SDLK_RETURN) { gfx_page = false; sel_set = SET_GFX; } }
+            else { gfx_t *x = &gfx[sel_set]; x->sel = (x->sel + d + x->n + 1) % (x->n + 1); cfg_save(); }
+        }
         else if (key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_RETURN) {
             switch (sel_set) {
             case SET_AUTO: auto_next(d); cfg_save(); run_key_set(S.auto_game >= 0); break;
@@ -1124,6 +1336,8 @@ static void act(int key, SDL_Window *win)        /* key: SDLK_UP/DOWN/LEFT/RIGHT
             case SET_CLOSED: S.restart = !S.restart; cfg_save(); break;
             case SET_TESTS: S.tests = !S.tests; cfg_save(); if (!way_shown(&games[sel_game].m[sel_mode])) sel_mode = 0; break;
             case SET_SCREEN: S.windowed = !S.windowed; cfg_save(); screen_apply(win); break;
+            case SET_GFX: gfx_page = true; sel_set = 0; break;
+            case SET_ROMS: if (key == SDLK_RETURN) roms_choose(); break;
             case SET_LIGHTS: all_set("lights", !all_on("lights", "bottom-left")); break;
             case SET_RECORD: all_set("record", !all_on("record", "off")); break;
             }
@@ -1193,9 +1407,29 @@ static void draw_scan(struct nk_command_buffer *cb, struct nk_rect r, float k)
 static struct nk_color amber_now(void) { return mixc(nk_rgb(204, 141, 0), C_AMBER, 0.5f + 0.5f * sinf(g_t * 2.2f)); }
 
 /* one frame of the current screen; mouse clicks act directly */
+/* SMOOTH CHANGES: a value goes to where it should be in a few frames (the same speed at any frame rate) */
+static float g_dt; static bool still;                  /* still: pictures for checking (--shot): everything where it ends */
+static float glide(float *v, float to, float speed) { const float d = to - *v; if (still || fabsf(d) < 0.3f) *v = to; else *v += d * (1 - expf(-g_dt * speed)); return *v; }
+static struct nk_color fade(struct nk_color c, float a) { c.a = (nk_byte)(c.a * (a < 0 ? 0 : a > 1 ? 1 : a)); return c; }
+static int fade_from = -1; static float fade_at = -1;  /* --shot ... : the change from that game, so far along (a test) */
+/* a picture filling the box, its edges cut where its shape differs: every one the same size */
+static void picture(struct nk_command_buffer *cb, int g, struct nk_rect b, float a)
+{
+    if (a <= 0) return;
+    if (!pics[g]) { nk_fill_rect(cb, b, 0, fade(C_DARK, a)); text_c(cb, f_mid, b.x + b.w / 2, b.y + b.h / 2 - 14, "(no picture)", fade(C_DIM, a)); return; }
+    float w = (float)pic_w[g], h = (float)pic_h[g], cw = w, ch = h; if (w * b.h > h * b.w) cw = h * b.w / b.h; else ch = w * b.h / b.w;
+    struct nk_image im = nk_subimage_id((int)pics[g], (nk_ushort)pic_w[g], (nk_ushort)pic_h[g], nk_rect((w - cw) / 2, (h - ch) / 2, cw, ch));
+    nk_draw_image(cb, b, &im, fade(nk_rgb(255, 255, 255), a));
+}
+static void logo(struct nk_command_buffer *cb, int g, struct nk_rect b, float a)      /* (one canvas for all, 1500 x 1000: launcher/tools/even_logos.py) */
+{
+    if (a <= 0 || !logos[g]) return;
+    const float asp = (float)logo_w[g] / logo_h[g]; float w = b.w, h = b.w / asp; if (h > b.h) { h = b.h; w = h * asp; }
+    struct nk_image im = nk_image_id((int)logos[g]); nk_draw_image(cb, nk_rect(b.x + (b.w - w) / 2, b.y + (b.h - h) / 2, w, h), &im, fade(nk_rgb(255, 255, 255), a));
+}
 static void draw(int W, int H, SDL_Window *win)
 {
-    g_t = SDL_GetTicks64() / 1000.0f;
+    { const float now = SDL_GetTicks64() / 1000.0f; g_dt = now - g_t; if (g_dt < 0 || g_dt > 0.1f) g_dt = 0.1f; g_t = now; }
     const float k = H / 1080.0f, pad = 40 * k;
     if (!nk_begin(ctx, "launcher", nk_rect(0, 0, (float)W, (float)H), NK_WINDOW_NO_SCROLLBAR | NK_WINDOW_BACKGROUND)) { nk_end(ctx); return; }
     struct nk_command_buffer *cb = nk_window_get_canvas(ctx);
@@ -1216,8 +1450,8 @@ static void draw(int W, int H, SDL_Window *win)
         const float lw = W * 0.30f, rowh = 76 * k, step = rowh + 8 * k, lh = bottom - top;
         const struct nk_rect list = nk_rect(pad, top, lw - pad, lh);
         const float maxs = NGAMES * step - 8 * k > lh ? NGAMES * step - 8 * k - lh : 0;
-        static float scroll; static int shown_sel = -1, dragging;
-        if (nk_input_is_mouse_hovering_rect(in, list) && in->mouse.scroll_delta.y != 0) scroll -= in->mouse.scroll_delta.y * step * 0.6f;
+        static float scroll, aim; static int shown_sel = -1, dragging;      /* aim: where the list is going */
+        if (nk_input_is_mouse_hovering_rect(in, list) && in->mouse.scroll_delta.y != 0) aim -= in->mouse.scroll_delta.y * step * 0.6f;
         /* a finger (a touch screen: SDL sends it as the mouse) or the mouse dragged on the list scrolls it, as on a phone; past a small
          * move it is a drag, and the row under the finger is not chosen when it lets go */
         static float grab_y, grab_scroll; static int grab, flung;
@@ -1225,10 +1459,10 @@ static void draw(int W, int H, SDL_Window *win)
         if (held && !grab && !dragging && nk_input_has_mouse_click_down_in_rect(in, NK_BUTTON_LEFT, list, nk_true)) { grab = 1; grab_y = in->mouse.pos.y; grab_scroll = scroll; }
         if (!held) grab = flung = 0;
         if (grab && !flung && (in->mouse.pos.y - grab_y > 12 * k || grab_y - in->mouse.pos.y > 12 * k)) flung = 1;
-        if (grab && flung) scroll = grab_scroll - (in->mouse.pos.y - grab_y);
+        if (grab && flung) aim = scroll = grab_scroll - (in->mouse.pos.y - grab_y);
         if (sel_game != shown_sel) {                                         /* moved by the keys / a pad (or a hover): into view */
-            if (top + sel_game * step - scroll < top) scroll = sel_game * step;
-            if (top + sel_game * step + rowh - scroll > bottom) scroll = sel_game * step + rowh - lh;
+            if (sel_game * step < aim) aim = sel_game * step;
+            if (sel_game * step + rowh - aim > lh) aim = sel_game * step + rowh - lh;
             shown_sel = sel_game;
         }
         const struct nk_rect bar = nk_rect(list.x + list.w + 6 * k, top, 10 * k, lh);
@@ -1236,13 +1470,17 @@ static void draw(int W, int H, SDL_Window *win)
             if (nk_input_has_mouse_click_down_in_rect(in, NK_BUTTON_LEFT, nk_rect(bar.x - 8 * k, bar.y, bar.w + 16 * k, bar.h), nk_true)) dragging = 1;
             if (!in->mouse.buttons[NK_BUTTON_LEFT].down) dragging = 0;
             const float th = lh * lh / (lh + maxs);                          /* the thumb */
-            if (dragging) scroll = (in->mouse.pos.y - top - th / 2) / (lh - th) * maxs;
-            if (scroll < 0) scroll = 0;
-            if (scroll > maxs) scroll = maxs;
+            if (dragging) aim = scroll = (in->mouse.pos.y - top - th / 2) / (lh - th) * maxs;
+            if (aim < 0) aim = 0;
+            if (aim > maxs) aim = maxs;
+            glide(&scroll, aim, 16); if (scroll < 0) scroll = 0; if (scroll > maxs) scroll = maxs;
             nk_fill_rect(cb, bar, 5 * k, C_PANEL);
             nk_fill_rect(cb, nk_rect(bar.x, top + scroll / maxs * (lh - th), bar.w, th), 5 * k, dragging ? C_SEC : C_SEL);
-        } else scroll = 0;
+        } else scroll = aim = 0;
         nk_push_scissor(cb, list);
+        static float hl = -1, hl_h; if (hl < 0 || hl_h != step) { hl = sel_game * step; hl_h = step; } glide(&hl, sel_game * step, 22);      /* the chosen row's surface slides from one to the next */
+        for (int i = 0; i < NGAMES; i++) { const struct nk_rect r = nk_rect(pad, top + i * step - scroll, lw - pad, rowh); if (r.y + r.h >= top && r.y <= bottom) nk_fill_rect(cb, r, 8 * k, C_PANEL); }
+        { const struct nk_rect r = nk_rect(pad, top + hl - scroll, lw - pad, rowh); nk_fill_rect(cb, r, 8 * k, C_SEL); nk_fill_rect(cb, nk_rect(r.x, r.y + 16 * k, 4 * k, r.h - 32 * k), 2 * k, focus == 0 ? amber_now() : C_DIM); }
         for (int i = 0; i < NGAMES; i++) {
             struct nk_rect r = nk_rect(pad, top + i * step - scroll, lw - pad, rowh);
             if (r.y + r.h < top || r.y > bottom) continue;                   /* scrolled out of the list */
@@ -1250,8 +1488,6 @@ static void draw(int W, int H, SDL_Window *win)
             if (in_list && !flung && nk_input_is_mouse_hovering_rect(in, r) && in->mouse.delta.x + in->mouse.delta.y != 0) { if (sel_game != i) sel_mode = 0; sel_game = i; shown_sel = i; focus = 0; }
             if (in_list && !was_flung && nk_input_mouse_clicked(in, NK_BUTTON_LEFT, r)) { sel_game = i; shown_sel = i; focus = 1; sel_mode = 0; }
             const bool s = i == sel_game;
-            nk_fill_rect(cb, r, 8 * k, s ? C_SEL : C_PANEL);                 /* chosen: one surface step up and the amber bar */
-            if (s) nk_fill_rect(cb, nk_rect(r.x, r.y + 16 * k, 4 * k, r.h - 32 * k), 2 * k, focus == 0 ? amber_now() : C_DIM);
             text(cb, f_big, r.x + 24 * k, r.y + 8 * k, games[i].name, s ? C_TEXT : C_SEC);
             char sub[128]; snprintf(sub, sizeof sub, "%s  \xC2\xB7  %s  \xC2\xB7  %s", games[i].year, board_text(&games[i]), cabinets_text(&games[i]));
             text(cb, f_small, r.x + 24 * k, r.y + 44 * k, sub, C_DIM);
@@ -1260,112 +1496,125 @@ static void draw(int W, int H, SDL_Window *win)
         /* the chosen game: picture, lines, the ways to play */
         const game_t *g = &games[sel_game];
         const float rx = lw + pad, rw = W - rx - pad;
-        /* which group and column each way is in, and how tall the taller column is: the picture gives up the height it needs, so every
-         * button is on the screen (108 = the lines between the picture and the buttons, 40 = the hint under them) */
-        int kind[12], has_party = 0, has_test = 0, has_link = 0;
-        for (int i = 0; i < g->nmodes; i++) {
-            if (!way_shown(&g->m[i])) { kind[i] = -1; continue; }
-            kind[i] = g->m[i].link ? 3 : !strncmp(g->m[i].label, "Party: ", 7) ? 2 : !strncmp(g->m[i].label, "Test: ", 6) ? 1 : 0;
-            has_party |= kind[i] == 2; has_test |= kind[i] == 1; has_link |= kind[i] == 3;
-        }
-        const int two = has_party || has_test || has_link;
-        const float mh = 48 * k, gap = 8 * k, headh = 32 * k;
-        int col_of[12], last[2] = { -1, -1 }; float tall[2] = { 0, 0 };
-        for (int i = 0; i < g->nmodes; i++) {
-            if (kind[i] < 0) continue;
-            const int c = col_of[i] = !two ? 0 : kind[i] >= 2 ? 1 : kind[i] == 1 ? (has_party ? 0 : 1) : 0;
-            if (kind[i] != last[c]) { tall[c] += headh + (last[c] >= 0 ? 16 * k : 0); last[c] = kind[i]; }
-            tall[c] += mh + gap;
+        /* ONE LAYOUT FOR EVERY GAME: the picture, the logo, the lines and the buttons have the same places and sizes on every page, so nothing jumps
+         * from one to the next. Worked out once a window size, from the page that needs the most: the longest text and the tallest column */
+        const float headh = 32 * k, cgap = 24 * k, mw = (rw - cgap) / 2;
+        static float most1, most2, mosth, mostb; static int for_w, for_h, for_t = -1;
+        if (for_w != W || for_h != H || for_t != S.tests) {
+            for_w = W; for_h = H; for_t = S.tests; most1 = most2 = mosth = mostb = 0;
+            for (int q = 0; q < NGAMES; q++) {
+                const game_t *a = &games[q]; ways_t w; plan_ways(a, &w); float v;
+                if ((v = wrap(NULL, f_mid, 0, 0, rw, a->line1, C_TEXT)) > most1) most1 = v;
+                if ((v = wrap(NULL, f_small, 0, 0, rw, a->line2, C_DIM)) > most2) most2 = v;
+                for (int c = 0; c < 2; c++) if ((v = w.btn[c] * 56 * k + w.head[c] * headh + (w.head[c] > 1 ? (w.head[c] - 1) * 16 * k : 0)) > mostb) mostb = v;
+                for (int i = 0; i < a->nmodes; i++) if (w.kind[i] >= 0 && (v = wrap(NULL, f_small, 0, 0, rw, no_stop(a->m[i].hint), C_SEC)) > mosth) mosth = v;
+            }
+            const float cap = (S.tests ? 416 : 312) * k; if (mostb > cap) mostb = cap;      /* (a page with more has slimmer buttons: Time Crisis II) */
         }
         float ph = rw * 0.58f * 9 / 16; if (ph > (bottom - top) * 0.46f) ph = (bottom - top) * 0.46f;
-        { const float room = bottom - top - 148 * k - (tall[0] > tall[1] ? tall[0] : tall[1]); if (ph > room) ph = room; }
+        { const float room = bottom - top - 20 * k - most1 - 6 * k - most2 - 18 * k - mostb - 8 * k - mosth; if (ph > room) ph = room; if (ph < 90 * k) ph = 90 * k; }
         const float pw = ph * 16 / 9, px = rx;                              /* the picture (16:9, an action shot): the screen's one bright thing */
+        #define SLIM(w) (fminf(1, fminf((mostb - (w).head[0] * headh - ((w).head[0] > 1 ? 16 * k : 0)) / ((w).btn[0] * 56 * k + 0.01f), (mostb - (w).head[1] * headh - ((w).head[1] > 1 ? 16 * k : 0)) / ((w).btn[1] * 56 * k + 0.01f))))
+        /* the change to another game: its picture and logo come up over the last one's, its words after the last ones have gone */
+        static int cur = -1, was = -1; static float t0; static ways_t wp;
+        if (cur != sel_game) { was = cur < 0 ? sel_game : cur; cur = sel_game; t0 = g_t; plan_ways(g, &wp); }
+        float u = still ? 1 : (g_t - t0) / 0.26f; if (fade_from >= 0) { was = fade_from; u = fade_at; } if (u > 1) u = 1;
+        if (u >= 1 && fade_from < 0) was = cur;
+        const float e = u * u * (3 - 2 * u), out = u < 0.4f ? 1 - u / 0.4f : 0, inn = u < 0.4f ? 0 : (u - 0.4f) / 0.6f;
+        const game_t *o = &games[was];
         nk_fill_rect(cb, nk_rect(px - 1, top - 1, pw + 2, ph + 2), 8 * k, C_LINE);   /* a hairline round it */
-        nk_fill_rect(cb, nk_rect(px, top, pw, ph), 8 * k, C_DARK);
-        if (pics[sel_game]) {
-            float iw = pw, ih = pw * pic_h[sel_game] / pic_w[sel_game];
-            if (ih > ph) { ih = ph; iw = ph * pic_w[sel_game] / pic_h[sel_game]; }
-            struct nk_image im = nk_image_id((int)pics[sel_game]);
-            nk_draw_image(cb, nk_rect(px + (pw - iw) / 2, top + (ph - ih) / 2, iw, ih), &im, nk_rgb(255, 255, 255));
-            draw_scan(cb, nk_rect(px + (pw - iw) / 2, top + (ph - ih) / 2, iw, ih), k);
-        } else text_c(cb, f_mid, px + pw / 2, top + ph / 2 - 14 * k, "(no picture)", C_DIM);
-        if (logos[sel_game]) {                                              /* the game's own title logo beside it, on the page */
-            const float lx = px + pw + 40 * k, lbw = rx + rw - lx, lbh = ph * 0.8f;
-            if (lbw > 120 * k) {
-                /* every logo.bmp is the same 1500 x 1000 canvas, its logo already sized to match the rest (launcher/tools/even_logos.py),
-                 * so all of them sit in the same place: fit the canvas */
-                const float asp = (float)logo_w[sel_game] / logo_h[sel_game];
-                float iw = lbw, ih = lbw / asp;
-                if (ih > lbh) { ih = lbh; iw = lbh * asp; }
-                struct nk_image im = nk_image_id((int)logos[sel_game]);
-                nk_draw_image(cb, nk_rect(lx + (lbw - iw) / 2, top + (ph - ih) / 2, iw, ih), &im, nk_rgb(255, 255, 255));
-            }
-        }
+        const struct nk_rect pr = nk_rect(px, top, pw, ph), lr = nk_rect(px + pw + 40 * k, top + ph * 0.06f, rw - pw - 40 * k, ph * 0.88f);
+        if (was != cur) picture(cb, was, pr, 1);
+        picture(cb, cur, pr, was == cur ? 1 : e);
+        draw_scan(cb, pr, k);
+        if (lr.w > 120 * k) { if (was != cur) logo(cb, was, lr, 1 - e); logo(cb, cur, lr, was == cur ? 1 : e); }
         float y = top + ph + 20 * k;
-        text(cb, f_mid, rx, y, g->line1, C_TEXT); y += 36 * k;
-        text(cb, f_small, rx, y, g->line2, C_DIM); y += 52 * k;
-        /* the ways to play, in groups under a heading each: PLAY (a cabinet), TEST ON THIS PC, PARTY, LINK (always last, right). The left column has PLAY (and the
-         * tests when there are Party ways), the right one the Party ways (or the tests); a button shows its label without the group's
-         * prefix ("Test: ", "Party: "). The arrows go through them in their own order: down the left column, then the right. */
-        const float cgap = 24 * k,
-                    mw = two ? (rw - cgap) / 2 : pw;                         /* one column: as wide as the picture above it */
+        if (out > 0 && was != cur) { wrap(cb, f_mid, rx, y, rw, o->line1, fade(C_TEXT, out)); wrap(cb, f_small, rx, y + wrap(NULL, f_mid, 0, 0, rw, o->line1, C_TEXT) + 6 * k, rw, o->line2, fade(C_DIM, out)); }
+        else { const float a = was == cur ? 1 : inn; const float h1 = wrap(cb, f_mid, rx, y, rw, g->line1, fade(C_TEXT, a)); wrap(cb, f_small, rx, y + h1 + 6 * k, rw, g->line2, fade(C_DIM, a)); }
+        y += most1 + 6 * k + most2 + 18 * k;
+        /* the ways to play, in groups under a heading each; a button shows its label without the group's prefix ("Test: ", "Party: "). One that is there
+         * on both pages just stays; the others come and go with the words */
         static const char *heads[4] = { "Play", "Test on this PC", "Party  \xC2\xB7  split screen on this PC", "Link  \xC2\xB7  with the other cabinets" };
-        float cy[2] = { y, y }; int last_kind[2] = { -1, -1 }; float lowest = y;
-        for (int i = 0; i < g->nmodes; i++) {
-            if (kind[i] < 0) continue;                                       /* a Test way, Test modes off */
-            const int col = col_of[i];
-            if (kind[i] != last_kind[col]) {                                 /* a new group: its heading (closer to its buttons than to the group above) */
-                if (last_kind[col] >= 0) cy[col] += 16 * k;
-                text(cb, f_small, rx + col * (mw + cgap), cy[col], heads[kind[i]], C_SEC);
-                cy[col] += headh; last_kind[col] = kind[i];
+        if (u >= 1 || was == cur) plan_ways(g, &wp);                          /* (Test ways switched on or off) */
+        ways_t wo; plan_ways(o, &wo); const bool leaving = was != cur && out > 0;
+        for (int pass = was != cur ? 0 : 1; pass < 2; pass++) {               /* 0: the last game's, only to know (and fade) them; 1: this one's */
+            const game_t *a = pass ? g : o; const ways_t *w = pass ? &wp : &wo;
+            float cy[2] = { y, y }; int last_kind[2] = { -1, -1 }; const float sl = SLIM(*w), mh = 48 * k * sl, gap = 8 * k * sl, osl = SLIM(pass ? wo : wp);
+            for (int n = 0; n < w->n; n++) {
+                const int i = w->order[n], col = w->col[i], kd = w->kind[i]; const float x = rx + col * (mw + cgap);
+                if (kd != last_kind[col]) {                                   /* a new group: its heading (closer to its buttons than to the group above) */
+                    if (last_kind[col] >= 0) cy[col] += 16 * k;
+                    bool both = was == cur; if (!both && col == 0 && last_kind[0] < 0) both = true;      /* ("Play" is on every page) */
+                    if (pass ? both || !leaving : leaving && !both) text(cb, f_small, x, cy[col], heads[kd], fade(C_SEC, both ? 1 : pass ? inn : out));
+                    cy[col] += headh; last_kind[col] = kd;
+                }
+                const struct nk_rect r = nk_rect(x, cy[col], mw, mh); cy[col] += mh + gap;
+                if (r.y + r.h > bottom) continue;
+                char lab[96]; snprintf(lab, sizeof lab, "%s", a->m[i].label + (kd == 2 ? 7 : kd == 1 || kd == 3 ? 6 : 0));
+                { char *t = strstr(lab, " on this PC"); if (t && kd == 1 && !t[11]) *t = 0; }
+                if (lab[0] >= 'a' && lab[0] <= 'z') lab[0] = (char)(lab[0] - 32);
+                if (!pass && !leaving) continue;
+                bool stays = was == cur;
+                if (!stays) {
+                    ways_t other = pass ? wo : wp; const game_t *og = pass ? o : g; float oy[2] = { y, y }; int ok[2] = { -1, -1 };      /* the same button in the same place there? */
+                    for (int m = 0; m < other.n && !stays; m++) { const int q = other.order[m], c = other.col[q]; if (other.kind[q] != ok[c]) { oy[c] += headh + (ok[c] >= 0 ? 16 * k : 0); ok[c] = other.kind[q]; } stays = c == col && fabsf(osl - sl) < 0.01f && fabsf(oy[c] - r.y) < 1 && !strcmp(og->m[q].label, a->m[i].label); oy[c] += mh + gap; }
+                }
+                if (!pass && stays) continue;
+                if (pass && nk_input_is_mouse_hovering_rect(in, r) && in->mouse.delta.x + in->mouse.delta.y != 0) { focus = 1; sel_mode = i; }
+                const bool s = pass && focus == 1 && i == sel_mode; const float al = stays ? 1 : pass ? (leaving ? 0 : inn) : out;
+                if (al > 0) {
+                    if (!s) nk_fill_rect(cb, nk_rect(r.x - 1, r.y - 1, r.w + 2, r.h + 2), 8 * k, fade(C_LINE, al));
+                    nk_fill_rect(cb, r, 8 * k, fade(s ? C_AMBER : C_PANEL, al));      /* the chosen way: the amber, nothing else is */
+                    text(cb, f_mid, r.x + 20 * k, r.y + (mh - f_mid->handle.height) / 2 - 1 * k, lab, fade(s ? C_DARK : C_TEXT, al));
+                }
+                if (pass && nk_input_mouse_clicked(in, NK_BUTTON_LEFT, r)) { sel_mode = i; focus = 1; start_mode(sel_game, i, false); }
             }
-            struct nk_rect r = nk_rect(rx + col * (mw + cgap), cy[col], mw, mh);
-            cy[col] += mh + gap;
-            if (r.y + r.h > bottom) continue;
-            if (r.y + r.h > lowest) lowest = r.y + r.h;
-            if (nk_input_is_mouse_hovering_rect(in, r) && in->mouse.delta.x + in->mouse.delta.y != 0) { focus = 1; sel_mode = i; }
-            const bool s = focus == 1 && i == sel_mode;
-            if (!s) nk_fill_rect(cb, nk_rect(r.x - 1, r.y - 1, r.w + 2, r.h + 2), 8 * k, C_LINE);
-            nk_fill_rect(cb, r, 8 * k, s ? C_AMBER : C_PANEL);                /* the chosen way: the amber, nothing else is */
-            char lab[96];                                                    /* the label under its heading: no "Test: " / "Party: ", no
-                                                                              * " on this PC" (the heading says it), a capital first */
-            snprintf(lab, sizeof lab, "%s", g->m[i].label + (kind[i] == 2 ? 7 : kind[i] == 1 || kind[i] == 3 ? 6 : 0));
-            { char *t = strstr(lab, " on this PC"); if (t && kind[i] == 1 && !t[11]) *t = 0; }
-            if (lab[0] >= 'a' && lab[0] <= 'z') lab[0] = (char)(lab[0] - 32);
-            text(cb, f_mid, r.x + 20 * k, r.y + 9 * k, lab, s ? C_DARK : C_TEXT);
-            if (nk_input_mouse_clicked(in, NK_BUTTON_LEFT, r)) { sel_mode = i; focus = 1; start_mode(sel_game, i, false); }
         }
-        if (focus == 1) {                                                    /* what the chosen way does, under the buttons */
-            const float hy = lowest + 16 * k < bottom - 24 * k ? lowest + 16 * k : bottom - 24 * k;
-            text(cb, f_small, rx, hy, no_stop(g->m[sel_mode].hint), C_SEC);
+        if (focus == 1) {                                                    /* what the chosen way does, under the buttons: always in the same place */
+            const float hy = bottom - mosth < y + mostb + 8 * k ? bottom - mosth : y + mostb + 8 * k;
+            wrap(cb, f_small, rx, hy, rw, no_stop(g->m[sel_mode].hint), fade(C_SEC, was == cur ? 1 : inn));
         }
     } else if (screen == SC_SETTINGS) {
+        if (sel_set >= SET_ROWS) sel_set = 0;
         static const char *names[SET_N] = { "Start a game when Windows starts", "Countdown before the game starts", "When the game closes",
-                                             "Launcher display", "Test modes", "Link status lights (all games)", "Session recordings (all games)",
+                                             "Launcher display", "Test modes", "Graphics for all games", "Link status lights (all games)", "Session recordings (all games)", "ROMs folder",
                                              "This PC's network address" };
-        static const char *hints[SET_N] = {
+        static char rom_value[200], rom_hint[300];
+        if (!gfx_page) {
+            int of; const int have = roms_ready(&of); const size_t rl = strlen(roms_dir); size_t cut = rl > 44 ? rl - 41 : 0; while (cut && cut < rl && ((unsigned char)roms_dir[cut] & 0xC0) == 0x80) cut++;
+            if (!*roms_dir) snprintf(rom_value, sizeof rom_value, "Choose"); else if (of) snprintf(rom_value, sizeof rom_value, "%s%s  (%d of %d games)", cut ? "..." : "", roms_dir + cut, have, of); else snprintf(rom_value, sizeof rom_value, "%s%s", cut ? "..." : "", roms_dir + cut);
+            snprintf(rom_hint, sizeof rom_hint, "Choose the folder with your MAME zips, or drop it on this window. Folders inside it are searched too. The games read the zips from there: nothing is copied or changed.%s",
+                     n7z ? " Some of yours are .7z files: the games need them as .zip." : "");
+        }
+        const char *hints[SET_N] = {
             "When Windows signs in, the launcher opens, counts down and starts this game. On a cabinet PC, set Windows to sign in automatically.",
             "How long the countdown waits before the game starts. Any key or button during the countdown opens the menu instead.",
             "After an automatic start: restart the game whenever it closes, so the cabinet always returns to attract mode.",
             "Show this launcher full screen or in a window.",
             "Shows the Test ways to play: several linked windows on this PC, to check the link without a second cabinet.",
+            "Resolution, widescreen and more, set once for every game instead of in each one.",
             "Small lights in a corner of each linked game that show which cabinets it can hear.",
             "Each game keeps its last session's inputs (a few KB) so a problem can be replayed. Off keeps none.",
+            rom_hint,
             "The address to type into the other cabinets' Network page when setting the addresses by hand." };
-        text(cb, f_big, pad, top, "Settings", C_TEXT);
+        text(cb, f_big, pad, top, gfx_page ? "Graphics for all games" : "Settings", C_TEXT);
         float y = top + 64 * k; const float rowh = 60 * k;
         const float w = W - 2 * pad < 1200 * k ? W - 2 * pad : 1200 * k;   /* a column, so a name and its value are read together */
         static char addrs[4][48]; static int na; static Uint64 addr_at;      /* this PC's addresses, read every 2 s */
         if (SDL_GetTicks64() >= addr_at) { na = my_addresses(addrs, 4); addr_at = SDL_GetTicks64() + 2000; }
-        for (int i = 0; i < SET_N; i++) {
+        const int rows = SET_ROWS; const bool gp = gfx_page;                   /* (a click below may change the page) */
+        for (int i = 0; i < rows && gp == gfx_page; i++) {
             struct nk_rect r = nk_rect(pad, y + i * (rowh + 8 * k), w, rowh);
             if (nk_input_is_mouse_hovering_rect(in, r) && in->mouse.delta.x + in->mouse.delta.y != 0) sel_set = i;
             const bool s = i == sel_set;
             nk_fill_rect(cb, r, 8 * k, s ? C_SEL : C_PANEL);
             if (s) nk_fill_rect(cb, nk_rect(r.x, r.y + 16 * k, 4 * k, r.h - 32 * k), 2 * k, C_AMBER);
-            text(cb, f_mid, r.x + 24 * k, r.y + 14 * k, names[i], s ? C_TEXT : C_SEC);
+            text(cb, f_mid, r.x + 24 * k, r.y + 14 * k, !gp ? names[i] : i < NGFX ? gfx[i].name : "Back", s ? C_TEXT : C_SEC);
             char v[200] = "";
-            switch (i) {
+            if (gp) { if (i < NGFX) snprintf(v, sizeof v, "%s", gfx[i].sel ? gfx[i].label[gfx[i].sel - 1] : "Each game's own"); }
+            else switch (i) {
+            case SET_GFX: if (gfx_count()) snprintf(v, sizeof v, "%d set here", gfx_count()); else snprintf(v, sizeof v, "Each game's own"); break;
+            case SET_ROMS: snprintf(v, sizeof v, "%s", rom_value); break;
             case SET_AUTO: if (S.auto_game < 0) snprintf(v, sizeof v, "Off"); else snprintf(v, sizeof v, "%s: %s", games[S.auto_game].name, games[S.auto_game].m[S.auto_mode].label); break;
             case SET_DELAY: snprintf(v, sizeof v, "%d seconds", S.delay); break;
             case SET_CLOSED: snprintf(v, sizeof v, "%s", S.restart ? "Restart the game" : "Return to this menu"); break;
@@ -1378,7 +1627,8 @@ static void draw(int W, int H, SDL_Window *win)
             text(cb, f_mid, r.x + w - tw(f_mid, v) - 24 * k, r.y + 14 * k, v, s ? C_TEXT : C_DIM);
             if (nk_input_mouse_clicked(in, NK_BUTTON_LEFT, r)) { sel_set = i; act(SDLK_RETURN, win); }
         }
-        if (hints[sel_set][0]) text(cb, f_small, pad + 24 * k, y + SET_N * (rowh + 8 * k) + 12 * k, no_stop(hints[sel_set]), C_SEC);   /* under the rows */
+        const char *hint = !gfx_page ? hints[sel_set] : sel_set < NGFX ? gfx[sel_set].hint : "Settings a game does not have are left alone. A game's own menu can still change them while it runs.";
+        if (hint[0]) wrap(cb, f_small, pad + 24 * k, y + SET_ROWS * (rowh + 8 * k) + 12 * k, w - 48 * k, no_stop(hint), C_SEC);   /* under the rows */
     } else if (screen == SC_RUNNING) {                   /* until the game's window is up: the menu does not sit frozen meanwhile */
         static const char *dots[4] = { "", ".", "..", "..." };
         char b[200]; snprintf(b, sizeof b, "Starting %s", games[run_game].name);
@@ -1393,6 +1643,44 @@ static void draw(int W, int H, SDL_Window *win)
         text_c(cb, f_title, W / 2.0f, H * 0.38f, b, C_TEXT);
         text_c(cb, f_mid, W / 2.0f, H * 0.38f + 80 * k, g->m[S.auto_mode].label, C_AMBER);
         text_c(cb, f_mid, W / 2.0f, H * 0.62f, "Press any key or button to open the menu", C_DIM);
+    } else if (screen == SC_ROMS && lack_game >= 0) {
+        /* A GAME CANNOT START: each zip it needs, there or not, and what to do. In plain words, by shape as well as colour */
+        const game_t *g = &games[lack_game]; const float w = W - 2 * pad < 1100 * k ? W - 2 * pad : 1100 * k, x = (W - w) / 2; float y = H * 0.13f; char b[1400]; int gone = 0, seven = 0;
+        for (int i = 0; i < nlack; i++) { gone += lack[i].st == 0; seven += lack[i].st == 2; }
+        snprintf(b, sizeof b, "%s can't start yet", g->name); text(cb, f_title, x, y, b, C_TEXT); y += 66 * k;
+        snprintf(b, sizeof b, "%s", seven && !gone ? "One of the game's ROM files is in the wrong format:" : gone + seven == 1 ? "One of the game's ROM files is missing:" : gone + seven ? "Some of the game's ROM files are missing:" : "Its ROM files were found, but they are not complete:"); text(cb, f_mid, x, y, b, C_SEC); y += 50 * k;
+        for (int i = 0; i < nlack; i++, y += 62 * k) {
+            const struct nk_rect r = nk_rect(x, y, w, 54 * k); const bool ok = lack[i].st == 1; const struct nk_color c = ok ? nk_rgb(96, 208, 120) : nk_rgb(255, 120, 96); const float cx = r.x + 30 * k, cy = r.y + r.h / 2, q = 9 * k;
+            nk_fill_rect(cb, r, 8 * k, C_PANEL);
+            if (ok) { nk_stroke_line(cb, cx - q, cy, cx - q * 0.2f, cy + q * 0.8f, 3.5f * k, c); nk_stroke_line(cb, cx - q * 0.2f, cy + q * 0.8f, cx + q, cy - q * 0.8f, 3.5f * k, c); }
+            else { nk_stroke_line(cb, cx - q, cy - q, cx + q, cy + q, 3.5f * k, c); nk_stroke_line(cb, cx - q, cy + q, cx + q, cy - q, 3.5f * k, c); }
+            text(cb, f_mid, r.x + 62 * k, r.y + 11 * k, lack[i].z, C_TEXT);
+            const char *t = ok ? "Found" : lack[i].st == 2 ? "Found as a .7z file: it must be a .zip" : "MISSING"; text(cb, f_mid, r.x + r.w - tw(f_mid, t) - 24 * k, r.y + 11 * k, t, c);
+        }
+        y += 10 * k; b[0] = 0;
+        if (nbad && !gone && !seven) {
+            snprintf(b, sizeof b, "%d file%s inside %s missing or from a different version: ", nbad, nbad == 1 ? "" : "s", nbad == 1 ? "is" : "are");
+            for (int i = 0; i < nbad && i < 8; i++) snprintf(b + strlen(b), sizeof b - strlen(b), "%s%s", i ? ", " : "", bad[i]);
+            snprintf(b + strlen(b), sizeof b - strlen(b), "%s.", nbad > 8 ? " and more" : "");
+            y += wrap(cb, f_small, x, y, w, b, C_SEC) + 16 * k;
+            snprintf(b, sizeof b, "Your copy may be old, damaged or a different version. You need the set called %.*s from a recent MAME collection.", (int)strcspn(lack[0].z, "."), lack[0].z);
+        } else {
+            const size_t rl = strlen(roms_dir); size_t cut = rl > 60 ? rl - 57 : 0; while (cut && cut < rl && ((unsigned char)roms_dir[cut] & 0xC0) == 0x80) cut++;
+            bool shared = false; for (int i = 0; i < nlack; i++) shared |= lack[i].st == 0 && !strncmp(lack[i].z, "namco", 5);
+            if (!*roms_dir) snprintf(b, sizeof b, "Choose the folder where you keep your MAME ROMs, and the launcher will look for %s.", gone + seven == 1 ? "it" : "them");
+            else if (!dir_exists(roms_dir)) snprintf(b, sizeof b, "Your ROMs folder can't be opened: %s. If it is on another drive, check that the drive is plugged in.", roms_dir);
+            else if (seven && !gone) snprintf(b, sizeof b, "Unpack the .7z file, make a .zip of what was inside it with the name shown above, and choose Try again.");
+            else snprintf(b, sizeof b, "Looked in %s%s and the folders inside it. Put the missing file%s there without changing the name and choose Try again, or choose another folder.", cut ? "..." : "", roms_dir + cut, gone + seven == 1 ? "" : "s");
+            if (shared) snprintf(b + strlen(b), sizeof b - strlen(b), " Files that start with \"namco\" are small extra ones that several Namco games share.");
+        }
+        y += wrap(cb, f_mid, x, y, w, b, C_TEXT) + 30 * k;
+        const char *bt[3] = { "Choose ROMs folder", "Try again", "Back" }; float bx = x;
+        for (int i = 0; i < 3; i++) {
+            const float bw = tw(f_mid, bt[i]) + 56 * k; const struct nk_rect r = nk_rect(bx, y, bw, 56 * k); if (nk_input_is_mouse_hovering_rect(in, r) && in->mouse.delta.x + in->mouse.delta.y != 0) lack_btn = i; const bool s = i == lack_btn;
+            nk_fill_rect(cb, nk_rect(r.x - 2, r.y - 2, r.w + 4, r.h + 4), 10 * k, s ? C_AMBER : C_LINE); nk_fill_rect(cb, r, 10 * k, s ? C_SEL : C_PANEL); text(cb, f_mid, r.x + 28 * k, r.y + 13 * k, bt[i], s ? C_TEXT : C_SEC);
+            if (nk_input_mouse_clicked(in, NK_BUTTON_LEFT, r)) { lack_btn = i; lack_act(SDLK_RETURN); break; }
+            bx += bw + 20 * k;
+        }
     } else if (screen == SC_QUIT) {
         text_c(cb, f_big, W / 2.0f, H * 0.40f, "Close the launcher?", C_TEXT);
         /* two buttons, each with its keys inside (mouse, touch, keyboard or pad: all four name the same choice) */
@@ -1475,18 +1763,27 @@ int main(int argc, char **argv)
     signal(SIGCHLD, SIG_DFL);
 #endif
     add_link_ways();                                                     /* before anything reads the ways (the settings, --list) */
-    bool want_auto = false; int only_game = -1;
+    bool want_auto = false, roms_given = false;
     const char *shot = NULL; int shot_screen = SC_MENU, shot_game = 0, shot_focus = 0;   /* --shot FILE.bmp [menu|ways|settings] [game]: a picture of one screen */
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--shot") && i + 1 < argc) {
             shot = argv[++i];
-            if (i + 1 < argc && argv[i + 1][0] != '-') { i++; shot_screen = !strcmp(argv[i], "settings") ? SC_SETTINGS : !strcmp(argv[i], "quit") ? SC_QUIT : SC_MENU; shot_focus = !strcmp(argv[i], "ways"); }
+            if (i + 1 < argc && argv[i + 1][0] != '-') { i++; shot_screen = !strcmp(argv[i], "settings") || (gfx_page = !strcmp(argv[i], "graphics")) ? SC_SETTINGS : !strcmp(argv[i], "quit") ? SC_QUIT : !strcmp(argv[i], "missing") ? SC_ROMS : SC_MENU; shot_focus = !strcmp(argv[i], "ways"); }
             if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') shot_game = atoi(argv[++i]);
             S.windowed = 2;
         }
         else if (!strcmp(argv[i], "--auto")) want_auto = true;
         else if (!strcmp(argv[i], "--window")) S.windowed = 2;
-        else if (!strncmp(argv[i], "--roms=", 7)) roms_from = argv[i] + 7;                    /* (RecompLauncher) the MAME zips' folder */
+        else if (!strncmp(argv[i], "--roms=", 7) && argv[i][7]) {                              /* (RecompLauncher) the MAME zips' folder, or one of them */
+#ifdef _WIN32
+            wchar_t w[1024]; char u[1024]; MultiByteToWideChar(CP_ACP, 0, argv[i] + 7, -1, w, 1024); w[1023] = 0;
+            { int n; LPWSTR *v = CommandLineToArgvW(GetCommandLineW(), &n); if (v && n == argc && !wcsncmp(v[i], L"--roms=", 7)) wcsncpy(w, v[i] + 7, 1023); if (v) LocalFree(v); }      /* (as typed: the ANSI one loses letters) */
+            WideCharToMultiByte(CP_UTF8, 0, w, -1, u, sizeof u, NULL, NULL); roms_set(u);
+#else
+            roms_set(argv[i] + 7);
+#endif
+            roms_given = true;
+        }
         else if (!strncmp(argv[i], "--game=", 7)) {                                          /* (RecompLauncher) straight into that game; closes with it */
             for (int g = 0; g < NGAMES; g++) if (!strcmp(games[g].id, argv[i] + 7)) only_game = g;
         }
@@ -1499,6 +1796,7 @@ int main(int argc, char **argv)
     { char p[MAX_PATH]; snprintf(p, sizeof p, "%slauncher.log", base); log_file = fopen(p, "a"); }
     const int forced_window = S.windowed == 2;
     cfg_load();
+    if (roms_given) cfg_save();                                          /* remembered: this launcher opened on its own finds them too */
     if (forced_window) S.windowed = 1;
     logm("---- " APP_NAME " started%s", want_auto ? " by Windows (--auto)" : "");
     if (S.auto_game >= 0 && !shot) run_key_set(true);   /* auto start on: the Windows entry points at this program (a renamed or moved package) */
@@ -1527,7 +1825,8 @@ int main(int argc, char **argv)
     if (want_auto && S.auto_game >= 0) { screen = SC_COUNTDOWN; count_until = SDL_GetTicks64() + (Uint64)S.delay * 1000; sel_game = S.auto_game; }
     else if (want_auto) logm("--auto, but no automatic start is set: the menu");
     if (only_game >= 0 && !shot) { sel_game = only_game; logm("--game=%s", games[only_game].id); start_mode(only_game, 0, false); }
-    if (shot) { screen = shot_screen; sel_game = shot_game % NGAMES; focus = shot_focus; }
+    if (shot) { still = true; { const char *v = getenv("LAUNCHER_FADE"); if (v && sscanf(v, "%d:%f", &fade_from, &fade_at) != 2) fade_from = -1; }      /* LAUNCHER_FADE=<game>:<0..1>: TEST, that far into the change from it */
+        screen = shot_screen; sel_game = shot_game % NGAMES; if (screen == SC_ROMS && !roms_reported(sel_game, 0)) { lacking(&games[sel_game]); lack_game = sel_game; } focus = shot_focus; }
     Uint64 next_check = 0, gone_since = 0; int frames = 0;
     int pad_dir = 0; Uint64 pad_next = 0;                                /* a held pad direction repeats, like a held key */
     while (!want_quit) {
@@ -1566,6 +1865,7 @@ int main(int argc, char **argv)
                 if (d && d != held[a]) { key = a ? (d > 0 ? SDLK_DOWN : SDLK_UP) : (d > 0 ? SDLK_RIGHT : SDLK_LEFT); pad_dir = key; pad_next = SDL_GetTicks64() + 400; }
                 else if (!d && was == pad_dir) pad_dir = 0;
                 held[a] = d;
+            } else if (e.type == SDL_DROPFILE) { roms_set(e.drop.file); SDL_free(e.drop.file); cfg_save(); gfx_page = false; if (screen == SC_ROMS) { start_mode(lack_game, lack_mode, false); continue; } screen = SC_SETTINGS; sel_set = SET_ROMS;      /* the ROMs folder, dropped here */
             } else if ((e.type == SDL_MOUSEBUTTONDOWN) && (screen == SC_COUNTDOWN || screen == SC_RESTART)) key = SDLK_ESCAPE;
             if (screen == SC_QUIT && key) { if (key == SDLK_RETURN) want_quit = true; else if (key == SDLK_ESCAPE) screen = SC_MENU; continue; }
             if (key) act(key, win);
@@ -1596,6 +1896,7 @@ int main(int argc, char **argv)
                 else if (now - gone_since >= 3000) {                     /* gone for 3 s (a restart by the game itself is quicker) */
                     forget_procs(); gone_since = 0;
                     logm("%s has closed", games[run_game].name);
+                    if (roms_reported(run_game, run_mode)) { SDL_ShowWindow(win); take_focus(win); screen = SC_ROMS; continue; }
                     if (only_game >= 0 && run_game == only_game) { want_quit = true; break; }
                     take_focus(win);
                     if (auto_session && S.restart && S.auto_game >= 0) { screen = SC_RESTART; count_until = now + 5000; }
