@@ -107,9 +107,9 @@ natively on a PC, and all of that groundwork is spacestate1's. Huge respect and 
   linked cabinets over a wired network, and the cabinet starting by itself at power-on. That was the start; it has
   since grown into Polygonizer, which gathers every game into one launcher and adds the System 21 games (Starblade, Solvalou, Air Combat,
   Driver's Eyes, the three Winning Runs), the Gorgon games (Rapid River, Final Furlong), Gunmen Wars, every Super System
-  22 game (Air Combat 22, Alpine Racer, Alpine Racer 2, Alpine Surfer, Aqua Jet, Cyber Cycles), Ace Driver: Victory Lap
-  and Ridge Racer 2.
-- **[PantaRei1983's fork](https://github.com/PantaRei1983/namco2x-decompile-custom)**, merged in, adds Ridge Racer,
+  22 game (Air Combat 22, Alpine Racer, Alpine Racer 2, Alpine Surfer, Aqua Jet, Cyber Cycles) and Ace Driver: Victory
+  Lap.
+- **[PantaRei1983's fork](https://github.com/PantaRei1983)**, merged in, adds Ridge Racer,
   Panic Park, Downhill Bikers and 500 GP, the texture filters, and a set of game fixes (Prop Cycle's full attract mode
   and working replays among them).
 
@@ -133,7 +133,7 @@ grown into a way to **keep other Namco machines of that era running** with a mod
 Every game is grouped by its board, oldest board first, then sorted by name.
 
 <p>
-  <img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"> ported in Polygonizer &nbsp; <img src="https://img.shields.io/badge/PantaRei1983-8957e5?style=flat-square" alt="From PantaRei1983's fork"> from <a href="https://github.com/PantaRei1983/namco2x-decompile-custom">PantaRei1983's fork</a>, merged in &nbsp; <img src="https://img.shields.io/badge/original_project-6e7681?style=flat-square" alt="From the original project"> from spacestate1's original project
+  <img src="https://img.shields.io/badge/new_in_Polygonizer-e08a00?style=flat-square" alt="New in Polygonizer"> ported in Polygonizer &nbsp; <img src="https://img.shields.io/badge/PantaRei1983-8957e5?style=flat-square" alt="From PantaRei1983's fork"> from <a href="https://github.com/PantaRei1983">PantaRei1983's fork</a>, merged in &nbsp; <img src="https://img.shields.io/badge/original_project-6e7681?style=flat-square" alt="From the original project"> from spacestate1's original project
   <br><img src="https://img.shields.io/badge/link-up_to_4-1f6feb?style=flat-square" alt="Link: up to 4"> cabinets on the network play together, as the original boards did over their link cable
 </p>
 
@@ -512,7 +512,16 @@ The package's `READ ME.txt` walks through all of it, and its `LAN test` folder c
 
 Each game's link settings are in `link.cfg` in its folder (Time Crisis II: `tc2_link.cfg`; Gunmen Wars: the `link` lines
 of `gunwars.cfg`); the game's **Network** page in its Esc menu edits them. The launcher's are in `launcher.cfg` beside it
-(`auto_start`, `auto_delay`, `if_closed`, `screen`, `test_modes`).
+(`auto_start`, `auto_delay`, `if_closed`, `screen`, `test_modes`, `roms`, `all_...`).
+
+- **Graphics for all games** (launcher Settings): resolution, widescreen, frame rate, texture filter, effects filter and the size of
+  the menus, set once for every game. Each row starts as *Each game's own*, and the games' own settings files are never changed.
+- **ROMs folder** (launcher Settings, or drop a folder on the launcher): the folder with your MAME zips. The folders inside it are
+  searched too. The games read the zips from there: nothing is copied or changed. They have to be `.zip`, not `.7z`. If a game
+  lacks something, the launcher shows exactly which files are missing.
+- **The Esc menu** looks the same in every game: its logo and pages across the top, large rows, and a line along the bottom that says what the
+  chosen row does. It works with the keys, a pad and the mouse, and fits itself to any window, up to 4K. *Display > Menu style* puts the
+  classic menu back (*Menu size* is for that one).
 
 | Setting | |
 |---|---|
@@ -531,6 +540,10 @@ of `gunwars.cfg`); the game's **Network** page in its Esc menu edits them. The l
 <details>
 <summary><b>Show the version history</b></summary>
 
+- **0.15.0** (December 2026): one new in-game menu for every game: large rows, a line that says what each setting does, keys, pad and
+  mouse, sharp on 4K, and never relying on colour alone. The games read your ROMs **from the folder you keep them in**, nothing copied, and
+  a missing or wrong file is named on a clear screen. Graphics settings for all games at once. The light on rounded surfaces corrected in
+  ten System 23 and Gorgon games. Prop Cycle's menu works with the keys and a pad, and Esc no longer closes the game.
 - **0.14.0** (December 2026): **Final Furlong 2** (Super System 23 + GMEN), linked up to 4 cabinets, with split-screen party
   modes. Hold one button to gallop, an optional riding graph, and distant riders in full detail (the arcade's own look is a
   setting). Every polygon of it is lit the right way: MAME reads the negative parts of a surface's direction backwards.
@@ -672,9 +685,9 @@ of Bandai Namco Entertainment Inc. You need your own legally obtained copy of ea
   without it. Their README is kept in [docs/ORIGINAL_README.md](docs/ORIGINAL_README.md).
 - **[LuKa-86](https://github.com/LuKa-86)** for Polygonizer itself. It started as a LAN fork of namco22-decompile, to
   link real cabinets over a network, and grew into this: every game gathered behind one launcher, the cabinet link,
-  and the ports of the System 21 games, Ace Driver: Victory Lap, Gunmen Wars, Final Furlong, Rapid River, Ridge Racer 2
+  and the ports of the System 21 games, Ace Driver: Victory Lap, Gunmen Wars, Final Furlong, Rapid River
   and all the other Super System 22 games.
-- **[PantaRei1983](https://github.com/PantaRei1983)** for [namco2x-decompile-custom](https://github.com/PantaRei1983/namco2x-decompile-custom),
+- **[PantaRei1983](https://github.com/PantaRei1983)** for namco2x-decompile-custom,
   merged into Polygonizer: the ports of Ridge Racer, Panic Park, Downhill Bikers and 500 GP, the 3D texture filters
   and 2D effect smoothing, and a run of game fixes (Prop Cycle's attract mode and replays among them).
 - **Claude** (Anthropic's AI, through Claude Code) wrote the fork's changes, the new ports and the launcher.

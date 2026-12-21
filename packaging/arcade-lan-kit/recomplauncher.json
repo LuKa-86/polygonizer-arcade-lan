@@ -15,12 +15,18 @@
   "inputs": [
     {
       "id": "game",
-      "label": "The folder with your MAME ROM zips",
+      "label": "Your MAME ROMs: their folder, or any one of the zips in it",
       "role": "game",
-      "help": "Each game's own zips, named as in READ ME.txt (raverace.zip, namcoc74.zip...). The ones a game needs are copied into its folder the first time you play it.",
+      "help": "Pick the folder with your MAME zips (raverace.zip, namcoc74.zip...), or just one of them: the others are found beside it and in the folders inside it. The games read them from there: nothing is copied. They have to be .zip, not .7z.",
       "formats": [
         {
           "type": "folder"
+        },
+        {
+          "type": "file",
+          "extensions": [
+            "zip"
+          ]
         }
       ]
     }

@@ -52,7 +52,12 @@ settings and records (*_eeprom*.nv), its log (*.log) and its last session (*_las
 
 1. THE GAME FILES (once)
 ------------------------
-Put your MAME ROM zips in each game's roms folder. Do not unzip them; the game unpacks them
+The easy way: in the launcher press S (Settings), choose "ROMs folder" and pick the folder with your
+MAME zips, or drop that folder on the launcher. The folders inside it are searched too. The games
+read the zips from there: nothing is copied or changed. They have to be .zip files, not .7z. If a
+game lacks something, the launcher shows exactly which files are missing.
+
+By hand: put your MAME ROM zips in each game's roms folder. Do not unzip them; the game unpacks them
 itself the first time it starts.
    games\Ace Driver\roms        acedrive.zip  and  namcoc74.zip
    games\Alpine Racer\roms      alpinerjc.zip
