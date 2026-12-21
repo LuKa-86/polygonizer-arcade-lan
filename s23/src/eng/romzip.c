@@ -9,6 +9,7 @@
 #include <dirent.h>
 #include <zlib.h>
 #include "romzip.h"
+#include "rom_where.h"
 
 static long file_size(const char *path)
 {
@@ -87,7 +88,7 @@ static bool ends_zip(const char *name, size_t len)
 }
 int eng_romzip_extract(const char *zip_path, const char *dest_dir, const eng_rom_t *k_roms, int NROMS, char *err, size_t errlen)
 {
-    FILE *f = fopen(zip_path, "rb");
+    FILE *f = rom_open(zip_path);
     if (!f) { snprintf(err, errlen, "cannot open %s", zip_path); return -1; }
     fseek(f, 0, SEEK_END); const long zn = ftell(f); fseek(f, 0, SEEK_SET);
     uint8_t *z = zn >= 22 ? malloc((size_t)zn) : NULL;
@@ -296,6 +297,16 @@ bool eng_romzip_autosetup(const char *rom_dir, const char *exe_dir, const char *
     const int nd = search_dirs(exe_dir, dirs);
     memset(g_why, 0, sizeof g_why);
 
+    /* the zips the launcher found in the player's own ROMs folder, read where they are (rom_where.h) */
+    for (int i = 0; exe_dir && eng_romzip_missing(rom_dir, roms, n) && rom_given(i, path, sizeof path); i++) {
+        char e2[300] = ""; printf("Unpacking ROMs from %s into %s ...\n", path, rom_dir); found++;
+        size_t rl = strlen(read_list); if (rl + strlen(path) + 4 < sizeof read_list) snprintf(read_list + rl, sizeof read_list - rl, "%s%s", rl ? ", " : "", path);
+        if (eng_romzip_extract(path, rom_dir, roms, n, e2, sizeof e2) < 0) {
+            if (!strncmp(e2, "cannot write", 12) || !strncmp(e2, "out of memory", 13)) { snprintf(err, errlen, "%s", e2); return false; }
+            printf("  (%s -- skipped)\n", e2);
+        }
+    }
+
     /* every copy of every named zip, in every place (not only the first: a stale copy in roms/ must not hide a good one beside the game),
      * until the set is complete; then any other zip of the same set in those places (a clone's or a device's zip under another name,
      * timecrs2*.zip, dirtdash*.zip, namco*.zip) -- each chip still checked by name or CRC, size and the zip's own CRC. */
@@ -344,6 +355,8 @@ bool eng_romzip_autosetup(const char *rom_dir, const char *exe_dir, const char *
         }
     const char *miss = eng_romzip_missing(rom_dir, roms, n);
     if (!miss) { printf("ROMs unpacked.\n"); return true; }
+    FILE *rep = exe_dir ? rom_report() : NULL;           /* (exe_dir NULL: chips a game can do without) */
+    if (rep) { for (int i = 0; i < n; i++) if (eng_romzip_missing(rom_dir, roms + i, 1)) fprintf(rep, "%s\n", roms[i].name); fprintf(stderr, "[ROM] missing %s and maybe more: told the launcher\n", miss); rom_report_end(rep); }
     int mi = 0;
     while (mi < n && strcmp(roms[mi].name, miss)) mi++;
     if (!found) {

@@ -19,6 +19,7 @@
 #include <sys/stat.h>
 #include <zlib.h>
 #include "rom_zip.h"
+#include "../engine/rom_where.h"
 
 /* opt = 1: extracted when the zip has it, never required (the master DSP's
  * BIOS -- without it the game falls back to its own scene expansion).
@@ -79,7 +80,7 @@ static int rom_index(const char *name, size_t len)
 
 bool rom_zip_extract(const char *zip_path, const char *dest_dir, char *err, size_t errlen)
 {
-    FILE *f = fopen(zip_path, "rb");
+    FILE *f = rom_open(zip_path);
     uint8_t *z = NULL, *out = NULL;
     long zn;
     bool ok = false;
@@ -169,6 +170,7 @@ bool rom_zip_autosetup(const char *rom_dir, const char *exe_dir, char *err, size
         snprintf(cand[n++], sizeof cand[0], "%s/propcycl.zip", exe_dir);
         snprintf(cand[n++], sizeof cand[0], "%s/roms/propcycl.zip", exe_dir);
     }
+    { char p[1024]; for (int i = 0; rom_given(i, p, sizeof p); i++) { printf("Unpacking ROMs from %s into %s ...\n", p, rom_dir); if (rom_zip_extract(p, rom_dir, err, errlen)) return true; fprintf(stderr, "ROM setup: %s\n", err); } }      /* the player's own, read where it is */
     snprintf(err, errlen, "no propcycl.zip found");
     for (int i = 0; i < n; i++) {
         if (file_size(cand[i]) <= 0) continue;
@@ -178,7 +180,9 @@ bool rom_zip_autosetup(const char *rom_dir, const char *exe_dir, char *err, size
             return true;
         }
         fprintf(stderr, "ROM setup: %s\n", err);
-        return false;
+        break;
     }
+    FILE *rep = rom_report();
+    if (rep) { for (int i = 0; i < NROMS; i++) { char p[1024]; snprintf(p, sizeof p, "%s/%s", rom_dir, k_roms[i].name); if (!k_roms[i].opt && file_size(p) != (long)k_roms[i].size) fprintf(rep, "%s\n", k_roms[i].name); } rom_report_end(rep); }
     return false;
 }

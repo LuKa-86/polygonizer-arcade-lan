@@ -18,6 +18,7 @@
 #include <sys/stat.h>
 #include <zlib.h>
 #include "rr_romzip.h"
+#include "../../engine/rom_where.h"
 
 static const struct { const char *name; uint32_t size; int opt; } k_roms[] = {
     {"c74.bin", 0x4000},
@@ -99,7 +100,7 @@ static int rom_index(const char *name, size_t len)
  * here -- rr_romzip_autosetup checks the folder afterwards.) */
 int rr_romzip_extract(const char *zip_path, const char *dest_dir, char *err, size_t errlen)
 {
-    FILE *f = fopen(zip_path, "rb");
+    FILE *f = rom_open(zip_path);
     uint8_t *z = NULL, *out = NULL;
     long zn;
     int ok = -1;
@@ -191,7 +192,10 @@ bool rr_romzip_autosetup(const char *rom_dir, const char *exe_dir, char *err, si
     static const char *zips[] = { "raverace.zip", "namcoc74.zip" };     /* (the DSP BIOS, c71.bin, is built into the engine) */
     char path[1024];
     int found = 0;
-    for (int z = 0; z < 2; z++) {
+    for (int i = 0; rr_romzip_missing(rom_dir) && rom_given(i, path, sizeof path); i++) {      /* the player's own, read where they are */
+        found++; printf("Unpacking ROMs from %s into %s ...\n", path, rom_dir); rr_romzip_extract(path, rom_dir, err, errlen);
+    }
+    for (int z = 0; z < 2 && rr_romzip_missing(rom_dir); z++) {
         if (!find_zip(zips[z], exe_dir, path, sizeof path)) continue;
         found++;
         printf("Unpacking ROMs from %s into %s ...\n", path, rom_dir);
@@ -199,6 +203,8 @@ bool rr_romzip_autosetup(const char *rom_dir, const char *exe_dir, char *err, si
     }
     const char *miss = rr_romzip_missing(rom_dir);
     if (!miss) { printf("ROMs unpacked.\n"); return true; }
+    FILE *rep = rom_report();
+    if (rep) { for (int i = 0; i < NROMS; i++) { snprintf(path, sizeof path, "%s/%s", rom_dir, k_roms[i].name); if (!k_roms[i].opt && file_size(path) != (long)k_roms[i].size) fprintf(rep, "%s\n", k_roms[i].name); } rom_report_end(rep); }
     if (!found) snprintf(err, errlen, "no raverace.zip / namcoc74.zip found");
     else snprintf(err, errlen, "still missing %s -- raverace.zip and namcoc74.zip (the MAME sets) are both needed", miss);
     return false;
