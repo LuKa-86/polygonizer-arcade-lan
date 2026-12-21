@@ -196,6 +196,7 @@ static const ss22_input_game rr_input = {
 };
 
 const s23_game_t s23_game = {
+    .normal_signed = 1,                           /* the light on rounded surfaces (s23_game.h) */
     .title = "Rapid River", .tag = "rapidrvr", .window_title = "Rapid River", .mame_set = "rapidrvr",
     .zip_help = "MAME's rapidrvr.zip (Rapid River, RD3 Ver. C) and namco_asca1.zip",
     .zips = zips, .nzips = 2, .chips = chips, .nchips = (int)(sizeof chips / sizeof chips[0]),

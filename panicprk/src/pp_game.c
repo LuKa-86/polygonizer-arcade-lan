@@ -285,6 +285,7 @@ static void pp_menu_pages(void) { eng_ui_add_page(&pp_opt_page); }
 static int pp_wide_stretch(int model) { return model == 2457 || (model >= 1541 && model <= 1548); }
 
 const s23_game_t s23_game = {
+    .normal_signed = 1,                           /* the light on rounded surfaces (s23_game.h) */
     .title = "Panic Park", .tag = "panicprk", .window_title = "Panic Park", .mame_set = "panicprk",
     .zip_help = "MAME's panicprk.zip (Panic Park, World PNP2 Ver. A) and namco_asca3a.zip",
     .zips = zips, .nzips = 2, .chips = chips, .nchips = (int)(sizeof chips / sizeof chips[0]),

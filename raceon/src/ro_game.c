@@ -368,6 +368,7 @@ static const eng_ui_page namcam_page = { NULL, 540, 150, 26, nc_rows, NULL, NULL
 static void ro_menu_pages(void) { if (eng_cfg_int("seethrough_checker", 0)) s23_stencil_checker = 1; eng_ui_add_page(&namcam_page); }
 
 const s23_game_t s23_game = {
+    .normal_signed = 1,                           /* the light on rounded surfaces (s23_game.h) */
     .title = "Race On!", .tag = "raceon", .window_title = "Race On!", .mame_set = "raceon",
     .zip_help = "MAME's raceon.zip (Race On!, World, RO2 Ver. A) and namco_asca5.zip",
     .zips = zips, .nzips = (int)(sizeof zips / sizeof zips[0]), .chips = chips, .nchips = (int)(sizeof chips / sizeof chips[0]),

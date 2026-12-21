@@ -551,6 +551,7 @@ static void gw_list_hook(void *lv)
 
 extern const s23_link_ops gw_link_ops;
 const s23_game_t s23_game = {
+    .normal_signed = 1,                           /* the light on rounded surfaces (s23_game.h) */
     .gun_x0 = 0, .gun_xw = 0x3FF, .gun_y0 = 0, .gun_yh = 0x3FF,   /* the aim drives the gun's turn (above) */
     .title = "Gunmen Wars", .tag = "gunwars", .window_title = "Gunmen Wars", .mame_set = GW_SETNAME,
     .zip_help = GW_ZIP_HELP,

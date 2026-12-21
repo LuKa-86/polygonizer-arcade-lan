@@ -116,6 +116,7 @@ extern const s23_link_ops ff_link_ops;            /* the cabinet link: up to 4 c
 static void mx_menu_pages(void) { eng_ui_add_page(&ff_link_page); }
 
 const s23_game_t s23_game = {
+    .normal_signed = 1,                           /* the light on rounded surfaces (s23_game.h) */
     .title = "Motocross Go!", .tag = "motoxgo", .window_title = "Motocross Go!", .mame_set = "motoxgo",
     .io_asca3 = 1,                                /* the JVS board an ASCA-3 (MAME namco_asca_3a_device = namco_asca_3_device + its ROM) */
     .zip_help = "MAME's motoxgo.zip (Motocross Go!, World, MG3 Ver. A) and namco_asca3a.zip",

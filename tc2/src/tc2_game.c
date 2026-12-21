@@ -48,6 +48,7 @@ static int rom_io(const char *dir, uint8_t *dst, size_t n)
 }
 
 const s23_game_t s23_game = {
+    .normal_signed = 1,                           /* the light on rounded surfaces (s23_game.h) */
     .title = "Time Crisis 2", .tag = "tc2", .window_title = "Time Crisis II", .mame_set = "timecrs2",
     .speech_voices = 0x80000000u,                 /* voice 31: every call-out (banks 0x94-0xB8, full volume on all four outputs) */
     .zip_help = "MAME's timecrs2.zip (Time Crisis II, US TSS3 Ver. B)",

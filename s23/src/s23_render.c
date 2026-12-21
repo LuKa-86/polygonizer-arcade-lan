@@ -111,9 +111,13 @@ static s23_built *BLD;                                 /* the frame being built 
 #define GFX (BLD->fx)
 
 static int32_t s24(uint32_t v) { return (v & 0x800000) ? (int32_t)(v | 0xFF000000u) : (int32_t)(v & 0xFFFFFF); }
-static int32_t s10(uint32_t v) { if (s23_game.normal_signed) return (v & 0x200) ? (int32_t)(v & 0x3FF) - 1024 : (int32_t)(v & 0x1FF);   /* (s23_game.h) */
-    return (v & 0x200) ? (int32_t)((0x3FF - (v & 0x3FF)) | 0xFFFFFE00u) : (int32_t)(v & 0x1FF); }
-
+static int32_t s10_signed(uint32_t v) { return (v & 0x200) ? (int32_t)(v & 0x3FF) - 1024 : (int32_t)(v & 0x1FF); }
+static int32_t s10_mame(uint32_t v) { return (v & 0x200) ? (int32_t)((0x3FF - (v & 0x3FF)) | 0xFFFFFE00u) : (int32_t)(v & 0x1FF); }
+static int32_t s10(uint32_t v)                         /* (s23_game.h normal_signed); $S23_NSIGNED=0/1: tests */
+{
+    static int m = -1; if (m < 0) { S23_SS_ENV(m); const char *e = getenv("S23_NSIGNED"); m = e ? atoi(e) : s23_game.normal_signed; }
+    return m ? s10_signed(v) : s10_mame(v);
+}
 static void transform(const s23_render_entry *e, int32_t xi, int32_t yi, int32_t zi, float *x, float *y, float *z)
 {
     int16_t m[9]; memcpy(m, e->m, sizeof m);
@@ -447,8 +451,8 @@ static void render_model(const s23_render_entry *e)
                 float nrx, nry, nrz, cx, cy, cz;
                 matrot(e, nx, ny, nz, &nrx, &nry, &nrz);
                 float len = sqrtf(nrx * nrx + nry * nry + nrz * nrz);
-                if (s23_game.lit_raw_normal) {             /* the normal's own length is the brightness, 511 = 1 (include/s23_game.h) */
-                    const float ml = sqrtf((float)(nx * nx + ny * ny + nz * nz)) / 511.0f;
+                if (s23_game.lit_raw_normal) {             /* the normal's own length is the brightness, 255 = 1 (include/s23_game.h) */
+                    const float ml = sqrtf((float)(nx * nx + ny * ny + nz * nz)) / 255.0f;
                     if (len != 0) { nrx *= ml / len; nry *= ml / len; nrz *= ml / len; }
                 } else if (len != 0) { nrx /= len; nry /= len; nrz /= len; }
                 matrot(e, e->light_vector[0], e->light_vector[1], e->light_vector[2], &cx, &cy, &cz);

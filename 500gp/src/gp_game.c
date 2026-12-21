@@ -384,6 +384,7 @@ static const ss22_input_game gp_input = {
 };
 
 const s23_game_t s23_game = {
+    .normal_signed = 1,                           /* the light on rounded surfaces (s23_game.h) */
     .title = "500 GP", .tag = "500gp", .window_title = "500 GP", .mame_set = "500gp",
     .zip_help = "MAME's 500gp.zip (500 GP, US, 5GP3 Ver. C), plus namco_fca10.zip if your MAME set has one (current sets keep the I/O board ROM there)",
     .zips = zips, .nzips = (int)(sizeof zips / sizeof zips[0]), .chips = chips, .nchips = (int)(sizeof chips / sizeof chips[0]),

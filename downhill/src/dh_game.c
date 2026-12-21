@@ -370,6 +370,7 @@ extern const s23_link_ops ff_link_ops;            /* the cabinet link: up to 4 c
 static void dh_menu_pages(void) { eng_ui_add_page(&ff_link_page); }
 
 const s23_game_t s23_game = {
+    .normal_signed = 1,                           /* the light on rounded surfaces (s23_game.h) */
     .link = &ff_link_ops, .menu_pages = dh_menu_pages,   /* linked: up to 4 cabinets on the C422 ring (each its own PCB ID,
                                                    * GAME OPTIONS, RAM 0x8037DD62); its Network page */
     .title = "Downhill Bikers", .tag = "downhill", .window_title = "Downhill Bikers", .mame_set = "downhillu",

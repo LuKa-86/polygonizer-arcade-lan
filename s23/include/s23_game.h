@@ -48,10 +48,12 @@ typedef struct {
     int normal_signed;                            /* 1 = a vertex normal's three 10-bit parts are plain SIGNED numbers. MAME turns the negative ones round
                                                    * (-1 read as -512): every normal with a negative part pointed the wrong way and the light broke at each
                                                    * joint of Final Furlong 2's after-race horse (the user, 2026-12-18). The ROM proves it: read signed, all
-                                                   * its normals are 255 long; read MAME's way, 255 to 765. Other games: not checked yet */
-    int lit_raw_normal;                           /* 1 = a light-mode-3 normal is NOT normalised: its length is the brightness, 511 = 1 (MAME normalises it).
+                                                   * its normals are 255 long; read MAME's way, 255 to 765. Checked 2026-12-18: the same in every System 23 game that
+                                                   * lights this way; Final Furlong's demo does not, so it is left off there */
+    int lit_raw_normal;                           /* 1 = a light-mode-3 normal is NOT normalised: its length is the brightness, 255 = 1 (MAME normalises it).
                                                    * Panic Park's stages bake their light into it: Electric Panic's wall panels carry normals 12 long (dark)
-                                                   * and 128 / 256 long where the current runs (lit), as the arcade shows them; the characters' are ~511 */
+                                                   * and 128 / 256 long where the current runs (lit), as the arcade shows them; the characters' are 255. (It was 511 = 1
+                                                   * while the normals were read MAME's way, normal_signed) */
     int uv_edge;                                  /* 1 = model polygons sample their texture range as written (no +0.5 texel, MAME's): Angler King's water seams */
     const char *subtitles;                        /* NULL, or the English subtitle table beside the game (src/s23_subs.c): Angler King's captions are pictures */
     int io_asca3;                                 /* 1 = the I/O board is an ASCA-3 / FCA-1 (Angler King: switches 0x6000-3, outputs 0x6004/5, rotary 0x6006/7) */
