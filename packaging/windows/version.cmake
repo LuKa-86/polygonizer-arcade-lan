@@ -4,7 +4,7 @@
 # including folder, each of its programs gets a generated .rc. Raise POLYGONIZER_VERSION with each release.
 if(WIN32 AND NOT POLYGONIZER_VERSION_INFO)
   set(POLYGONIZER_VERSION_INFO 1)
-  set(POLYGONIZER_VERSION 0.14.0)
+  set(POLYGONIZER_VERSION 0.15.0)
   enable_language(RC)
   # REPRODUCIBLE programs: no link-time stamp, so a version of a game is the same file every build -- once an antivirus has cleared
   # it (a false-positive report, its cloud check), every copy stays cleared, instead of each build being a new, unknown file
