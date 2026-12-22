@@ -540,10 +540,8 @@ of `gunwars.cfg`); the game's **Network** page in its Esc menu edits them. The l
 <details>
 <summary><b>Show the version history</b></summary>
 
-- **0.16.0** (December 2026): RecompLauncher can change the screen mode and the graphics settings on each game's page. Ridge Racer reports
-  achievements to it (starting, finishing and winning races, and beating the Time Trial record in the ROMs). Aqua Jet no longer crashes on
-  the name entry screen after a race, and other parts of Aqua Jet, Air Combat 22, Alpine Racer, Alpine Racer 2 and Driver's Eyes that would
-  have crashed when reached now work.
+- **0.16.0** (December 2026): RecompLauncher can change each game's screen mode and graphics settings. Achievements support for Ridge Racer;
+  more games will be added soon. Crash fixes in Aqua Jet, Air Combat 22, Alpine Racer, Alpine Racer 2 and Driver's Eyes.
 - **0.15.0** (December 2026): one new in-game menu for every game: large rows, a line that says what each setting does, keys, pad and
   mouse, sharp on 4K, and never relying on colour alone. The games read your ROMs **from the folder you keep them in**, nothing copied, and
   a missing or wrong file is named on a clear screen. Graphics settings for all games at once. The light on rounded surfaces corrected in
