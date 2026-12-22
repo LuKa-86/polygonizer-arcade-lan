@@ -3,9 +3,8 @@ POLYGONIZER ON LINUX AND macOS
 
 This is the same package as the Windows one: the launcher (Polygonizer), every game in
 games/<Game>/, and READ ME.txt for the games, their keys and the ROM zips each one needs.
-The Linux and macOS builds are NEW in this release and have been built on
-GitHub's build machines only, not yet played on real Linux or Mac hardware. Reports welcome
-on the project's GitHub issues page.
+The Linux programs are built on GitHub's machines and tried on Ubuntu 26.04 in a virtual
+machine, so not with every graphics card, sound system or pad.
 
 What is different from Windows
 ------------------------------
@@ -17,10 +16,11 @@ What is different from Windows
 
 Linux
 -----
-1. Install SDL2 once:
-       Debian / Ubuntu / Mint:  sudo apt install libsdl2-2.0-0
-       Fedora:                  sudo dnf install SDL2
-       Arch / SteamOS desktop:  sudo pacman -S sdl2
+1. Install SDL2 and the OpenGL library once (many desktops already have both):
+       Debian / Ubuntu / Mint:  sudo apt install libsdl2-2.0-0 libopengl0
+       Fedora:                  sudo dnf install SDL2 libglvnd-opengl
+       Arch / SteamOS desktop:  sudo pacman -S sdl2 libglvnd
+   A game that says "libOpenGL.so.0: cannot open shared object file" needs the second one.
 2. Put each game's MAME zips in games/<Game>/roms (see READ ME.txt).
 3. Start the launcher:  ./Polygonizer   (or double-click it in your file manager).
 Built on Ubuntu 22.04 for 64-bit PCs (x86_64); any newer distribution should run it.

@@ -74,7 +74,7 @@ each with the launcher and every game.
 | System | Package | Notes |
 |---|---|---|
 | **Windows** 10 / 11, 64-bit | `Polygonizer-<version>-windows-x64.zip` | The tested one: what runs in the cabinets |
-| **Linux**, 64-bit PC | `Polygonizer-<version>-linux-x86_64.tar.gz` | New: needs SDL2 (`sudo apt install libsdl2-2.0-0`) |
+| **Linux**, 64-bit PC | `Polygonizer-<version>-linux-x86_64.tar.gz` | Needs SDL2 and OpenGL (`sudo apt install libsdl2-2.0-0 libopengl0`) |
 
 Unpack it, put each game's MAME ROM zips in `games/<Game>/roms` (the package's `READ ME.txt` lists them), and start
 `Polygonizer`. The Linux package is built on GitHub's own build machines and has not yet been played on
