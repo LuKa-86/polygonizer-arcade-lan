@@ -540,6 +540,10 @@ of `gunwars.cfg`); the game's **Network** page in its Esc menu edits them. The l
 <details>
 <summary><b>Show the version history</b></summary>
 
+- **0.16.0** (December 2026): RecompLauncher can change the screen mode and the graphics settings on each game's page. Ridge Racer reports
+  achievements to it (starting, finishing and winning races, and beating the Time Trial record in the ROMs). Aqua Jet no longer crashes on
+  the name entry screen after a race, and other parts of Aqua Jet, Air Combat 22, Alpine Racer, Alpine Racer 2 and Driver's Eyes that would
+  have crashed when reached now work.
 - **0.15.0** (December 2026): one new in-game menu for every game: large rows, a line that says what each setting does, keys, pad and
   mouse, sharp on 4K, and never relying on colour alone. The games read your ROMs **from the folder you keep them in**, nothing copied, and
   a missing or wrong file is named on a clear screen. Graphics settings for all games at once. The light on rounded surfaces corrected in
@@ -621,7 +625,7 @@ Every game lives in its own folder named after its MAME set, with its own build 
 | `packaging/` | What goes in the download: the READ MEs, firewall helper, LAN test, Linux desktop files |
 | `docs/` | The [player's guide](docs/GUIDE.md), link details, ROM lists, pictures for this page |
 | `server/` | The original project's online-play server (not needed for cabinets or LAN play) |
-| `third_party/` | Nuklear, the small library that draws the menus |
+| `third_party/` | Nuklear, the small library that draws the menus, and the Recomp Achievements library |
 | `build.sh`, `build-windows.sh`, `install-deps.sh`, `launch.sh` | The original project's build and start scripts for Prop Cycle |
 
 </details>
