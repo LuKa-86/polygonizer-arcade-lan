@@ -17,6 +17,7 @@ How the memory is found: a scripted run (coin, controls held), RAM snapshots eve
 - **The course and class**: one run for each choice, then the byte that differs.
 - **The demo** may race whole laps by itself (Ace Driver): events count only after the select screens.
 
+The Super System 22 races share `engine/eng_achieve.h` (state, position, speed); the addresses are in each game's `*_game.c`.
 The racing games on the Ridge Racer engine share `raverace/include/rr_achieve.h`; each game's addresses are beside its `achieve` function.
 
 ## Engines
@@ -24,7 +25,7 @@ The racing games on the Ridge Racer engine share `raverace/include/rr_achieve.h`
 | Engine | Games | Hook |
 |---|---|---|
 | Ridge Racer engine (`raverace/src`) | Ridge Racer, Ridge Racer 2, Rave Racer, Ace Driver, Victory Lap, Cyber Commando | **Done** |
-| System 22 / Super System 22 (`engine/ss22_*`) | Air Combat 22, Alpine Racer 1/2, Alpine Surfer, Aqua Jet, Armadillo Racing, Cyber Cycles, Dirt Dash, Time Crisis, Tokyo Wars | Not yet |
+| System 22 / Super System 22 (`engine/ss22_*`) | Air Combat 22, Alpine Racer 1/2, Alpine Surfer, Aqua Jet, Armadillo Racing, Cyber Cycles, Dirt Dash, Time Crisis, Tokyo Wars | **Done** |
 | Prop Cycle (`src/`) | Prop Cycle | Not yet |
 | System 21 | Air Combat, Cyber Sled, Driver's Eyes, Solvalou, Starblade, Winning Run (all three) | Not yet |
 | System 23 / Gorgon (`s23/`) | 500 GP, Angler King, Crisis Zone, Downhill Bikers, Final Furlong 1/2, Gunmen Wars, Motocross Go!, Panic Park, Race On!, Rapid River, Time Crisis II | Not yet |
@@ -39,16 +40,16 @@ The racing games on the Ridge Racer engine share `raverace/include/rr_achieve.h`
 | Ace Driver | RR | **Done, tested**: start, finish, 250 km/h, win, a win in Beginner / Expert | Put the list on the List Builder |
 | Ace Driver: Victory Lap | RR | **Done, tested**: start, finish, 250 km/h, win, a win on each course and in each class | Put the list on the List Builder |
 | Cyber Commando | RR | Not started | Not a race: stage clears, finishing the game |
-| Cyber Cycles | SS22 | Not started | Engine hook first |
-| Dirt Dash | SS22 | Not started | Engine hook first |
-| Armadillo Racing | SS22 | Not started | Engine hook first |
-| Alpine Racer | SS22 | Not started | Engine hook first |
-| Alpine Racer 2 | SS22 | Not started | Engine hook first |
-| Alpine Surfer | SS22 | Not started | Engine hook first |
-| Aqua Jet | SS22 | Not started | Engine hook first |
-| Air Combat 22 | SS22 | Not started | Engine hook first (missions, not races) |
-| Time Crisis | SS22 | Not started | Engine hook first (stages, not races) |
-| Tokyo Wars | SS22 | Not started | Engine hook first (battles, not races) |
+| Cyber Cycles | SS22 | Start, finish and 200 km/h **done, tested**. No win yet | The position is not found (`0xE11EE0`, `0xE11EE2`, `0xE11E58` are not it): needs a recorded race with real overtakes |
+| Dirt Dash | SS22 | Countdown (`0xE0A808`, `0xE02048`) and race time (`0xE0A852`) found | The finish and the position: needs a recorded race that reaches the finish |
+| Armadillo Racing | SS22 | **Done, tested**: start, finish, win (seen by ending the race early in 1st place) | Put the list on the List Builder |
+| Alpine Racer | SS22 | Countdown (`0xE0013C`) and time-up (`0xE00140`) found | The finish and the position: needs a recorded run that reaches the finish |
+| Alpine Racer 2 | SS22 | Start and finish **done, tested**. The win is in, but not seen yet: the game works the place out again at the line | A run really won |
+| Alpine Surfer | SS22 | **Done, tested**: start, finish. No rivals, so no win | Put the list on the List Builder |
+| Aqua Jet | SS22 | **Done, tested**: start, finish, win (seen by changing the position) | Put the list on the List Builder |
+| Air Combat 22 | SS22 | Not started | Its events (missions, not races) |
+| Time Crisis | SS22 | Not started | Its events (stages, not races) |
+| Tokyo Wars | SS22 | Not started | Its events (battles, not races) |
 | Prop Cycle | Prop Cycle | Not started | Engine hook first |
 | Winning Run | S21 | Not started | Engine hook first |
 | Winning Run Suzuka Grand Prix | S21 | Not started | Engine hook first |

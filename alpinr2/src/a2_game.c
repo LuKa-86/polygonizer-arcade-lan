@@ -176,7 +176,20 @@ static void a2_link_report(char *buf, int n)
  * are the HUD's banners and letters (REAR, the digits, CHECKPOINT, TIME EXTENDED). The Display menu's "Effects" option smooths exactly these. */
 static const int fx_tiles[][2] = { { 1, 1 }, { 8, 303 } };
 
+/* RECOMP ACHIEVEMENTS (found 2026-12-22; docs/achievements-checklist.md): 0xE188F2 is 2 on the slope, 3 over the finish line, 4 when the time is
+ * up; 0xE18952 the position on the screen (0xE188F4, the same number until someone is overtaken, is how many skiers there are). The demo skis with
+ * 2 as well, so a race counts only after the select screens (0xE188F0 = 4 the skier, 6 the mode, 8 the course; the demo goes straight to 10) */
+#include "eng_achieve.h"
+static void a2_achieve(void)
+{
+    static bool player;
+    const uint32_t s = rr_read(0xE188F2, 2), scr = rr_read(0xE188F0, 2);
+    if (scr == 4 || scr == 6 || scr == 8) player = true;
+    if (!s && scr != 10 && scr < 4) player = false;
+    eng_ach_race(!player ? ENG_ACH_NONE : s == 2 ? ENG_ACH_RACING : s == 3 ? ENG_ACH_FINISHED : s == 4 ? ENG_ACH_OVER : ENG_ACH_NONE, (int)rr_read(0xE18952, 2), "On the slopes");
+}
 static const ss22_game game = {
+    .ach_id = "alpinr2", .achieve = a2_achieve,
     .name = "Alpine Racer 2", .tag = "A2", .lname = "a2", .logname = "alpinr2.log", .zip = "alpinr2a.zip",
     .more_zips = (const char *const[]){ "alpinr2b.zip", NULL },      /* a split MAME set keeps the shared chips in the parent (Ver.B) zip */
     .board = &a2_board,

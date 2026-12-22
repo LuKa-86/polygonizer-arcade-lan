@@ -178,7 +178,15 @@ static void af_adc(uint16_t *adc)
  * every sprite of an autoplay run against the sprite ROM's pictures. */
 static const int fx_tiles[][2] = { { 1, 221 }, { 65535, 65535 } };
 
+/* RECOMP ACHIEVEMENTS (found 2026-12-22; docs/achievements-checklist.md): 0xE168D4 is 0x11 on the slope and 0x13 at the goal */
+#include "eng_achieve.h"
+static void af_achieve(void)
+{
+    const uint32_t s = rr_read(0xE168D4, 2);
+    eng_ach_race(s == 0x11 ? ENG_ACH_RACING : s == 0x13 ? ENG_ACH_FINISHED : ENG_ACH_NONE, 0, "Riding");
+}
 static const ss22_game game = {
+    .ach_id = "alpines", .achieve = af_achieve,
     .name = "Alpine Surfer", .tag = "AF", .lname = "af", .logname = "alpines.log", .zip = "alpines.zip",
     .board = &af_board,
     .dsp = { { {"af1ptrl0.18k", "af1ptrl1.16k"}, {"af1ptrm0.18j", "af1ptrm1.16j"}, {"af1ptru0.18f", "af1ptru1.16f"} }, 2, af_c25_exec },

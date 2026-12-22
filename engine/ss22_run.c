@@ -37,7 +37,10 @@
 #include "audio_out.h"
 #include "win_gpu.h"          /* Windows: run on the discrete GPU of a two-GPU laptop (Optimus / PowerXpress) */
 
+#include "rl_achievements.h"
+#include "eng_poke.h"
 const ss22_game *g_ss22_game;
+static bool ach_on;                                       /* Recomp Achievements: this run reports to RecompLauncher (ss22_game.achieve) */
 static char **g_argv;
 
 /* ENG_FTIME=1: per-frame wall-clock split, printed every 60 frames --
@@ -391,6 +394,7 @@ static void ss22_after_load(void)
     void tex_bake_drop_all(void); void fog_invalidate(void);
     if (video_on) tex_bake_drop_all();
     fog_invalidate();
+    if (ach_on) rl_ach_save_loaded();                     /* unlocks right after a load count as Casual, not Ranked */
 }
 void rr_shadow_prune(void);
 void rr_tick(void)
@@ -435,12 +439,14 @@ void rr_tick(void)
         ft_prev = t0;
     }
     rr_frame++;
+    if (ach_on) { g_ss22_game->achieve(); rl_ach_frame(); }
     link_host_frame(rr_frame, !ss22_host_active());
     if (g_ss22_link_on) ss22_link_frame(rr_frame);        /* --link: this frame's payload out, the predecessor's in */
 #ifdef RR_TRACE
     if (pc_ring_frame >= 0 && (rr_frame == (uint32_t)pc_ring_frame || (pc_ring_frame > 0 && rr_frame > (uint32_t)pc_ring_frame && rr_frame % 300 == 0))) pc_ring_report();
 #endif
     update_inputs();
+    eng_poke_frame(rr_frame, rr_write);                   /* RR_POKE, a test switch */
     if (rr_frame % 120 == 0) ss22_eeprom_save();
     if (dump_every && rr_frame % dump_every == 0) dump_state();
     sweep_tick();
@@ -461,6 +467,7 @@ void rr_tick(void)
         }
         if (ss22_host_active() && !ss22_host_frame()) {
             const bool restart = ss22_host_restart_requested();       /* File > Restart: power-cycle the cabinet */
+            if (ach_on) rl_ach_shutdown();
             ss22_eeprom_save(); ss22_snd_close(); ss22_out_close(); ss22_input_close(); ss22_host_close(); fprintf(stderr, "[%s] quit at frame %u\n", g_ss22_game->tag, rr_frame);
 #ifndef _WIN32
             if (restart) { fflush(NULL); execv("/proc/self/exe", g_argv); perror("restart"); }
@@ -678,6 +685,10 @@ int ss22_main(int argc, char **argv, const ss22_game *g)
         if (!video_on) { fprintf(stderr, "[%s] no picture: video could not start\n", g->tag); if (win_scale) return start_failed("the video (OpenGL window) could not start"); }
     }
     if (g_link_mute) eng_audio_set_volume(0);
+    if (g->achieve && (!rep_f || getenv("RL_ACH_TEST")) && (!link_host_on() || link_host_id() == 0)) {   /* not a replay; linked, the first cabinet reports */
+        rl_ach_set_info(g->ach_id, POLYGONIZER_VERSION_STR);
+        ach_on = rl_ach_init("", NULL, NULL) != 0 || getenv("RL_ACH_TEST");
+    }
     { extern void (*eng_ui_state_save)(void), (*eng_ui_state_load)(void); void eng_ss_ui_save(void), eng_ss_ui_load(void); int eng_ss_supported(void);
       extern void (*eng_ss_hint)(const char *, int), (*eng_ss_after_load)(void); eng_ss_hint = eng_ui_set_hint; eng_ss_after_load = ss22_after_load;
       if (win_scale && eng_ss_supported() && !link_host_on() && !g_ss22_link_on) { eng_ui_state_save = eng_ss_ui_save; eng_ui_state_load = eng_ss_ui_load; } }   /* save states: not while linked */
@@ -695,6 +706,7 @@ int ss22_main(int argc, char **argv, const ss22_game *g)
       void eng_ss_keep(void *, size_t);                   /* this run's own switches: a load leaves them (the picture on, the window, tests) */
       eng_ss_keep(&video_on, sizeof video_on); eng_ss_keep(&win_scale, sizeof win_scale); eng_ss_keep(&win_full, sizeof win_full);
       eng_ss_keep(&shot_every, sizeof shot_every); eng_ss_keep(&max_frames, sizeof max_frames); eng_ss_keep(&dump_every, sizeof dump_every);
+      eng_ss_keep(&ach_on, sizeof ach_on);
       eng_ss_keep(&autoplay, sizeof autoplay); eng_ss_keep(&npress, sizeof npress);
       eng_ss_jb_set = 1; }
     g->entry();                                         /* entry_reset: never returns */

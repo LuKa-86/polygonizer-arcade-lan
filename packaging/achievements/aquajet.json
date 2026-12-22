@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "game": "aquajet",
+  "source": "events",
+  "versions": ">=0.17.0",
+  "achievements": [
+    {"id": 1, "title": "Making Waves", "description": "Start a race", "points": 5, "type": "progression", "event": "race_start"},
+    {"id": 2, "title": "Back to the Beach", "description": "Finish a race before the time runs out", "points": 20, "type": "progression", "event": "finish"},
+    {"id": 3, "title": "Ruler of the Waves", "description": "Win a race", "points": 40, "type": "win", "event": "win"}
+  ]
+}

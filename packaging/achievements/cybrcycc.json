@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "game": "cybrcycc",
+  "source": "events",
+  "versions": ">=0.17.0",
+  "achievements": [
+    {"id": 1, "title": "Kick Start", "description": "Start a race", "points": 5, "type": "progression", "event": "race_start"},
+    {"id": 2, "title": "Chequered Flag", "description": "Finish a race before the time runs out", "points": 20, "type": "progression", "event": "finish"},
+    {"id": 3, "title": "Full Throttle", "description": "Reach 200 km/h", "points": 10, "event": "speed_200"}
+  ]
+}

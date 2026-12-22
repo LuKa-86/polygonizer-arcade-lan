@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "game": "alpinr2",
+  "source": "events",
+  "versions": ">=0.17.0",
+  "achievements": [
+    {"id": 1, "title": "Out of the Gate", "description": "Start a run", "points": 5, "type": "progression", "event": "race_start"},
+    {"id": 2, "title": "Bottom of the Hill", "description": "Reach the finish line before the time runs out", "points": 20, "type": "progression", "event": "finish"},
+    {"id": 3, "title": "Gold Medal", "description": "Finish first", "points": 40, "type": "win", "event": "win"}
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "format": 1,
+  "game": "alpines",
+  "source": "events",
+  "versions": ">=0.17.0",
+  "achievements": [
+    {"id": 1, "title": "Strapped In", "description": "Start a ride", "points": 5, "type": "progression", "event": "race_start"},
+    {"id": 2, "title": "Down in One Piece", "description": "Reach the goal before the time runs out", "points": 30, "type": "progression", "event": "finish"}
+  ]
+}

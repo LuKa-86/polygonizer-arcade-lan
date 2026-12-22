@@ -129,6 +129,8 @@ typedef struct ss22_game {
     int  pdp_in_list;                        /* 1: a display-list record with code 0xFFF8 is a PDP command block (MAME simulate_slavedsp,
                                               * NAMCOS22_ALPINE_RACER_2: the title's spinning ice logo is written into point RAM on the fly) */
     void (*link_id_written)(void);          /* our fork: after link play wrote link_id_byte -- a game whose settings carry a checksum puts it right (Armadillo Racing); NULL = none */
+    const char *ach_id; void (*achieve)(void);   /* RECOMP ACHIEVEMENTS (RecompLauncher): once a frame, read the game's RAM and fire its events (rl_ach_event,
+                                                  * rl_ach_presence); the id is the game's in recomplauncher.json. NULL = none */
 } ss22_game;
 
 /* Run the game's start script NAME (ss22_game.start) from now: its frame n counts from this call. The Esc menu's way to --stage. */

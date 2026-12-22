@@ -156,7 +156,17 @@ static const int fx_tiles[][2] = { { 1, 800 }, { 1346, 3585 } };
  * pieces are continued, mirrored, out to a wider picture's edges (engine/ss22_gl.c, edge_fill) instead of stopping at the 4:3 lines. */
 static const int edge_tiles[][2] = { { 1, 800 } };
 
+/* RECOMP ACHIEVEMENTS (found 2026-12-22; docs/achievements-checklist.md): 0xE0D8C8 is 1 in the race and 2 over the finish line; 0xE0D85A
+ * goes 3, 4, 7 when the time is up (6 at the finish); 0xE0D8C6 the
+ * position on the screen */
+#include "eng_achieve.h"
+static void aj_achieve(void)
+{
+    const uint32_t s = rr_read(0xE0D8C8, 2), e = rr_read(0xE0D85A, 2);
+    eng_ach_race(s == 1 ? (e == 3 || e == 4 || e == 7 ? ENG_ACH_OVER : ENG_ACH_RACING) : s == 2 ? ENG_ACH_FINISHED : ENG_ACH_NONE, (int)rr_read(0xE0D8C6, 2), "Racing");
+}
 static const ss22_game game = {
+    .ach_id = "aquajet", .achieve = aj_achieve,
     .name = "Aqua Jet", .tag = "AJ", .lname = "aj", .logname = "aquajet.log", .zip = "aquajet.zip",
     .board = &aj_board,
     .dsp = { { {"aj1ptrl0.18k", "aj1ptrl1.16k", "aj1ptrl2.15k", "aj1ptrl3.14k"},

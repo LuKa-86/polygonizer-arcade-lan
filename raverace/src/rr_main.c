@@ -71,6 +71,7 @@ static bool gl_ok;                             /* a GL context and the video ROM
 #include "rr_ui.h"
 #include "win_gpu.h"          /* Windows: run on the discrete GPU of a two-GPU laptop (Optimus / PowerXpress) */
 #include "rl_achievements.h"  /* Recomp Achievements (third_party/rl_achievements): a game with rr_game_t.achieve reports to RecompLauncher */
+#include "../../engine/eng_poke.h"
 static bool ach_on;           /* started by RecompLauncher (RL_SESSION, or RL_ACH_TEST), this game has achievements, not a replay, not a second cabinet */
 static FILE *perflog;                         /* RR_PERFLOG=<file>: one line per frame -- see the perf block */
 static double perflog_texels;
@@ -377,12 +378,7 @@ void rr_tick(void)
     { static int nv = -1; static uint32_t vf[16];          /* RR_TEST_VIEW=f1,f2,...: press VIEW CHANGE (active low 0x0040) for 30 frames at each */
       if (nv < 0) { nv = 0; const char *e = getenv("RR_TEST_VIEW"); while (e && *e && nv < 16) { char *q; const unsigned long v = strtoul(e, &q, 0); if (q == e) break; vf[nv++] = (uint32_t)v; e = q; if (*e == ',') e++; else break; } }
       for (int i = 0; i < nv; i++) { if (frame == vf[i]) g_hw.inputs &= (uint16_t)~0x0040; if (frame == vf[i] + 30) g_hw.inputs |= 0x0040; } }
-    { static int np = -1; static uint32_t pf[16], pt[16], pa[16], pv[16]; static int ps[16];   /* RR_POKE=from[-to]:addr:size:value,...: a test switch, written at every frame in [from, to] */
-      if (np < 0) { np = 0; const char *e = getenv("RR_POKE");
-          while (e && *e && np < 16) { char *q; pf[np] = (uint32_t)strtoul(e, &q, 0); pt[np] = *q == '-' ? (uint32_t)strtoul(q + 1, &q, 0) : 0xFFFFFFFFu;
-              unsigned a, v; int s, n = 0; if (sscanf(q, ":%x:%d:%x%n", &a, &s, &v, &n) != 3 || !n) break;
-              pa[np] = a; ps[np] = s; pv[np] = v; np++; e = q + n; if (*e == ',') e++; else break; } }
-      for (int i = 0; i < np; i++) if (frame >= pf[i] && frame <= pt[i]) rr_write(pa[i], ps[i], pv[i]); }
+    eng_poke_frame(frame, rr_write);                /* RR_POKE, a test switch (engine/eng_poke.h) */
     { static int on = -1; static unsigned ba, bmax, bstep; static uint32_t v;   /* RR_BOOST=<speed word>:<top>:<step> (hex; a test switch): the car's own speed climbs to <top> while
                                                                                 * the accelerator is held and the brake is not, once it is rolling: a race won quickly by hand */
       if (on < 0) { const char *e = getenv("RR_BOOST"); on = e && sscanf(e, "%x:%x:%x", &ba, &bmax, &bstep) == 3; }

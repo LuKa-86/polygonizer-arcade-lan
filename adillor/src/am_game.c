@@ -168,7 +168,16 @@ static int am_link_game_id(void) { return (int)(rr_read(0xE00180u, 2) & 3); }
  * option smooths exactly these. (The red / white impact star is not a sprite of this layer.) */
 static const int fx_tiles[][2] = { { 3484, 4095 } };
 
+/* RECOMP ACHIEVEMENTS (found 2026-12-22; docs/achievements-checklist.md): 0xE03410 is the lap, 0 before the start; 0xE03562 is 1 once the race has
+ * ended, by the finish or by the time (0xE03560, frames left); 0xE03420 the place, 0 = first */
+#include "eng_achieve.h"
+static void am_achieve(void)
+{
+    eng_ach_race(rr_read(0xE03562, 2) ? (rr_read(0xE03560, 2) ? ENG_ACH_FINISHED : ENG_ACH_OVER) : rr_read(0xE03410, 2) ? ENG_ACH_RACING : ENG_ACH_NONE,
+                 (int)rr_read(0xE03420, 2) + 1, "Racing");
+}
 static const ss22_game game = {
+    .ach_id = "adillor", .achieve = am_achieve,
     .name = "Armadillo Racing", .tag = "AM", .lname = "am", .logname = "adillor.log", .zip = "adillor.zip",
     .out_gain = 2.4,                         /* not measured for this game yet (Dirt Dash 2.4, Tokyo Wars 1.4) */
     .board = &am_board,
