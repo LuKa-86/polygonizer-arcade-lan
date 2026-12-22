@@ -149,6 +149,21 @@ static const rr_cam_word_t r2_cam_restore[] = { { 0x10008570, 0 }, { 0x10008574,
 static bool r2_racing(void) { return (g_rr.text[(1 * 64 + 3) * 2] << 8 | g_rr.text[(1 * 64 + 3) * 2 + 1]) == 0x5331; }   /* the TIME label (r2_hud_marks) */
 static const char *const r2_act_label[RR_ACT_N] = { [RR_VIEW] = "Camera (extra views)" };
 
+/* RECOMP ACHIEVEMENTS (../raverace/include/rr_achieve.h): Ridge Racer's rules, this program's addresses. Its lap and finish routines are Ridge
+ * Racer's instruction for instruction (0x18A96, 0x18C22), the factory records the same (0x19226); found 2026-12-22 */
+#include "rr_achieve.h"
+static void r2_achieve(void)
+{
+    static const rr_ach_ridge_t at = { .course = 0x100008FB, .position = 0x10009FBD, .checkpoints = 0x10009FC4, .countdown = 0x10009FC5, .laps = 0x1000A000, .speed = 0x10009E9C };
+    rr_ach_ridge(&at);
+}
+
+/* THE SELECT SCREENS (found 2026-12-22): 0x10000807 is 2 and the word 0x1000080C says which, 9 the courses, 4 the gearbox. The wheel's place picks:
+ * Novice, Intermediate, Advanced, T.T. / Automatic, Manual, 0x100 apart from the centre rightwards (and back again leftwards), so a stick or a
+ * key that springs back swept over them */
+static int r2_select_steps(void) { const uint32_t s = rr_read(0x1000080C, 2); return rr_read(0x10000807, 1) != 2 ? 0 : s == 9 ? 4 : s == 4 ? 2 : 0; }
+static bool r2_selecting(void) { return r2_select_steps() != 0; }
+
 static const rr_game_t r2 = {
     .name = "ridgera2", .title = "Ridge Racer 2", .cfg_file = "r2_controls.cfg", .nv_file = "r2_eeprom.nv", .entry = L_CCD0,
     .prg = { "rrs2_prguu.6d", "rrs2_prgum.8d", "rrs2_prglm.2d", "rrs2_prgll.4d" },  /* ROM_LOAD32_BYTE offsets 0, 1, 2, 3 */
@@ -182,5 +197,7 @@ static const rr_game_t r2 = {
     .debug_mode = 2, .debug_menu_state = 2,
     .cams = r2_cams, .ncams = 2, .cam_restore = r2_cam_restore, .ncam_restore = 3, .cam_allowed = r2_racing,
     .act_label = r2_act_label,
+    .selecting = r2_selecting, .select_steps = r2_select_steps,
+    .ach_id = "ridgera2", .achieve = r2_achieve,
 };
 const rr_game_t *g_rr_game = &r2;

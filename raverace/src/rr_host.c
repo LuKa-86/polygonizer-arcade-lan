@@ -968,7 +968,17 @@ bool rr_host_frame(void)
                 int v = SDL_GameControllerGetAxis(dev[d].gc, SDL_CONTROLLER_AXIS_LEFTX);
                 if (abs(v) > g_pad_deadzone && abs(v) > abs(st)) st = v;
             }
-            if (dir) ramp(&g_hw.steer, 0x800 + dir * half, gm->steer_min, gm->steer_max, SELECT_STEER_RATE);
+            const int steps = gm->select_steps ? gm->select_steps() : 0;
+            if (steps && (dir || st)) {                 /* a tap (key, D-pad, a push of the stick) is one choice along */
+                static uint32_t last_push; static int last_dir; extern uint32_t rr_frame;
+                const int way = dir ? dir : abs(st) > 16000 ? (st > 0 ? 1 : -1) : 0;
+                if (way && (way != last_dir || rr_frame > last_push + 1)) {
+                    int at = ((int)g_hw.steer - 0x800) >> 8; at = (at < 0 ? 0 : at > steps - 1 ? steps - 1 : at) + way;
+                    g_hw.steer = (uint16_t)(0x880 + 0x100 * (at < 0 ? 0 : at > steps - 1 ? steps - 1 : at));
+                }
+                if (way) { last_push = rr_frame; last_dir = way; }
+            }
+            else if (dir) ramp(&g_hw.steer, 0x800 + dir * half, gm->steer_min, gm->steer_max, SELECT_STEER_RATE);
             else if (st) ramp(&g_hw.steer, st > 0 ? gm->steer_max : gm->steer_min, gm->steer_min, gm->steer_max,
                               1 + (abs(st) - g_pad_deadzone) * SELECT_STEER_RATE / (32767 - g_pad_deadzone));
             else if (pad_steer_ex(&wx, true)) g_hw.steer = (uint16_t)(0x800 + wx * half / 32767);

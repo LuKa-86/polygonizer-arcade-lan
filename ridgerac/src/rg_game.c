@@ -76,46 +76,18 @@ static const eng_rom_t rg_roms[] = {
  * Intermediate 3'26"765, Advanced 4'47"765, T.T. 4'26"765. The Time Trial achievement is beating the ROM's 4'26"765, not the record the
  * machine holds now (the EEPROM's, which players lower).
  * Each event fires once a race; the list (packaging/achievements/ridgerac.json) maps them to achievements. */
-#include <stdio.h>
-#include "rl_achievements.h"
-static uint32_t rg_bcd_ms(uint32_t b)                 /* 0x04267650 (4'26"765) -> 266765 */
-{
-    const int d[8] = { b >> 28 & 15, b >> 24 & 15, b >> 20 & 15, b >> 16 & 15, b >> 12 & 15, b >> 8 & 15, b >> 4 & 15, b & 15 };
-    return (uint32_t)(((d[0] * 10 + d[1]) * 60 + d[2] * 10 + d[3]) * 1000 + d[4] * 100 + d[5] * 10 + d[6]);
-}
+#include "rr_achieve.h"
 static void rg_achieve(void)
 {
-    static const char *const course_name[4] = { "Novice", "Intermediate", "Advanced", "T.T." };
-    static const char *const win_event[3] = { "win_novice", "win_intermediate", "win_advanced" };
-    static uint8_t was_screen, was_cp; static int was_speed;
-    static uint32_t was_total; static int still; static bool done;   /* this race: the lap clocks' sum, frames it has not moved, finished */
-    const uint8_t screen = (uint8_t)rr_read(0x10000807, 1), cp = (uint8_t)rr_read(0x100099A8, 1), course = (uint8_t)rr_read(0x100008F5, 1) & 3;
-    const int speed = (int16_t)rr_read(0x10009000, 2);
-    uint32_t total = 0;
-    for (int k = 0; k < 3; k++) total += rg_bcd_ms(rr_read(0x100099DA + 4u * (uint32_t)k, 4));
-    if (screen != was_screen) {
-        char line[64];
-        if (screen == 3) { rl_ach_event("race_start"); snprintf(line, sizeof line, "Racing on %s", course_name[course]); }
-        else snprintf(line, sizeof line, "%s", screen == 2 ? "Choosing a course" : "Watching the demo");
-        rl_ach_presence(line);
-        done = false; still = 0;
-    }
-    else if (screen == 3) {                           /* only within one race: the jump to a new screen is not a checkpoint or a finish */
-        if (cp > was_cp) rl_ach_event("checkpoint");
-        if (speed >= 150 && was_speed < 150) rl_ach_event("speed_150");
-        if (speed >= 200 && was_speed < 200) rl_ach_event("speed_200");
-        /* THE FINISH: the lap clocks have run and now stand still, with time on the countdown (at time-up it shows 00). The position at
-         * that moment decides the win. ponytail: a finish in the last second, the countdown already at 00, is taken for a time-up. */
-        still = total && total == was_total ? still + 1 : 0;
-        if (!done && still == 20 && (rr_read(0x100099A9, 1) & 0xFF)) {
-            done = true;
-            rl_ach_event("finish");
-            if (course == 3) { if (total < rg_bcd_ms(0x04267650)) rl_ach_event("tt_beat_record"); }   /* T.T.: the ROM's record */
-            else if (rr_read(0x100099A3, 1) == 1) { rl_ach_event("win"); rl_ach_event(win_event[course]); }
-        }
-    }
-    was_screen = screen; was_cp = cp; was_speed = speed; was_total = total;
+    static const rr_ach_ridge_t at = { .course = 0x100008F5, .position = 0x100099A3, .checkpoints = 0x100099A8, .countdown = 0x100099A9, .laps = 0x100099DA, .speed = 0x10009000 };
+    rr_ach_ridge(&at);
 }
+
+/* THE SELECT SCREENS (found 2026-12-22): 0x10000807 is 2 and the word 0x1000080A says which, 1 the courses, 4 the gearbox. The wheel's place picks:
+ * Novice, Intermediate, Advanced, T.T. / Automatic, Manual, 0x100 apart from the centre rightwards (and back again leftwards), so a stick or a
+ * key that springs back swept over them */
+static int rg_select_steps(void) { const uint32_t s = rr_read(0x1000080A, 2); return rr_read(0x10000807, 1) != 2 ? 0 : s == 1 ? 4 : s == 4 ? 2 : 0; }
+static bool rg_selecting(void) { return rg_select_steps() != 0; }
 
 static const rr_game_t rg = {
     .name = "ridgerac", .title = "Ridge Racer", .cfg_file = "rg_controls.cfg", .nv_file = "rg_eeprom.nv", .entry = L_9C74,
@@ -139,6 +111,7 @@ static const rr_game_t rg = {
     .zips = rg_zips, .nzips = 2, .roms = rg_roms, .nroms = (int)(sizeof rg_roms / sizeof rg_roms[0]),
     .log_file = "ridgeracer.log",
     .ffb_synth = rg_ffb,                              /* a force-feedback wheel / pad rumble, from the game's speed (above) */
+    .selecting = rg_selecting, .select_steps = rg_select_steps,
     .ach_id = "ridgerac", .achieve = rg_achieve,      /* Recomp Achievements (above) */
 };
 const rr_game_t *g_rr_game = &rg;

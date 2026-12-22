@@ -2,6 +2,27 @@
 #include "rr_game.h"
 #include "rr_lifted.h"
 
+/* RECOMP ACHIEVEMENTS (../include/rr_achieve.h). Work RAM, found 2026-12-22 (a recorded drive replayed, its lap made the last one):
+ *   0x1000A332  the state word: 0x12 .. 0x19 the transmission and course select, 0 the race     0x1000A343  the course: 0 Short, 1 City, 2 Long,
+ *   3 Mountain, + 4 its Time Trial (one rival)     0x1000A32C  the countdown, frames     0x1000D208  the race's time, frames
+ *   0x1000A04B  laps completed (-1 on the grid)     0x1000A04F  the position, 1 = first     0x1000A088  the speed, km/h */
+#include "rr_achieve.h"
+static void rv_achieve(void)
+{
+    static const char *const name[4] = { "Short", "City", "Long", "Mountain" }, *const win[4] = { "win_short", "win_city", "win_long", "win_mountain" };
+    const uint32_t state = rr_read(0x1000A332, 2), course = rr_read(0x1000A343, 1) & 7;
+    const rr_ach_race_t r = { .select = state >= 0x12 && state <= 0x19, .clock = rr_read(0x1000A32C, 2), .elapsed = rr_read(0x1000D208, 2), .lap = (int8_t)rr_read(0x1000A04B, 1) };
+    const int ev = rr_ach_race(&r);
+    if (ev & RR_ACH_START) { char l[64]; snprintf(l, sizeof l, "%s on %s", course & 4 ? "Time Trial" : "Racing", name[course & 3]); rl_ach_event("race_start"); rl_ach_presence(l); }
+    if (ev & RR_ACH_FINISH) {
+        rl_ach_event("finish");
+        if (rr_read(0x1000A04F, 1) == 1) { if (course & 4) rl_ach_event("tt_win"); else { rl_ach_event("win"); rl_ach_event(win[course & 3]); } }
+    }
+    if (r.select) rl_ach_presence("Choosing a course");
+    else if (ev & RR_ACH_OVER) rl_ach_presence("Between races");
+    if (ev & RR_ACH_RACING) rr_ach_speed((int16_t)rr_read(0x1000A088, 2), 200, "speed_200");
+}
+
 static const rr_game_t rave = {
     .name = "raverace", .title = "Rave Racer", .log_file = "raveracer.log", .cfg_file = "rr_controls.cfg", .nv_file = "rr_eeprom.nv", .entry = L_4000, .autosetup = 1,
     .prg = { "rv2_prguub.6d", "rv2_prgumb.8d", "rv2_prglmb.2d", "rv2_prgllb.4d" },
@@ -21,5 +42,6 @@ static const rr_game_t rave = {
     .inputs_idle = 0xFEFF, .steer_min = 0x280, .steer_max = 0xD80, .gas_max = 0x610, .brake_max = 0x610, .gas_delta = 160, .brake_delta = 160,
     .spin_pc = 0x452D, .spin_op = 0x2000,
     .select_addr = 0x1000A332, .select_vals = { 0x12, 0x17 },   /* the game's state word: 0x12 SELECT YOUR TRANSMISSION, 0x17 SELECT A COURSE (0x18/0x19/0 the race) */
+    .ach_id = "raverace", .achieve = rv_achieve,
 };
 const rr_game_t *g_rr_game = &rave;

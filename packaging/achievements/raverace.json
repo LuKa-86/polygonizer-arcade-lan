@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "game": "raverace",
+  "source": "events",
+  "versions": ">=0.17.0",
+  "achievements": [
+    {"id": 1, "title": "Join the Rave", "description": "Start a race", "points": 5, "type": "progression", "event": "race_start"},
+    {"id": 2, "title": "Last Dance", "description": "Finish a race before the clock runs out", "points": 10, "type": "progression", "event": "finish"},
+    {"id": 3, "title": "Up to Speed", "description": "Reach 200 km/h", "points": 10, "event": "speed_200"},
+    {"id": 4, "title": "Headliner", "description": "Win a race", "points": 20, "event": "win"},
+    {"id": 5, "title": "Short and Sweet", "description": "Win on the Short course", "points": 25, "type": "progression", "event": "win_short"},
+    {"id": 6, "title": "City Lights", "description": "Win on the City course", "points": 25, "type": "progression", "event": "win_city"},
+    {"id": 7, "title": "The Long Way Round", "description": "Win on the Long course", "points": 35, "type": "progression", "event": "win_long"},
+    {"id": 8, "title": "King of the Mountain", "description": "Win on the Mountain course", "points": 50, "type": "win", "event": "win_mountain"},
+    {"id": 9, "title": "One on One", "description": "Beat the rival car in a Time Trial", "points": 40, "event": "tt_win"}
+  ]
+}

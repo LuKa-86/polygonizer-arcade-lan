@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "game": "victlap",
+  "source": "events",
+  "versions": ">=0.17.0",
+  "achievements": [
+    {"id": 1, "title": "Formation Lap", "description": "Start a race", "points": 5, "type": "progression", "event": "race_start"},
+    {"id": 2, "title": "In the Points", "description": "Finish a race before the clock runs out", "points": 10, "type": "progression", "event": "finish"},
+    {"id": 3, "title": "Full Throttle", "description": "Reach 250 km/h", "points": 15, "event": "speed_250"},
+    {"id": 4, "title": "Victory Lap", "description": "Win a race", "points": 20, "event": "win"},
+    {"id": 5, "title": "High Speed Hero", "description": "Win on the High Speed course", "points": 25, "type": "progression", "event": "win_highspeed"},
+    {"id": 6, "title": "Best of Both", "description": "Win on the Semi-Technical course", "points": 25, "type": "progression", "event": "win_semitech"},
+    {"id": 7, "title": "Precision Driver", "description": "Win on the Technical course", "points": 35, "type": "progression", "event": "win_technical"},
+    {"id": 8, "title": "Beginner Class Winner", "description": "Win in the Beginner class", "points": 20, "type": "progression", "event": "win_beginner"},
+    {"id": 9, "title": "Expert Class Winner", "description": "Win in the Expert class", "points": 35, "type": "progression", "event": "win_expert"},
+    {"id": 10, "title": "Turned Pro", "description": "Win in the Expert (Pro) class", "points": 50, "type": "win", "event": "win_pro"}
+  ]
+}

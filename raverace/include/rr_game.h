@@ -150,6 +150,10 @@ typedef struct {
     /* RECOMP ACHIEVEMENTS (RecompLauncher): once each emulated frame, read the game's RAM and fire its events (rl_ach_event, rl_ach_presence;
      * third_party/rl_achievements). The id is the game's id in recomplauncher.json. NULL = this game has no achievements. */
     const char *ach_id; void (*achieve)(void);
+    bool (*selecting)(void);                /* on a selection screen now? (instead of select_addr, when one word does not tell) */
+    /* A TAP IS ONE CHOICE ALONG on the selection screens (`selecting`): how many choices the screen that is up has, each 0x100 of the wheel's
+     * turn from the centre rightwards (Ridge Racer 1 / 2: four courses, two gearboxes). Keys, D-pad and stick; NULL = they move the wheel */
+    int (*select_steps)(void);
 } rr_game_t;
 
 extern const rr_game_t *g_rr_game;

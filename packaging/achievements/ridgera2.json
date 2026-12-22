@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "game": "ridgera2",
+  "source": "events",
+  "versions": ">=0.17.0",
+  "achievements": [
+    {"id": 1, "title": "Back on the Grid", "description": "Start a race", "points": 5, "type": "progression", "event": "race_start"},
+    {"id": 2, "title": "Time Extended", "description": "Pass a checkpoint", "points": 5, "type": "progression", "event": "checkpoint"},
+    {"id": 3, "title": "Home Straight", "description": "Finish a race before the clock runs out", "points": 10, "type": "progression", "event": "finish"},
+    {"id": 4, "title": "Picking Up Speed", "description": "Reach 150 km/h", "points": 10, "event": "speed_150"},
+    {"id": 5, "title": "Over the Bridge", "description": "Reach 200 km/h", "points": 15, "event": "speed_200"},
+    {"id": 6, "title": "Front of the Pack", "description": "Win a race", "points": 20, "event": "win"},
+    {"id": 7, "title": "Novice Champion", "description": "Win the Novice race", "points": 25, "type": "progression", "event": "win_novice"},
+    {"id": 8, "title": "Intermediate Champion", "description": "Win the Intermediate race", "points": 35, "type": "progression", "event": "win_intermediate"},
+    {"id": 9, "title": "Advanced Champion", "description": "Win the Advanced race", "points": 50, "type": "progression", "event": "win_advanced"},
+    {"id": 10, "title": "Record Breaker", "description": "Beat the factory Time Trial record of 4'26\"765", "points": 50, "type": "win", "event": "tt_beat_record"}
+  ]
+}

@@ -259,6 +259,7 @@ void rr_hw_link_on(int cabinet, bool seed_id)
 /* GitHub #35: is the game on one of its wheel-position selection screens (rr_game_t.select_addr / select_vals)? */
 bool rr_hw_select_screen(void)
 {
+    if (g_rr_game->selecting) return g_rr_game->selecting();
     const uint32_t a = g_rr_game->select_addr - 0x10000000u;
     if (!g_rr_game->select_addr || a + 1 >= RR_WRAM_SIZE) return false;
     const uint16_t v = (uint16_t)(g_rr.wram[a] << 8 | g_rr.wram[a + 1]);

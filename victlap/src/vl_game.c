@@ -52,6 +52,28 @@ static const struct rr_ee_init vl_ee_init[2] = {
                0x13, 0x13, 0x13, 0x13, 0x13, 0x13, 0x13, 0x13, 0x13, 0x12, 0x12, 0x12, 0x12, 0x12, 0x12, 0x08 } },
 };
 
+/* RECOMP ACHIEVEMENTS (../raverace/include/rr_achieve.h). Work RAM, the same places as Ace Driver's, found 2026-12-22 by scripted races:
+ *   0x10001D24  1 on the select screens, 0 in the race and the demo (which races laps by itself)     0x10001C00  the countdown, frames
+ *   0x10001954  the race's time, frames     0x10001941  laps completed (-1 on the grid)     0x10003715  the position, 1 = first
+ *   0x10001901  the class     0x10001907  the course     0x10001842  the speed, km/h */
+#include "rr_achieve.h"
+static void vl_achieve(void)
+{
+    static const char *const course[3] = { "High Speed", "Semi-Technical", "Technical" }, *const win_c[3] = { "win_highspeed", "win_semitech", "win_technical" };
+    static const char *const win_k[3] = { "win_beginner", "win_expert", "win_pro" };
+    const uint32_t c = rr_read(0x10001907, 1), k = rr_read(0x10001901, 1);
+    const rr_ach_race_t r = { .select = rr_read(0x10001D24, 2) == 1, .clock = rr_read(0x10001C00, 2), .elapsed = rr_read(0x10001954, 2), .lap = (int8_t)rr_read(0x10001941, 1) };
+    const int ev = rr_ach_race(&r);
+    if (ev & RR_ACH_START) { char l[64]; snprintf(l, sizeof l, "Racing on the %s course", course[c < 3 ? c : 0]); rl_ach_event("race_start"); rl_ach_presence(l); }
+    if (ev & RR_ACH_FINISH) {
+        rl_ach_event("finish");
+        if (rr_read(0x10003715, 1) == 1) { rl_ach_event("win"); if (c < 3) rl_ach_event(win_c[c]); if (k < 3) rl_ach_event(win_k[k]); }
+    }
+    if (r.select) rl_ach_presence("Choosing a course");
+    else if (ev & RR_ACH_OVER) rl_ach_presence("Between races");
+    if (ev & RR_ACH_RACING) rr_ach_speed((int16_t)rr_read(0x10001842, 2), 250, "speed_250");
+}
+
 static const rr_game_t vl = {
     .name = "victlap", .title = "Ace Driver: Victory Lap", .cfg_file = "vl_controls.cfg", .nv_file = "vl_eeprom.nv", .entry = L_47C,
     .prg = { "adv2_prguub.6d", "adv2_prgumb.8d", "adv2_prglmb.2d", "adv2_prgllb.4d" },      /* ROM_LOAD32_BYTE offsets 0, 1, 2, 3 */
@@ -79,6 +101,7 @@ static const rr_game_t vl = {
     .link_ee_init = vl_ee_init, .nlink_ee_init = 2,
     .link_max_cabinets = 4,                           /* the game numbers 8, but 8 linked windows were all over the place in the user's test (2026-11-16): 4 for now */
     .ram_code_at = 0x10010000, .ram_code_rom = 0x50000, .ram_code_size = 0x8000,   /* its program 0x50000.. copied to work RAM and run there (measured: 0x10010000..0x10017DF0 = ROM) */
+    .ach_id = "victlap", .achieve = vl_achieve,
 };
 const rr_game_t *g_rr_game = &vl;
 

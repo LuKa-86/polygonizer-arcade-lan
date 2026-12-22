@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "game": "acedrive",
+  "source": "events",
+  "versions": ">=0.17.0",
+  "achievements": [
+    {"id": 1, "title": "Lights Out", "description": "Start a race", "points": 5, "type": "progression", "event": "race_start"},
+    {"id": 2, "title": "Across the Line", "description": "Finish a race before the clock runs out", "points": 10, "type": "progression", "event": "finish"},
+    {"id": 3, "title": "Slipstream", "description": "Reach 250 km/h", "points": 15, "event": "speed_250"},
+    {"id": 4, "title": "Top Step", "description": "Win a race", "points": 20, "event": "win"},
+    {"id": 5, "title": "Rookie of the Year", "description": "Win in the Beginner class", "points": 25, "type": "progression", "event": "win_beginner"},
+    {"id": 6, "title": "Ace", "description": "Win in the Expert class", "points": 50, "type": "win", "event": "win_expert"}
+  ]
+}

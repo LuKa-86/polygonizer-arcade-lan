@@ -383,6 +383,11 @@ void rr_tick(void)
               unsigned a, v; int s, n = 0; if (sscanf(q, ":%x:%d:%x%n", &a, &s, &v, &n) != 3 || !n) break;
               pa[np] = a; ps[np] = s; pv[np] = v; np++; e = q + n; if (*e == ',') e++; else break; } }
       for (int i = 0; i < np; i++) if (frame >= pf[i] && frame <= pt[i]) rr_write(pa[i], ps[i], pv[i]); }
+    { static int on = -1; static unsigned ba, bmax, bstep; static uint32_t v;   /* RR_BOOST=<speed word>:<top>:<step> (hex; a test switch): the car's own speed climbs to <top> while
+                                                                                * the accelerator is held and the brake is not, once it is rolling: a race won quickly by hand */
+      if (on < 0) { const char *e = getenv("RR_BOOST"); on = e && sscanf(e, "%x:%x:%x", &ba, &bmax, &bstep) == 3; }
+      if (on) { const uint32_t now = rr_read(ba, 2);
+          if (g_hw.gas > g_rr_game->gas_max * 3 / 4 && g_hw.brake < g_rr_game->brake_max / 8 && now > bmax / 5 && now < bmax) { v = now + bstep; rr_write(ba, 2, v < bmax ? v : bmax); } } }
     rr_cam_frame();
     { static long every = -2; static uint32_t la[8]; static int nla;   /* RR_LOGWORDS=every:addr,addr,...: 32-bit words, every N frames (tests) */
       if (every == -2) { every = -1; const char *e = getenv("RR_LOGWORDS");
@@ -684,7 +689,7 @@ int main(int argc, char **argv)
         char prev[64]; snprintf(last_rec, sizeof last_rec, "%s_last.rec", pre); snprintf(prev, sizeof prev, "%s_prev.rec", pre);   /* our fork: a linked copy its own (rr_cab2_last.rec) */
         remove(prev); rename(last_rec, prev); rec_path = last_rec;
     }
-    if (g_rr_game->achieve && !rep_path && cab <= 1) {   /* a replay would unlock again what a player already earned; linked, the first cabinet reports */
+    if (g_rr_game->achieve && (!rep_path || getenv("RL_ACH_TEST")) && cab <= 1) {   /* a replay would unlock again what a player already earned (the library's Test Mode may); linked, the first cabinet reports */
         rl_ach_set_info(g_rr_game->ach_id, POLYGONIZER_VERSION_STR);
         ach_on = rl_ach_init("", NULL, NULL) != 0 || getenv("RL_ACH_TEST");   /* "": events only, no console memory */
     }
@@ -821,7 +826,7 @@ int main(int argc, char **argv)
       eng_ss_hint = rr_ui_set_hint; eng_ss_after_load = rr_after_load;
       if (windowed && eng_ss_supported() && !link_host_on()) { rr_ui_state_save = eng_ss_ui_save; rr_ui_state_load = eng_ss_ui_load; }   /* not while linked */
       eng_ss_keep(&windowed, sizeof windowed); eng_ss_keep(&gl_ok, sizeof gl_ok); eng_ss_keep(&shot_every, sizeof shot_every);
-      eng_ss_keep(&max_frames, sizeof max_frames);   /* this run's own switches: a load leaves them */
+      eng_ss_keep(&max_frames, sizeof max_frames); eng_ss_keep(&ach_on, sizeof ach_on);   /* this run's own switches: a load leaves them */
       if (__builtin_setjmp(eng_ss_jb)) rr_ss_resume(*rr_pc_src);   /* a loaded save state: carries on where it was saved (never returns) */
       eng_ss_jb_set = 1; }
     link_host_find_off = g_rr_game->no_link;

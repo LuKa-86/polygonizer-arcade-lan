@@ -7,9 +7,17 @@ Which games report achievements to RecompLauncher, and what each still needs. A 
 2. **Its own events**: where the game keeps its race, score or stage in memory, found by watching its RAM in scripted runs, and
    the list of achievements those events unlock (`packaging/achievements/<id>.json`).
 
-How the memory is found: a scripted run (coin, controls held), RAM snapshots every second, then searches. For racing games a
-**speed boost** (the car's own speed held high with the `RR_POKE` test switch) makes a scripted car win, so the position and the
-winner's sequence show up. It worked on Ridge Racer. On Ridge Racer 2 and Rave Racer the forced speed pins the car against a wall (their walls stop a car instead of sliding it along), so for those a real race recorded with session recording on (`record=on` in the game's link.cfg) is the way to see a win.
+How the memory is found: a scripted run (coin, controls held), RAM snapshots every second, then searches. What works for races:
+
+- **The countdown** falls at the pace seen on screen (BCD seconds in the Ridge Racers, frames in the others). Held still with the `RR_POKE` test
+  switch, a scripted car gets to the finish in its own time.
+- **The position**: a short burst of speed (the car's own speed held high) passes a few cars; the byte that matches the screen is the position.
+- **The finish**: the race's time stands still just as a lap is completed, with time left. A recorded drive (`--replay`) whose lap is made the last
+  one (the lap counter poked) gives a real finish without driving the whole race.
+- **The course and class**: one run for each choice, then the byte that differs.
+- **The demo** may race whole laps by itself (Ace Driver): events count only after the select screens.
+
+The racing games on the Ridge Racer engine share `raverace/include/rr_achieve.h`; each game's addresses are beside its `achieve` function.
 
 ## Engines
 
@@ -26,10 +34,10 @@ winner's sequence show up. It worked on Ridge Racer. On Ridge Racer 2 and Rave R
 | Game | Engine | Status | Next step |
 |---|---|---|---|
 | Ridge Racer | RR | **Done, tested**: start, checkpoint, finish, 150/200 km/h, win, win on Novice / Intermediate / Advanced, beat the T.T. factory record 4'26"765 | Put the list on the List Builder |
-| Ridge Racer 2 | RR | Half mapped: screen `0x10000807`, real speed `0x10008062` (speedometer `0x10009E9C`), countdown `0x10009FC5` (BCD), position probably `0x10009FBD` (13 at the back, not yet seen changing) | One recorded race where the player overtakes, or a way to slow the computer cars |
-| Rave Racer | RR | Started: speedometer `0x1000A088`, real speed `0x1000C022` (24.6 x km/h, same code as Ridge Racer), course-select state `0x1000A332`. The boost climbs to 7th, then the forced speed pins the car on a wall | Position and finish (as Ridge Racer: lap clocks), then one recorded race where the player wins |
-| Ace Driver | RR | Not started | As Rave Racer (its speedometer code is not Ridge Racer's) |
-| Ace Driver: Victory Lap | RR | Not started | As Ace Driver |
+| Ridge Racer 2 | RR | **Done, tested**: as Ridge Racer (same rules, same factory T.T. record). Wins on Novice and Intermediate driven by hand; the state word `0x10000808` also passes through 8, WINNING RUN, on a win only (Ridge Racer: 6) | Put the list on the List Builder |
+| Rave Racer | RR | **Done, tested**: start, finish, 200 km/h, win, a win on Short / City / Long / Mountain, a Time Trial won. The finish and win seen in a recorded drive on City; the other courses by changing the course number at its finish | Put the list on the List Builder |
+| Ace Driver | RR | **Done, tested**: start, finish, 250 km/h, win, a win in Beginner / Expert | Put the list on the List Builder |
+| Ace Driver: Victory Lap | RR | **Done, tested**: start, finish, 250 km/h, win, a win on each course and in each class | Put the list on the List Builder |
 | Cyber Commando | RR | Not started | Not a race: stage clears, finishing the game |
 | Cyber Cycles | SS22 | Not started | Engine hook first |
 | Dirt Dash | SS22 | Not started | Engine hook first |

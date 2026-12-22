@@ -59,6 +59,26 @@ static const struct rr_ee_init ad_ee_init[2] = {
  * attract (2026-10-28): on every race frame, the attract demo race included, and on no title, class select, ranking or "1 TO 1" screen. */
 static const uint16_t ad_hud_marks[][3] = { { 2, 2, 0x10D4 }, { 2, 28, 0x10CC }, { 2, 32, 0x10D4 } };
 
+/* RECOMP ACHIEVEMENTS (../raverace/include/rr_achieve.h). Work RAM, the same places as Victory Lap's, found 2026-12-22 by scripted races:
+ *   0x10001D24  1 on the select screens, 0 in the race and the demo (which races laps by itself)     0x10001C00  the countdown, frames
+ *   0x10001954  the race's time, frames     0x10001941  laps completed (-1 on the grid)     0x10003715  the position, 1 = first
+ *   0x10001901  the class     0x10001842  the speed, km/h */
+#include "rr_achieve.h"
+static void ad_achieve(void)
+{
+    const int expert = rr_read(0x10001901, 1) == 1;
+    const rr_ach_race_t r = { .select = rr_read(0x10001D24, 2) == 1, .clock = rr_read(0x10001C00, 2), .elapsed = rr_read(0x10001954, 2), .lap = (int8_t)rr_read(0x10001941, 1) };
+    const int ev = rr_ach_race(&r);
+    if (ev & RR_ACH_START) { rl_ach_event("race_start"); rl_ach_presence(expert ? "Racing in the Expert class" : "Racing in the Beginner class"); }
+    if (ev & RR_ACH_FINISH) {
+        rl_ach_event("finish");
+        if (rr_read(0x10003715, 1) == 1) { rl_ach_event("win"); rl_ach_event(expert ? "win_expert" : "win_beginner"); }
+    }
+    if (r.select) rl_ach_presence("Choosing a class");
+    else if (ev & RR_ACH_OVER) rl_ach_presence("Between races");
+    if (ev & RR_ACH_RACING) rr_ach_speed((int16_t)rr_read(0x10001842, 2), 250, "speed_250");
+}
+
 static const rr_game_t ace = {
     .name = "acedrive", .title = "Ace Driver", .cfg_file = "ad_controls.cfg", .nv_file = "ad_eeprom.nv", .entry = L_440,
     .prg = { "ad2_prguu.6d", "ad2_prgum.8d", "ad2_prglm.2d", "ad2_prgll.4d" },      /* ROM_LOAD32_BYTE offsets 0, 1, 2, 3 */
@@ -89,5 +109,6 @@ static const rr_game_t ace = {
     .link_cab_addr = 0x10000C04, .link_ee_block = { 0x100, -1 }, .link_ee_byte = 0x11, .link_ee_sum8 = 1, .link_ee_init = ad_ee_init, .nlink_ee_init = 2,
     .ram_code_at = 0x10010000, .ram_code_rom = 0x60000, .ram_code_size = 0x10000,   /* its program 0x60000.. copied to work RAM (the linked race runs the other cars from it) */
     .supp_jump = ads_supp_jump,                       /* gen_supp/: the code gen/rr_lifted.c lacks (tools/supplement.sh) */
+    .ach_id = "acedrive", .achieve = ad_achieve,
 };
 const rr_game_t *g_rr_game = &ace;
