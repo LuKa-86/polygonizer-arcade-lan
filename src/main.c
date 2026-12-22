@@ -5,6 +5,7 @@
  * Usage: ./propcycl [rom_dir]
  *        ./propcycl [rom_dir] --screenshot [file.ppm] [frames]
  */
+#include "../engine/eng_version.h"
 #include "../engine/eng_args.h"
 #include "propcycl.h"
 #include "win_gpu.h"          /* Windows: run on the discrete GPU of a two-GPU laptop (Optimus / PowerXpress) */
@@ -361,7 +362,7 @@ static bool init_sdl(void) {
           if (e && sscanf(e, "%dx%d", &w, &h) == 2 && w >= 160 && h >= 120) { win_w = w; win_h = h; } }
         flags |= SDL_WINDOW_RESIZABLE;
     }
-    window = SDL_CreateWindow("Prop Cycle",
+    window = SDL_CreateWindow(eng_version_title("Prop Cycle"),
         SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
         win_w, win_h, flags);
     if (!window) {
@@ -401,7 +402,7 @@ static bool init_sdl(void) {
                 SDL_GL_UnloadLibrary();
                 if (wn > 0 && wn < 32768) SetDllDirectoryW(wdir);   /* its libgallium_wgl.dll sits beside it */
                 if (SDL_GL_LoadLibrary(dll) == 0) {
-                    window = SDL_CreateWindow("Prop Cycle", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+                    window = SDL_CreateWindow(eng_version_title("Prop Cycle"), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
                                               win_w, win_h, flags);
                     if (window) glctx = SDL_GL_CreateContext(window);
                     if (glctx && !gl_dyn_resolve(dll, &miss)) { SDL_GL_DeleteContext(glctx); glctx = NULL; }

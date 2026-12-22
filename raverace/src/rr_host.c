@@ -16,6 +16,7 @@
  *   A shift down, Z shift up, V view change
  *   F12 screenshot -> screenshots/   P pause   Esc quit
  */
+#include "../../engine/eng_version.h"
 #include <SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -443,7 +444,7 @@ bool rr_host_open(int scale)
     eng_ffb_start();                                 /* before the joysticks, or Windows never lists a wheel as haptic (engine/eng_ffb.h) */
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMECONTROLLER) != 0) { fprintf(stderr, "[HOST] SDL: %s\n", SDL_GetError()); return false; }
     rr_gl_context_attributes();
-    win = SDL_CreateWindow(g_rr_game->title, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, rr_host_win_w(g_cfg_scale), rr_host_win_h(g_cfg_scale),
+    win = SDL_CreateWindow(eng_version_title(g_rr_game->title), SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, rr_host_win_w(g_cfg_scale), rr_host_win_h(g_cfg_scale),
                            SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI |
                            (g_cfg_fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0));
     if (!win) { fprintf(stderr, "[HOST] window: %s\n", SDL_GetError()); return false; }

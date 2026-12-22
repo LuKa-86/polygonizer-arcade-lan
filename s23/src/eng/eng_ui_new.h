@@ -275,6 +275,7 @@ static void nu_draw(struct nk_context *ctx, SDL_Window *win, const nu_menu *q, f
             const char *b = strstr(v, " ("); if (b && b > v && strlen(v) > 16 && val) { const size_t k = strlen(more); snprintf(more + k, sizeof more - k, "  Now: %s.", v); }
         }
         nu_put(c, nk_rect(hr.x + m, hr.y + hr.h * 0.04f, hr.w - 2 * m, hr.h * 0.34f), what, 1, hr.h * 0.30f, 0, GOLD); nu_put(c, nk_rect(hr.x + m, hr.y + hr.h * 0.37f, hr.w - 2 * m, hr.h * 0.32f), more, 0, hr.h * 0.28f, 0, WHITE);
+        nu_put(c, nk_rect(hr.x + hr.w * 0.8f, hr.y + hr.h * 0.04f, hr.w * 0.2f - m, hr.h * 0.24f), "Version " POLYGONIZER_VERSION_STR, 0, hr.h * 0.20f, 1, DIM);
         nu_put(c, nk_rect(hr.x + m, hr.y + hr.h * 0.70f, hr.w - 2 * m, hr.h * 0.26f), "Up / Down  move     Left / Right  change     Enter  choose     Tab  next page     Esc  back to the game", 0, hr.h * 0.23f, 0, DIM);
     }
     nk_end(ctx); ctx->style.window.fixed_background = keep; ctx->style.window.padding = pad0;

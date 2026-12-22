@@ -8,6 +8,7 @@
  * Keys: Esc opens the menu (File / Display / Audio / Controls; pad R3 too), P pause, F11 or Alt+Enter fullscreen, F12
  * screenshot (screenshots/), and the cabinet's (the game's input module, rebindable in the menu).
  */
+#include "eng_version.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -96,7 +97,7 @@ bool ss22_host_open(const ss22_host_game *g, int scale, bool fs)      /* scale <
             dpy = n == 3 ? ord[want] : n == 2 ? ord[want == 2 ? 1 : 0] : 0;
         } else dpy = atoi(v);
     }
-    win = SDL_CreateWindow(game->title, SDL_WINDOWPOS_CENTERED_DISPLAY(dpy), SDL_WINDOWPOS_CENTERED_DISPLAY(dpy),
+    win = SDL_CreateWindow(eng_version_title(game->title), SDL_WINDOWPOS_CENTERED_DISPLAY(dpy), SDL_WINDOWPOS_CENTERED_DISPLAY(dpy),
                            eng_disp_win_w(g_eng_disp.scale), eng_disp_win_h(g_eng_disp.scale),
                            SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI |
                            (g_eng_disp.winmode ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0));

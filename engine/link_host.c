@@ -1,4 +1,5 @@
 /* link_host.c -- see link_host.h. */
+#include "eng_version.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -286,7 +287,7 @@ void link_host_gather(const char *title, SDL_Window *w, void (*hint)(const char 
         snprintf(t, sizeof t, "%s - NOT LINKED: this PC (%s) is not in the address list", title, *auto_mine ? auto_mine : "no address");
         fprintf(stderr, "[LINK] NOT linked: \"This cabinet\" is Auto, but this PC's address (%s) is not in the Network page's address list\n",
                 *auto_mine ? auto_mine : "none found");
-        if (w) SDL_SetWindowTitle(w, t);
+        if (w) SDL_SetWindowTitle(w, eng_version_title(t));
         if (hint) hint("NOT LINKED: THIS PC IS NOT IN THE ADDRESS LIST", 900);
         return;
     }
@@ -329,7 +330,7 @@ void link_host_gather(const char *title, SDL_Window *w, void (*hint)(const char 
             else snprintf(t, sizeof t, "%s - All cabinets found: starting", title);
             if (*d) { size_t tl = strlen(t); snprintf(t + tl, sizeof t - tl, " - Cabinet%s %s can't hear this PC", strchr(d, ',') ? "s" : "", d); }
             if (*sm) { size_t tl = strlen(t); snprintf(t + tl, sizeof t - tl, " - %s", sm); }
-            if (w) SDL_SetWindowTitle(w, t);
+            if (w) SDL_SetWindowTitle(w, eng_version_title(t));
             if (here != shown || deaf != shown_deaf) {
                 char hb[200]; hearing(hb, sizeof hb, true);
                 fprintf(stderr, "[LINK] %s  [%s]\n", t + strlen(title) + 3, hb);
@@ -426,7 +427,7 @@ static void set_title(void)
     char t[640]; size_t k = (size_t)snprintf(t, sizeof t, "%s", base_title);
     if (*setup_msg_shown && k < sizeof t) k += (size_t)snprintf(t + k, sizeof t - k, " - %s", setup_msg_shown);
     if (*dup_msg && k < sizeof t) snprintf(t + k, sizeof t - k, " - WARNING: %s", dup_msg);
-    SDL_SetWindowTitle(win, t);
+    SDL_SetWindowTitle(win, eng_version_title(t));
 }
 
 void link_host_slice(void)

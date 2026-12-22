@@ -12,6 +12,7 @@
  * THE PICTURE is drawn on the GPU (src/s23_gl.c) at the internal resolution Display > Resolution chooses (640 x 480 times 1..4); with no
  * GLSL 1.30 (or S23_GPU=0) the software picture (src/s23_render.c) is shown instead.
  */
+#include "../../engine/eng_version.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -174,7 +175,7 @@ int s23_window_open(int scale, int fullscreen)
           }
           SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0");   /* the other screen's game takes the focus: this one stays up */
       } }
-    win = SDL_CreateWindow(s23_game.window_title, wpos, wpos,
+    win = SDL_CreateWindow(eng_version_title(s23_game.window_title), wpos, wpos,
                            eng_disp_win_w(g_eng_disp.scale), eng_disp_win_h(g_eng_disp.scale),
                            SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | (g_eng_disp.winmode ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0));
     if (!win) { fprintf(stderr, "[HOST] window: %s\n", SDL_GetError()); return 0; }
