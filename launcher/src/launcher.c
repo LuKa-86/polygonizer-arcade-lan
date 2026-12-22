@@ -1427,6 +1427,17 @@ static void logo(struct nk_command_buffer *cb, int g, struct nk_rect b, float a)
     const float asp = (float)logo_w[g] / logo_h[g]; float w = b.w, h = b.w / asp; if (h > b.h) { h = b.h; w = h * asp; }
     struct nk_image im = nk_image_id((int)logos[g]); nk_draw_image(cb, nk_rect(b.x + (b.w - w) / 2, b.y + (b.h - h) / 2, w, h), &im, fade(nk_rgb(255, 255, 255), a));
 }
+/* the version on the title bar; a test copy can say so in a version-note.txt beside the launcher (a release has none) */
+static const char *version_text(void)
+{
+    static char v[96]; if (v[0]) return v;
+    snprintf(v, sizeof v, "Version %s", POLYGONIZER_VERSION_STR);
+    char note[48] = "", path[1200]; snprintf(path, sizeof path, "%sversion-note.txt", base); FILE *f = fopen(path, "r");
+    if (f) { if (fgets(note, sizeof note, f)) note[strcspn(note, "\r\n")] = 0; fclose(f); }
+    if (note[0]) snprintf(v + strlen(v), sizeof v - strlen(v), ", %s", note);
+    return v;
+}
+
 static void draw(int W, int H, SDL_Window *win)
 {
     { const float now = SDL_GetTicks64() / 1000.0f; g_dt = now - g_t; if (g_dt < 0 || g_dt > 0.1f) g_dt = 0.1f; g_t = now; }
@@ -1442,6 +1453,7 @@ static void draw(int W, int H, SDL_Window *win)
     const float mw = draw_mark(cb, pad, 22 * k, 68 * k), nx = pad + mw + 18 * k;
     text(cb, f_title, nx, 28 * k, "Polygonizer", C_TEXT);      /* (Quit, bottom right, closes it: no second close button) */
     text(cb, f_small, nx + tw(f_title, "Polygonizer") + 24 * k, 48 * k, "Namco System 21, 22, Super 22, Gorgon and System 23 games, with LAN play for arcade cabinets", C_SEC);
+    text(cb, f_small, W - pad - tw(f_small, version_text()), 48 * k, version_text(), C_SEC);
     const float top = 144 * k, bottom = H - 96 * k;
 
     if (screen == SC_MENU) {

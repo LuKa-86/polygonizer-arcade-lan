@@ -25,4 +25,7 @@ else()
   target_link_libraries(launcher ${SDL2_LIBRARIES} OpenGL::GL m)
 endif()
 set_target_properties(launcher PROPERTIES OUTPUT_NAME "Polygonizer")
+file(STRINGS ${CMAKE_CURRENT_SOURCE_DIR}/../packaging/windows/version.cmake _pzv REGEX "set\\(POLYGONIZER_VERSION [0-9.]+\\)")   # shown on the title bar
+string(REGEX MATCH "[0-9]+\\.[0-9]+\\.[0-9]+" _pzv "${_pzv}")
+target_compile_definitions(launcher PRIVATE POLYGONIZER_VERSION_STR="${_pzv}")
 target_compile_options(launcher PRIVATE -Wall -Wno-unused-function -Wno-misleading-indentation -Wno-format-truncation)
