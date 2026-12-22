@@ -24,7 +24,7 @@ file(GLOB AM_LIFTED CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/gen/am_lifted_
 if(NOT AM_LIFTED)
   message(FATAL_ERROR "gen/am_lifted_NN.c missing (the lifted 68K program): run tools/pipeline.sh")
 endif()
-set_source_files_properties(${AM_LIFTED} PROPERTIES COMPILE_OPTIONS "-O1;-w")
+set_source_files_properties(${AM_LIFTED} PROPERTIES COMPILE_OPTIONS "-O1;-foptimize-sibling-calls;-w")
 
 # The MASTER DSP program (block at ROM 0x204634: word for word Dirt Dash's 0x57F00), translated by ../tools/gen/c25_translate.py --game am.
 # tools/gen/c25.cov starts as Dirt Dash's coverage with the block's tag renamed (the same program); T4 re-gates it on this game.
