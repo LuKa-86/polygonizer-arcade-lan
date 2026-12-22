@@ -62,6 +62,61 @@ static const eng_rom_t rg_roms[] = {
     { "c74.bin", 0x4000, NULL, NULL },        /* the sound MCU BIOS: namcoc74.zip */
 };
 
+/* RECOMP ACHIEVEMENTS (RecompLauncher; ../raverace/src/rr_main.c calls this once each frame when the launcher is listening). The game's
+ * RAM, found 2026-12-21/22 from snapshots of scripted races (a coin, the wheel held on a course, the accelerator held; RR_POKE froze the
+ * clock and held the car's own speed 0x10008060 high -- the speedometer is it times 0x100098CE's scale, code at 0x708E -- so it won):
+ *   0x10000807  the game's screen: 1 the demo, 2 a coin in / choosing, 3 playing (the race, its result, its game over)
+ *   0x100008F5  the course: 0 Novice, 1 Intermediate, 2 Advanced, 3 T.T. (the wheel's place on the select screen)
+ *   0x100099A3  the race position, 1 = first (13 = last), kept through the result screen
+ *   0x100099A8  checkpoints passed in this race          0x100099A9  the countdown's seconds (BCD)
+ *   0x100099DA  the lap times, 4 bytes each (BCD m ss mmm, as the records): lap 1, 2, 3 -- they stop counting at the finish (and at time-up,
+ *               when the countdown shows 00)
+ *   0x10009000  the speed, km/h (rg_ffb above)
+ * The factory records (ROM 0x125E0: move.l #<BCD>,(0x1A1E + 4 * course, A6) laps, (0x1A2E + 4 * course, A6) totals): Novice 2'43"765,
+ * Intermediate 3'26"765, Advanced 4'47"765, T.T. 4'26"765. The Time Trial achievement is beating the ROM's 4'26"765, not the record the
+ * machine holds now (the EEPROM's, which players lower).
+ * Each event fires once a race; the list (packaging/achievements/ridgerac.json) maps them to achievements. */
+#include <stdio.h>
+#include "rl_achievements.h"
+static uint32_t rg_bcd_ms(uint32_t b)                 /* 0x04267650 (4'26"765) -> 266765 */
+{
+    const int d[8] = { b >> 28 & 15, b >> 24 & 15, b >> 20 & 15, b >> 16 & 15, b >> 12 & 15, b >> 8 & 15, b >> 4 & 15, b & 15 };
+    return (uint32_t)(((d[0] * 10 + d[1]) * 60 + d[2] * 10 + d[3]) * 1000 + d[4] * 100 + d[5] * 10 + d[6]);
+}
+static void rg_achieve(void)
+{
+    static const char *const course_name[4] = { "Novice", "Intermediate", "Advanced", "T.T." };
+    static const char *const win_event[3] = { "win_novice", "win_intermediate", "win_advanced" };
+    static uint8_t was_screen, was_cp; static int was_speed;
+    static uint32_t was_total; static int still; static bool done;   /* this race: the lap clocks' sum, frames it has not moved, finished */
+    const uint8_t screen = (uint8_t)rr_read(0x10000807, 1), cp = (uint8_t)rr_read(0x100099A8, 1), course = (uint8_t)rr_read(0x100008F5, 1) & 3;
+    const int speed = (int16_t)rr_read(0x10009000, 2);
+    uint32_t total = 0;
+    for (int k = 0; k < 3; k++) total += rg_bcd_ms(rr_read(0x100099DA + 4u * (uint32_t)k, 4));
+    if (screen != was_screen) {
+        char line[64];
+        if (screen == 3) { rl_ach_event("race_start"); snprintf(line, sizeof line, "Racing on %s", course_name[course]); }
+        else snprintf(line, sizeof line, "%s", screen == 2 ? "Choosing a course" : "Watching the demo");
+        rl_ach_presence(line);
+        done = false; still = 0;
+    }
+    else if (screen == 3) {                           /* only within one race: the jump to a new screen is not a checkpoint or a finish */
+        if (cp > was_cp) rl_ach_event("checkpoint");
+        if (speed >= 150 && was_speed < 150) rl_ach_event("speed_150");
+        if (speed >= 200 && was_speed < 200) rl_ach_event("speed_200");
+        /* THE FINISH: the lap clocks have run and now stand still, with time on the countdown (at time-up it shows 00). The position at
+         * that moment decides the win. ponytail: a finish in the last second, the countdown already at 00, is taken for a time-up. */
+        still = total && total == was_total ? still + 1 : 0;
+        if (!done && still == 20 && (rr_read(0x100099A9, 1) & 0xFF)) {
+            done = true;
+            rl_ach_event("finish");
+            if (course == 3) { if (total < rg_bcd_ms(0x04267650)) rl_ach_event("tt_beat_record"); }   /* T.T.: the ROM's record */
+            else if (rr_read(0x100099A3, 1) == 1) { rl_ach_event("win"); rl_ach_event(win_event[course]); }
+        }
+    }
+    was_screen = screen; was_cp = cp; was_speed = speed; was_total = total;
+}
+
 static const rr_game_t rg = {
     .name = "ridgerac", .title = "Ridge Racer", .cfg_file = "rg_controls.cfg", .nv_file = "rg_eeprom.nv", .entry = L_9C74,
     .prg = { "rr2_prguub.6d", "rr2_prgumb.8d", "rr2_prglmb.2d", "rr2_prgllb.4d" },  /* ROM_LOAD32_BYTE offsets 0, 1, 2, 3 */
@@ -84,6 +139,7 @@ static const rr_game_t rg = {
     .zips = rg_zips, .nzips = 2, .roms = rg_roms, .nroms = (int)(sizeof rg_roms / sizeof rg_roms[0]),
     .log_file = "ridgeracer.log",
     .ffb_synth = rg_ffb,                              /* a force-feedback wheel / pad rumble, from the game's speed (above) */
+    .ach_id = "ridgerac", .achieve = rg_achieve,      /* Recomp Achievements (above) */
 };
 const rr_game_t *g_rr_game = &rg;
 

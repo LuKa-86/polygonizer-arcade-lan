@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "game": "ridgerac",
+  "source": "events",
+  "versions": ">=0.16.0",
+  "achievements": [
+    {"id": 1, "title": "Green Light", "description": "Start a race", "points": 5, "type": "progression", "event": "race_start"},
+    {"id": 2, "title": "Extended Play", "description": "Pass a checkpoint", "points": 5, "type": "progression", "event": "checkpoint"},
+    {"id": 3, "title": "Chequered Flag", "description": "Finish a race before the clock runs out", "points": 10, "type": "progression", "event": "finish"},
+    {"id": 4, "title": "Flat Out", "description": "Reach 150 km/h", "points": 10, "event": "speed_150"},
+    {"id": 5, "title": "Double Ton", "description": "Reach 200 km/h", "points": 15, "event": "speed_200"},
+    {"id": 6, "title": "Ridge Racer", "description": "Win a race", "points": 20, "event": "win"},
+    {"id": 7, "title": "Novice No More", "description": "Win the Novice race", "points": 25, "type": "progression", "event": "win_novice"},
+    {"id": 8, "title": "Moving Up", "description": "Win the Intermediate race", "points": 35, "type": "progression", "event": "win_intermediate"},
+    {"id": 9, "title": "Advanced Class", "description": "Win the Advanced race", "points": 50, "type": "progression", "event": "win_advanced"},
+    {"id": 10, "title": "Against the Clock", "description": "Beat the factory Time Trial record of 4'26\"765", "points": 50, "type": "win", "event": "tt_beat_record"}
+  ]
+}

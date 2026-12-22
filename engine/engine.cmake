@@ -138,3 +138,15 @@ function(namco22_savestate_order)
   endforeach()
 endfunction()
 cmake_language(DEFER CALL namco22_savestate_order)
+
+# RECOMP ACHIEVEMENTS (RecompLauncher, third_party/rl_achievements = elripalda/RecompAchievements v1.2.0, its own licence): a game that fires
+# events (rr_game_t.achieve) talks to the launcher through it; linked into every game on the raverace runtime (rr_main.c calls it).
+if(NOT TARGET rl_achievements)
+  add_subdirectory(${NAMCO22_ENGINE_DIR}/../third_party/rl_achievements ${CMAKE_BINARY_DIR}/rl_achievements EXCLUDE_FROM_ALL)
+endif()
+link_libraries(rl_achievements)
+# the release number (packaging/windows/version.cmake) for the launcher's "versions" check
+file(STRINGS ${NAMCO22_ENGINE_DIR}/../packaging/windows/version.cmake _pzv REGEX "set\\(POLYGONIZER_VERSION [0-9.]+\\)")
+string(REGEX MATCH "[0-9]+\\.[0-9]+\\.[0-9]+" _pzv "${_pzv}")
+# (for that one file: on every file, a new version number would compile all the translated code again)
+set_property(SOURCE ${NAMCO22_ENGINE_DIR}/../raverace/src/rr_main.c APPEND PROPERTY COMPILE_DEFINITIONS POLYGONIZER_VERSION_STR="${_pzv}")

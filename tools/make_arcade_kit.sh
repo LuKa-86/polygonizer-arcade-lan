@@ -107,6 +107,10 @@ else
 fi
 cp "$ROOT/packaging/arcade-lan-kit/READ ME.txt" "$KIT/"
 cp "$ROOT/packaging/arcade-lan-kit/recomplauncher.json" "$KIT/"   # Recomp Launcher (recomplauncher.com): how it starts the package
+mkdir -p "$KIT/licences"                                              # the libraries inside the programs that ask for their notice to travel along
+cp "$ROOT/third_party/rl_achievements/LICENSE" "$KIT/licences/Recomp Achievements.txt"
+cp "$ROOT/third_party/rl_achievements/third_party/rcheevos/LICENSE" "$KIT/licences/rcheevos.txt"
+cp "$ROOT/third_party/rl_achievements/third_party/cjson/LICENSE" "$KIT/licences/cJSON.txt"
 if [ -n "$X" ]; then
     cp "$ROOT/packaging/arcade-lan-kit/Allow through firewall.bat" "$KIT/"   # one Windows Firewall rule per program, run once as administrator
     mkdir -p "$KIT/LAN test"; cp "$ROOT/packaging/arcade-lan-kit/LAN test"/* "$KIT/LAN test/"   # link tests on several real PCs (copied over: never wipes the results folder)

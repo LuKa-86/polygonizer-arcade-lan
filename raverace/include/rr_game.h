@@ -147,6 +147,9 @@ typedef struct {
     const rr_cam_t *cams; int ncams;                  /* our fork: extra camera views (rr_cam_t above); 0 = none, the View button goes to the game */
     const rr_cam_word_t *cam_restore; int ncam_restore;
     bool (*cam_allowed)(void);
+    /* RECOMP ACHIEVEMENTS (RecompLauncher): once each emulated frame, read the game's RAM and fire its events (rl_ach_event, rl_ach_presence;
+     * third_party/rl_achievements). The id is the game's id in recomplauncher.json. NULL = this game has no achievements. */
+    const char *ach_id; void (*achieve)(void);
 } rr_game_t;
 
 extern const rr_game_t *g_rr_game;

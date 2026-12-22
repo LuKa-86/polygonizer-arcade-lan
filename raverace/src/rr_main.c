@@ -70,6 +70,8 @@ static bool gl_ok;                             /* a GL context and the video ROM
 #include "link_host.h"
 #include "rr_ui.h"
 #include "win_gpu.h"          /* Windows: run on the discrete GPU of a two-GPU laptop (Optimus / PowerXpress) */
+#include "rl_achievements.h"  /* Recomp Achievements (third_party/rl_achievements): a game with rr_game_t.achieve reports to RecompLauncher */
+static bool ach_on;           /* started by RecompLauncher (RL_SESSION, or RL_ACH_TEST), this game has achievements, not a replay, not a second cabinet */
 static FILE *perflog;                         /* RR_PERFLOG=<file>: one line per frame -- see the perf block */
 static double perflog_texels;
 static int perf_on;
@@ -305,6 +307,7 @@ static void rr_after_load(void)
 {
     void tex_bake_drop_all(void);
     if (gl_ok) tex_bake_drop_all();
+    if (ach_on) rl_ach_save_loaded();              /* Recomp Achievements: unlocks right after a load count as Casual, not Ranked */
 }
 void rr_tick(void)
 {
@@ -331,6 +334,7 @@ void rr_tick(void)
     if (serial_acc >= 60 * SLICES) { serial_acc -= 60 * SLICES; rr_dsp_serial(); }
     if (++slice % SLICES) return;
     frame++;
+    if (ach_on) { g_rr_game->achieve(); rl_ach_frame(); }
     link_host_frame(frame, !windowed);
     { extern uint32_t rr_idle_addr, rr_idle_reads; static int on = -1;   /* RR_IDLE=<addr>: the vblank-flag reads of each frame (how much spare time) */
       if (on < 0) { const char *e = getenv("RR_IDLE"); on = e != NULL; if (e) rr_idle_addr = (uint32_t)strtoul(e, NULL, 0); }
@@ -414,7 +418,7 @@ void rr_tick(void)
     if (windowed) {
         if (frame % 120 == 0) rr_hw_eeprom_save();     /* the test menu's settings and the records, once the game has changed them */
         do {
-            if (!rr_host_frame()) { perf_report(); rr_hw_eeprom_save(); rr_audio_close(); rr_host_close(); fprintf(stderr, "[RR] window closed at frame %u\n", frame); exit(0); }
+            if (!rr_host_frame()) { perf_report(); rr_hw_eeprom_save(); if (ach_on) rl_ach_shutdown(); rr_audio_close(); rr_host_close(); fprintf(stderr, "[RR] window closed at frame %u\n", frame); exit(0); }
             /* the Online menu lives in this loop: the built-in host and the lobby (HELLO/WELCOME, ROSTER, READY,
              * START) must keep running while it is open, or "Host a LAN game" never gets its own HELLO.
              * In a race session too, as a keepalive (pings, and the built-in host keeps relaying for the
@@ -679,6 +683,10 @@ int main(int argc, char **argv)
         char pre[24]; if (cab > 0) snprintf(pre, sizeof pre, "%.*s_cab%d", k, g_rr_game->nv_file, cab); else snprintf(pre, sizeof pre, "%.*s", k, g_rr_game->nv_file);
         char prev[64]; snprintf(last_rec, sizeof last_rec, "%s_last.rec", pre); snprintf(prev, sizeof prev, "%s_prev.rec", pre);   /* our fork: a linked copy its own (rr_cab2_last.rec) */
         remove(prev); rename(last_rec, prev); rec_path = last_rec;
+    }
+    if (g_rr_game->achieve && !rep_path && cab <= 1) {   /* a replay would unlock again what a player already earned; linked, the first cabinet reports */
+        rl_ach_set_info(g_rr_game->ach_id, POLYGONIZER_VERSION_STR);
+        ach_on = rl_ach_init("", NULL, NULL) != 0 || getenv("RL_ACH_TEST");   /* "": events only, no console memory */
     }
     if (rep_path && !rr_input_replay_open(rep_path)) return 2;
     if (rec_path && !rr_input_record_start(rec_path)) return 2;
