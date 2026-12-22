@@ -821,7 +821,7 @@ static int disc_responder(void *u)                                     /* the th
     int one = 1; setsockopt(s, SOL_SOCKET, SO_REUSEADDR, (const char *)&one, sizeof one);   /* several copies on one PC */
     lv_prepare(s);                                                      /* (the answer goes back out of the connection the question came in on) */
     struct sockaddr_in me; memset(&me, 0, sizeof me);
-    me.sin_family = AF_INET; me.sin_addr.s_addr = htonl(INADDR_ANY); me.sin_port = htons((uint16_t)disc_port);
+    me.sin_family = AF_INET; me.sin_addr.s_addr = htonl(getenv("POLY_TEST_LOCAL") ? INADDR_LOOPBACK : INADDR_ANY); me.sin_port = htons((uint16_t)disc_port);
     if (bind(s, (struct sockaddr *)&me, sizeof me) != 0) { fprintf(stderr, "[LINK] Find cabinets: cannot answer on UDP port %d\n", disc_port); dsock_close(s); return 0; }
     char host[64] = "PC"; gethostname(host, sizeof host);
     for (;;) {

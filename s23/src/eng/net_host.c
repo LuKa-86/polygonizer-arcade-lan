@@ -258,7 +258,7 @@ bool eng_nethost_start(int port, const eng_net_game *g)
     sk = socket(AF_INET, SOCK_DGRAM, 0);
     if (sk == ENG_SOCK_BAD) return false;
     struct sockaddr_in a; memset(&a, 0, sizeof a);
-    a.sin_family = AF_INET; a.sin_addr.s_addr = htonl(INADDR_ANY); a.sin_port = htons((uint16_t)port);
+    a.sin_family = AF_INET; a.sin_addr.s_addr = htonl(getenv("POLY_TEST_LOCAL") ? INADDR_LOOPBACK : INADDR_ANY); a.sin_port = htons((uint16_t)port);
     if (bind(sk, (struct sockaddr *)&a, sizeof a) != 0) { closesocket(sk); sk = ENG_SOCK_BAD; return false; }
     eng_sock_nonblock(sk);
     memset(sl, 0, sizeof sl); state = 0; sid = 0;

@@ -142,7 +142,7 @@ static int udp_open(const ff_link_cfg *c, char *why, size_t wn)
     u_auto = !strcmp(c->address, "auto");
     const unsigned my_port = u_loop ? c->port + (unsigned)c->cabinet : c->port;
     struct sockaddr_in me; memset(&me, 0, sizeof me);
-    me.sin_family = AF_INET; me.sin_addr.s_addr = htonl(u_loop ? INADDR_LOOPBACK : INADDR_ANY); me.sin_port = htons((uint16_t)my_port);
+    me.sin_family = AF_INET; me.sin_addr.s_addr = htonl(u_loop || getenv("POLY_TEST_LOCAL") ? INADDR_LOOPBACK : INADDR_ANY); me.sin_port = htons((uint16_t)my_port);
     if (bind(us, (struct sockaddr *)&me, sizeof me) != 0) {
         snprintf(why, wn, "PORT %u IS IN USE - IS THE GAME ALREADY RUNNING?", my_port);
         closesocket(us); us = BAD_SOCK; return 0;
@@ -695,7 +695,7 @@ static void disc_start_answering(void)
     static int started; if (started) return; started = 1;
     if (!wsa_up()) return;
     sock_t s = socket(AF_INET, SOCK_DGRAM, 0); if (s == BAD_SOCK) return;
-    struct sockaddr_in me; memset(&me, 0, sizeof me); me.sin_family = AF_INET; me.sin_addr.s_addr = htonl(INADDR_ANY); me.sin_port = htons(DISC_PORT);
+    struct sockaddr_in me; memset(&me, 0, sizeof me); me.sin_family = AF_INET; me.sin_addr.s_addr = htonl(getenv("POLY_TEST_LOCAL") ? INADDR_LOOPBACK : INADDR_ANY); me.sin_port = htons(DISC_PORT);
     if (bind(s, (struct sockaddr *)&me, sizeof me) != 0) { closesocket(s); return; }   /* (another copy on this PC answers already) */
     lv_prepare(s);
 #ifdef _WIN32

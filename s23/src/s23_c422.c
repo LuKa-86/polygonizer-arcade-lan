@@ -234,7 +234,7 @@ static void open_link(void)
     auto_addr = !strcmp(host, "auto");
     loopback = !strcmp(host, "127.0.0.1") || !strcmp(host, "localhost");   /* both copies on this PC: this PC only (no firewall question) */
     struct sockaddr_in me; memset(&me, 0, sizeof me);
-    me.sin_family = AF_INET; me.sin_addr.s_addr = htonl(loopback ? INADDR_LOOPBACK : INADDR_ANY); me.sin_port = htons((uint16_t)lport);
+    me.sin_family = AF_INET; me.sin_addr.s_addr = htonl(loopback || getenv("POLY_TEST_LOCAL") ? INADDR_LOOPBACK : INADDR_ANY); me.sin_port = htons((uint16_t)lport);
     if (bind(sk, (struct sockaddr *)&me, sizeof me) != 0) {
         fprintf(stderr, "[C422] cannot use port %u (is the game already running?): this cabinet plays alone\n", lport);
         snprintf(why_alone, sizeof why_alone, "PORT %u IS IN USE - IS THE GAME ALREADY RUNNING?", lport);

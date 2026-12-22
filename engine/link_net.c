@@ -147,7 +147,7 @@ bool lnk_open(const lnk_cfg *cfg)
       L.nmine = 0; L.twin_from = 0;
       for (int i = 0; i < nf; i++) L.mine[L.nmine++].s_addr = f[i].addr; }
     struct sockaddr_in me; memset(&me, 0, sizeof me);
-    me.sin_family = AF_INET; me.sin_addr.s_addr = htonl(INADDR_ANY); me.sin_port = htons((uint16_t)(L.cfg.base_port + L.cfg.id));
+    me.sin_family = AF_INET; me.sin_addr.s_addr = htonl(getenv("POLY_TEST_LOCAL") ? INADDR_LOOPBACK : INADDR_ANY); me.sin_port = htons((uint16_t)(L.cfg.base_port + L.cfg.id));
     if (bind(L.s, (struct sockaddr *)&me, sizeof me) != 0) {
         fprintf(stderr, "[LINK] cannot listen on UDP port %d (is another copy already cabinet %d?)\n", L.cfg.base_port + L.cfg.id, L.cfg.id + 1);
         sock_close(L.s); return false;
