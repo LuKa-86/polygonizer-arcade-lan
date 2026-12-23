@@ -540,6 +540,9 @@ of `gunwars.cfg`); the game's **Network** page in its Esc menu edits them. The l
 <details>
 <summary><b>Show the version history</b></summary>
 
+- **0.17.1** (December 2026): Crisis Zone's shadows follow the soldiers' legs, no more dotted lines on the paving, and the wall no longer
+  flickers over the shelf in the first shop. The launcher always shows clearly what is chosen, and the arrows follow the layout. Game menus
+  open on the File page.
 - **0.17.0** (December 2026): achievements support for Ridge Racer 2, Rave Racer, Ace Driver, Victory Lap, Cyber Cycles, Armadillo Racing,
   Alpine Racer 2, Alpine Surfer and Aqua Jet. The version number on the launcher, every game's window and the Esc menu. Fixed a crash on
   Windows and Linux when a game was left running for a long time (Armadillo Racing, Cyber Sled, Driver's Eyes, Gunmen Wars, Time Crisis,
