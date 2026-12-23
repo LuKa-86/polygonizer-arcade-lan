@@ -121,6 +121,7 @@ static int32_t s10(uint32_t v)                         /* (s23_game.h normal_sig
 static void transform(const s23_render_entry *e, int32_t xi, int32_t yi, int32_t zi, float *x, float *y, float *z)
 {
     int16_t m[9]; memcpy(m, e->m, sizeof m);
+    if (e->stretch_z != 1.0f) zi = (int32_t)((float)zi * e->stretch_z);
     if (e->transpose) { int16_t t[9]; memcpy(t, m, sizeof t); for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) m[r * 3 + c] = t[c * 3 + r]; }
     *x = ((float)((m[0] * (int64_t)xi + m[1] * (int64_t)yi + m[2] * (int64_t)zi) >> 14) * e->scaling + e->v[0]) / 16384.f;
     *y = ((float)((m[3] * (int64_t)xi + m[4] * (int64_t)yi + m[5] * (int64_t)zi) >> 14) * e->scaling + e->v[1]) / 16384.f;
@@ -1275,6 +1276,7 @@ static int mid_model(s23_render_entry *o, const s23_render_entry *a, const s23_r
     for (int k = 0; k < 9; k++) { double t = m[k] < 0 ? m[k] - 0.5 : m[k] + 0.5; o->m[k] = (int16_t)(t > 32767 ? 32767 : t < -32768 ? -32768 : t); }
     for (int k = 0; k < 3; k++) o->v[k] = (int32_t)llround(a->v[k] + ((double)b->v[k] - a->v[k]) * f);
     o->scaling = (float)(a->scaling + (b->scaling - a->scaling) * f);
+    o->stretch_z = (float)(a->stretch_z + (b->stretch_z - a->stretch_z) * f);
     o->model_blend_factor = (uint16_t)(int16_t)lround((int16_t)a->model_blend_factor + ((double)(int16_t)b->model_blend_factor - (int16_t)a->model_blend_factor) * f);   /* (signed, above) */
     return 1;
 }

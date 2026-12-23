@@ -293,6 +293,8 @@ typedef struct {
                                                    * (Gunmen Wars: 0x1F000, the players' photos); 0 = none. Drawn from s23_photo_tex (src/s23_render.c) */
     int no_xycull;                                /* 1 = keep translucent polygons with far off-screen corners (the Crisis Zone smoke rule, src/s23_render.c
                                                    * finish(), would drop Gunmen Wars' near water: the river went black under the camera) */
+    int scale_z;                                  /* 1 = C435 4.9 is a scaled model's own z scale beside 4.4 (Crisis Zone sends 4.4 / 4.5 / 4.9 before each
+                                                   * leg of a soldier's shadow: a flat strip along z, shortened as the leg swings; src/s23_c435.c) */
     int imm_right;                                /* 1 = C435 0.2 without bit 8 is t = m2 * transpose(immediate) (Gunmen Wars; src/s23_c435.c) */
     int model_fov_max;                            /* 1 = MODELS use the largest projection scale among the frame's clip sets, immediates keep their own
                                                    * (Gunmen Wars, against the footage: the game opens each frame with a 90-degree set (320) its world is

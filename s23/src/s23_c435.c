@@ -38,7 +38,7 @@ static struct {
 static int16_t matrices[256][9];
 static int32_t vectors[256][3], light_vector[3], spv[3];
 static int16_t spm[9];
-static uint16_t absolute_priority, model_blend_factor, light_power, light_ambient, scaling, pal46;
+static uint16_t absolute_priority, model_blend_factor, light_power, light_ambient, scaling, scaling_z = 0x4000, pal46;
 static uint32_t vp_set_at, null_at;             /* window_memory: (frame + 1) * 256 + stretch of the last viewport state sent before any null model, of the last null model */
 static int32_t zoff; static uint16_t vp_prio;     /* state type 9's depth (words 15-16, s23_game.zoff_state); the viewport state's word 3 (s23_game.vp_front0) */
 static int16_t tx, ty;
@@ -330,6 +330,9 @@ static void render_model(void)                    /* 8: a model of the point ROM
       static long wf = -2; if (wf == -2) { const char *ef = getenv("S23_WHYFROM"); wf = ef ? atol(ef) : 0; }
       if (why == b[1] && (long)rr_frame >= wf && nw++ < 6) { fprintf(stderr, "[WHYC] f%u hdr %04X size %d words:", rr_frame, b[0], size); for (int k = 0; k <= size; k++) fprintf(stderr, " %04X", b[k]); { const int16_t *mm = getm(b[size - 1]); const int32_t *vv = getv(b[size]); fprintf(stderr, " | m %d %d %d %d %d %d %d %d %d v %d %d %d", mm[0], mm[1], mm[2], mm[3], mm[4], mm[5], mm[6], mm[7], mm[8], vv[0], vv[1], vv[2]); } fprintf(stderr, "\n"); } }
     e->scaling = (b[0] & 0x80) ? scaling / 16384.0f : 1.0f;
+    e->stretch_z = s23_game.scale_z && (b[0] & 0x80) && scaling ? (float)scaling_z / scaling : 1.0f;   /* (s23_game.h) */
+    { static int lg = -1; static unsigned n; if (lg < 0) { S23_SS_ENV(lg); lg = getenv("S23_SCALELOG") != NULL; }   /* debug: scaled models whose 4.9 differs from 4.4 */
+      if (lg && (b[0] & 0x80) && scaling_z != scaling && n++ < 3000) fprintf(stderr, "[SCALE] f%u model %d 4.4 %04X 4.5 %04X 4.9 %04X\n", rr_frame, e->model, scaling, model_blend_factor, scaling_z); }
     e->transpose = (b[0] >> 6) & 1;
     e->mirror_x = (b[0] >> 13) & 1;
     e->model_blend_factor = model_blend_factor;
@@ -401,6 +404,7 @@ void s23_c435_pio(uint16_t w)
         case 0x0300: ty = (int16_t)c435.buffer[1]; break;
         case 0x0400: if ((h & 0xFF) == 1) scaling = c435.buffer[1]; break;
         case 0x0500: model_blend_factor = c435.buffer[1]; break;
+        case 0x0900: if ((h & 0xFF) == 1) scaling_z = c435.buffer[1]; break;   /* (MAME: unknown; s23_game.scale_z) */
         case 0x0700: light_power = c435.buffer[1]; break;
         case 0x0800: light_ambient = c435.buffer[1]; break;
         case 0x0F00:
