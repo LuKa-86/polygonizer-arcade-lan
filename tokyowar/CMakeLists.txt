@@ -36,7 +36,7 @@ if(NOT TW_LIFTED)
   endif()
   message(FATAL_ERROR "gen/tw_lifted_NN.c missing (the lifted 68K program)")
 endif()
-set_source_files_properties(${TW_LIFTED} PROPERTIES COMPILE_OPTIONS "-O1;-w")
+set_source_files_properties(${TW_LIFTED} PROPERTIES COMPILE_OPTIONS "-O1;-foptimize-sibling-calls;-w")
 
 # The MASTER DSP program (the C71 BIOS + the block the 68K uploads through it), translated to C from
 # the ROM files by the shared tool ../tools/gen/c25_translate.py. tools/gen/c25.cov: the addresses
@@ -66,7 +66,7 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_SOURCE_DIR}/gen/tw_snd_driver.c
   DEPENDS ../tools/gen/snd_translate.py ../tools/gen/snd_rom.py ../tools/gen/snd_spin.inc ../tools/gen/snd_dispatch.py ../tools/gen/snd_indirect.py ../tools/gen/snd_exits.py ../tools/gen/m7700_decode.py tools/gen/snd.cov
   WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
   COMMENT "Translating the sound MCU program to C")
-set_source_files_properties(gen/tw_snd_driver.c PROPERTIES COMPILE_OPTIONS "-O1;-w")
+set_source_files_properties(gen/tw_snd_driver.c PROPERTIES COMPILE_OPTIONS "-O1;-foptimize-sibling-calls;-w")
 
 # the game: the 68K (lifted), the master DSP (translated), the sound MCU (translated) and its C352
 # the picture and the window: the shared engine's geometry stage, texture bake, GL rasteriser and Super 22 layers

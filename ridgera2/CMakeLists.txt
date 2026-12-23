@@ -19,7 +19,7 @@ if(PORTABLE AND NOT WIN32 AND CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64")
 endif()
 include_directories(${RR}/include gen)
 include(${CMAKE_CURRENT_SOURCE_DIR}/../engine/engine.cmake)
-set_source_files_properties(gen/rr_lifted.c PROPERTIES COMPILE_OPTIONS "-O1;-w")
+set_source_files_properties(gen/rr_lifted.c PROPERTIES COMPILE_OPTIONS "-O1;-foptimize-sibling-calls;-w")
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(SDL2 REQUIRED sdl2)
 if(WIN32)
@@ -53,7 +53,7 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_SOURCE_DIR}/gen/snd_driver.c
   WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
   DEPENDS ${RR}/tools/gen/snd_translate.py ${RR}/tools/gen/m7700_decode.py ${RR}/tools/gen/snd_rom.py ${RR}/tools/gen/c74_bios.cov ../tools/gen/snd_spin.inc ../tools/gen/snd_dispatch.py ../tools/gen/snd_indirect.py ../tools/gen/snd_exits.py tools/gen/snd.cov
   COMMENT "translating Ridge Racer 2's sound program")
-set_source_files_properties(gen/snd_driver.c PROPERTIES COMPILE_OPTIONS "-O1;-w")
+set_source_files_properties(gen/snd_driver.c PROPERTIES COMPILE_OPTIONS "-O1;-foptimize-sibling-calls;-w")
 
 # Windows (MinGW-w64): Rave Racer's block, as acedriver/CMakeLists.txt
 if(WIN32)

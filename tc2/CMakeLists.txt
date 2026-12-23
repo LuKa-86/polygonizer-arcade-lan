@@ -13,7 +13,7 @@ file(GLOB TC2_LIFTED CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/gen/tc2_lifte
 if(NOT TC2_LIFTED)
   message(FATAL_ERROR "gen/tc2_lifted_NN.c missing: run tools/lift/lift.py and lift_split.py (see the comment above)")
 endif()
-set_source_files_properties(${TC2_LIFTED} PROPERTIES COMPILE_OPTIONS "-O1;-w;-include;${S23_HOST_DIR}/include/s23_mips_rt.h")
+set_source_files_properties(${TC2_LIFTED} PROPERTIES COMPILE_OPTIONS "-O1;-foptimize-sibling-calls;-w;-include;${S23_HOST_DIR}/include/s23_mips_rt.h")
 # THE TWO H8 PROGRAMS, translated at build time (tools/h8/h8_translate.py) from sub.bin / io.bin (tools/make_prog.py) and MAME's coverage of
 # them (cov/h8sub_*.pcs, cov/h8io_*.pcs: addresses only)
 file(GLOB H8SUB_COV CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/cov/h8sub_*.pcs)

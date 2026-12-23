@@ -13,7 +13,7 @@ file(GLOB GP_LIFTED CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/gen/gp500_lift
 if(NOT GP_LIFTED)
   message(FATAL_ERROR "gen/gp500_lifted_NN.c missing: run the lift (see the comment above)")
 endif()
-set_source_files_properties(${GP_LIFTED} PROPERTIES COMPILE_OPTIONS "-O1;-w;-include;${S23_HOST_DIR}/include/s23_mips_rt.h;-include;${CMAKE_CURRENT_SOURCE_DIR}/include/gp_hooks.h")   # gp_hooks.h: calls the host takes over (src/gp_game.c)
+set_source_files_properties(${GP_LIFTED} PROPERTIES COMPILE_OPTIONS "-O1;-foptimize-sibling-calls;-w;-include;${S23_HOST_DIR}/include/s23_mips_rt.h;-include;${CMAKE_CURRENT_SOURCE_DIR}/include/gp_hooks.h")   # gp_hooks.h: calls the host takes over (src/gp_game.c)
 # THE TWO H8 PROGRAMS, translated at build time with tc2's translator from sub.bin / io.bin (tools/make_prog.py) and MAME's coverage of them
 file(GLOB H8SUB_COV CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/cov/h8sub_*.pcs)
 file(GLOB H8IO_COV CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/cov/h8io_*.pcs)

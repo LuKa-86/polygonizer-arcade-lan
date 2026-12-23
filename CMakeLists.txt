@@ -159,7 +159,7 @@ add_custom_command(OUTPUT ${CMAKE_CURRENT_SOURCE_DIR}/gen/snd_driver.c
   DEPENDS tools/gen/snd_translate.py tools/gen/m7700_decode.py tools/gen/snd_rom.py tools/gen/snd_spin.inc tools/gen/snd_dispatch.py tools/gen/snd_indirect.py tools/gen/snd_exits.py tools/gen/snd.cov src/snd/snd_engine.c
   WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
   COMMENT "Translating the sound program to C")
-set_source_files_properties(gen/snd_driver.c PROPERTIES COMPILE_OPTIONS "-O1;-w")
+set_source_files_properties(gen/snd_driver.c PROPERTIES COMPILE_OPTIONS "-O1;-foptimize-sibling-calls;-w")
 include_directories(src/snd)
 
 # The MASTER DSP program (the C71 BIOS + the block the 68K uploads to program

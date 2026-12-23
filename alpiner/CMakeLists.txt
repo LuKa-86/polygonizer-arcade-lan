@@ -25,7 +25,7 @@ include_directories(include gen)
 include(${CMAKE_CURRENT_SOURCE_DIR}/../engine/engine.cmake)
 
 file(GLOB AL_LIFTED CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/gen/al_lifted_*.c)
-set_source_files_properties(${AL_LIFTED} PROPERTIES COMPILE_OPTIONS "-O1;-w;-DLIFT_LAST_PC")
+set_source_files_properties(${AL_LIFTED} PROPERTIES COMPILE_OPTIONS "-O1;-foptimize-sibling-calls;-w;-DLIFT_LAST_PC")
 set_source_files_properties(src/al_snd_interp.c src/al_interp.c PROPERTIES COMPILE_OPTIONS "-O2;-w")
 
 find_package(PkgConfig REQUIRED)
