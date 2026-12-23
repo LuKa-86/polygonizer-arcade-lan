@@ -90,6 +90,7 @@ static void csz_list_hook(void *lv)
 }
 
 const s23_game_t s23_game = {
+    .uv_clamp = 1,                                /* no black dotted lines where the paving slabs meet: the texel past a slab's edge (s23_game.h) */
     .scale_z = 1,                                 /* the soldiers' shadows follow their legs (s23_game.h) */
     .normal_signed = 1,                           /* the light on rounded surfaces (s23_game.h) */
     .title = "Crisis Zone", .tag = "crszone", .window_title = "Crisis Zone", .mame_set = "crszone", .io_analog_out = 1, .recoil_hold = 1,
