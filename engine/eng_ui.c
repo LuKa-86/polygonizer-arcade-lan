@@ -292,7 +292,7 @@ bool eng_ui_init(SDL_Window *win, const char *title)
         pages[npages++] = &page_file; pages[npages++] = &page_display; pages[npages++] = &page_audio;
         for (int i = 0; i < n && npages < MAXPAGES; i++) pages[npages++] = g[i];
     }
-    tab = 1; row = 0;
+    tab = 0; row = 0;                          /* File first */
     if (getenv("ENG_UI_OPEN")) {               /* tests: open on a page at startup, "<page>[:<row>]" */
         int p = 1, r = 0; sscanf(getenv("ENG_UI_OPEN"), "%d:%d", &p, &r);
         eng_ui_goto(p, r); open_ = true;

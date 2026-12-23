@@ -1284,10 +1284,13 @@ static void plan_ways(const game_t *g, ways_t *w)
     for (int i = 0; i < g->nmodes; i++) w->col[i] = w->kind[i] == 2 ? 1 : w->kind[i] == 3 ? !(party && !test && plain <= 3) : w->kind[i] == 1 ? !party : 0;
     for (int c = 0; c < 2; c++) for (int i = 0; i < g->nmodes; i++) if (w->kind[i] >= 0 && w->col[i] == c) { w->order[w->n++] = i; w->btn[c]++; if (w->kind[i] != last[c]) { w->head[c]++; last[c] = w->kind[i]; } }
 }
-static int way_step(const game_t *g, int from, int d)    /* the next one up or down; -1 past the end */
+static int way_step(const game_t *g, int from, int dx, int dy)    /* the button that way on the screen: up / down stay in the column, left / right change it; -1 = none there */
 {
-    ways_t w; plan_ways(g, &w); int at = 0; while (at < w.n && w.order[at] != from) at++;
-    at += d; return at < 0 ? w.order[w.n - 1] : at >= w.n ? -1 : w.order[at];
+    ways_t w; plan_ways(g, &w); int c = w.col[from], at = 0, first;
+    for (int i = 0; i < w.n && w.order[i] != from; i++) at += w.col[w.order[i]] == c;
+    if (dx) { c += dx; if (c < 0 || c > 1 || !w.btn[c]) return -1; if (at >= w.btn[c]) at = w.btn[c] - 1; }
+    at += dy; first = c ? w.btn[0] : 0;
+    return at < 0 || at >= w.btn[c] ? -1 : w.order[first + at];
 }
 static int only_game = -1;                         /* --game: straight into it, and away with it */
 static void lack_act(int key)                      /* the missing-ROMs screen: its three buttons */
@@ -1302,7 +1305,7 @@ static void act(int key, SDL_Window *win)        /* key: SDLK_UP/DOWN/LEFT/RIGHT
     if (screen == SC_COUNTDOWN || screen == SC_RESTART) { screen = SC_MENU; logm("countdown stopped: the menu"); return; }
     if (screen == SC_ROMS) { lack_act(key); return; }
     if (bar >= 0 && (screen == SC_MENU || screen == SC_SETTINGS)) {   /* reached by Down past the last item; Up / Back return */
-        if (key == SDLK_LEFT || key == SDLK_RIGHT) bar ^= 1;
+        if (key == SDLK_LEFT || key == SDLK_RIGHT) bar = key == SDLK_RIGHT;
         else if (key == SDLK_UP || key == SDLK_ESCAPE) bar = -1;
         else if (key == SDLK_RETURN) { screen = bar == 1 ? SC_QUIT : screen == SC_MENU ? SC_SETTINGS : SC_MENU; bar = -1; }
         return;
@@ -1312,11 +1315,13 @@ static void act(int key, SDL_Window *win)        /* key: SDLK_UP/DOWN/LEFT/RIGHT
         if (focus == 0) {
             if (key == SDLK_UP) { sel_game = (sel_game + NGAMES - 1) % NGAMES; sel_mode = 0; }
             else if (key == SDLK_DOWN) { if (sel_game == NGAMES - 1) bar = 0; else { sel_game++; sel_mode = 0; } }
-            else if (key == SDLK_RIGHT || key == SDLK_RETURN) { focus = 1; sel_mode = 0; }
+            else if (key == SDLK_RIGHT || key == SDLK_RETURN) focus = 1;      /* (back on the button last chosen here) */
             else if (key == SDLK_ESCAPE) screen = SC_QUIT;
         } else {
-            if (key == SDLK_UP) sel_mode = way_step(g, sel_mode, -1);
-            else if (key == SDLK_DOWN) { const int n = way_step(g, sel_mode, 1); if (n < 0) bar = 0; else sel_mode = n; }
+            const int n = key == SDLK_UP ? way_step(g, sel_mode, 0, -1) : key == SDLK_DOWN ? way_step(g, sel_mode, 0, 1)
+                        : key == SDLK_LEFT ? way_step(g, sel_mode, -1, 0) : key == SDLK_RIGHT ? way_step(g, sel_mode, 1, 0) : -1;
+            if (n >= 0) sel_mode = n;
+            else if (key == SDLK_DOWN) bar = 0;
             else if (key == SDLK_LEFT || key == SDLK_ESCAPE) focus = 0;
             else if (key == SDLK_RETURN) start_mode(sel_game, sel_mode, false);
         }
@@ -1477,32 +1482,33 @@ static void draw(int W, int H, SDL_Window *win)
             if (sel_game * step + rowh - aim > lh) aim = sel_game * step + rowh - lh;
             shown_sel = sel_game;
         }
-        const struct nk_rect bar = nk_rect(list.x + list.w + 6 * k, top, 10 * k, lh);
+        const struct nk_rect sbar = nk_rect(list.x + list.w + 6 * k, top, 10 * k, lh);
         if (maxs > 0) {
-            if (nk_input_has_mouse_click_down_in_rect(in, NK_BUTTON_LEFT, nk_rect(bar.x - 8 * k, bar.y, bar.w + 16 * k, bar.h), nk_true)) dragging = 1;
+            if (nk_input_has_mouse_click_down_in_rect(in, NK_BUTTON_LEFT, nk_rect(sbar.x - 8 * k, sbar.y, sbar.w + 16 * k, sbar.h), nk_true)) dragging = 1;
             if (!in->mouse.buttons[NK_BUTTON_LEFT].down) dragging = 0;
             const float th = lh * lh / (lh + maxs);                          /* the thumb */
             if (dragging) aim = scroll = (in->mouse.pos.y - top - th / 2) / (lh - th) * maxs;
             if (aim < 0) aim = 0;
             if (aim > maxs) aim = maxs;
             glide(&scroll, aim, 16); if (scroll < 0) scroll = 0; if (scroll > maxs) scroll = maxs;
-            nk_fill_rect(cb, bar, 5 * k, C_PANEL);
-            nk_fill_rect(cb, nk_rect(bar.x, top + scroll / maxs * (lh - th), bar.w, th), 5 * k, dragging ? C_SEC : C_SEL);
+            nk_fill_rect(cb, sbar, 5 * k, C_PANEL);
+            nk_fill_rect(cb, nk_rect(sbar.x, top + scroll / maxs * (lh - th), sbar.w, th), 5 * k, dragging ? C_SEC : C_SEL);
         } else scroll = aim = 0;
         nk_push_scissor(cb, list);
         static float hl = -1, hl_h; if (hl < 0 || hl_h != step) { hl = sel_game * step; hl_h = step; } glide(&hl, sel_game * step, 22);      /* the chosen row's surface slides from one to the next */
         for (int i = 0; i < NGAMES; i++) { const struct nk_rect r = nk_rect(pad, top + i * step - scroll, lw - pad, rowh); if (r.y + r.h >= top && r.y <= bottom) nk_fill_rect(cb, r, 8 * k, C_PANEL); }
-        { const struct nk_rect r = nk_rect(pad, top + hl - scroll, lw - pad, rowh); nk_fill_rect(cb, r, 8 * k, C_SEL); nk_fill_rect(cb, nk_rect(r.x, r.y + 16 * k, 4 * k, r.h - 32 * k), 2 * k, focus == 0 ? amber_now() : C_DIM); }
+        { const struct nk_rect r = nk_rect(pad, top + hl - scroll, lw - pad, rowh); const bool here = focus == 0 && bar < 0;      /* solid amber = where the keys / the pad are, as the buttons on the right; grey = the game they belong to */
+          nk_fill_rect(cb, r, 8 * k, here ? C_AMBER : C_SEL); if (!here) nk_fill_rect(cb, nk_rect(r.x, r.y + 16 * k, 4 * k, r.h - 32 * k), 2 * k, C_DIM); }
         for (int i = 0; i < NGAMES; i++) {
             struct nk_rect r = nk_rect(pad, top + i * step - scroll, lw - pad, rowh);
             if (r.y + r.h < top || r.y > bottom) continue;                   /* scrolled out of the list */
             const bool in_list = nk_input_is_mouse_hovering_rect(in, list) && !dragging;
-            if (in_list && !flung && nk_input_is_mouse_hovering_rect(in, r) && in->mouse.delta.x + in->mouse.delta.y != 0) { if (sel_game != i) sel_mode = 0; sel_game = i; shown_sel = i; focus = 0; }
+            if (in_list && !flung && nk_input_is_mouse_hovering_rect(in, r) && in->mouse.delta.x + in->mouse.delta.y != 0) { if (sel_game != i) sel_mode = 0; sel_game = i; shown_sel = i; focus = 0; bar = -1; }
             if (in_list && !was_flung && nk_input_mouse_clicked(in, NK_BUTTON_LEFT, r)) { sel_game = i; shown_sel = i; focus = 1; sel_mode = 0; }
-            const bool s = i == sel_game;
-            text(cb, f_big, r.x + 24 * k, r.y + 8 * k, games[i].name, s ? C_TEXT : C_SEC);
+            const bool s = i == sel_game, here = s && focus == 0 && bar < 0;
+            text(cb, f_big, r.x + 24 * k, r.y + 8 * k, games[i].name, here ? C_DARK : s ? C_TEXT : C_SEC);
             char sub[128]; snprintf(sub, sizeof sub, "%s  \xC2\xB7  %s  \xC2\xB7  %s", games[i].year, board_text(&games[i]), cabinets_text(&games[i]));
-            text(cb, f_small, r.x + 24 * k, r.y + 44 * k, sub, C_DIM);
+            text(cb, f_small, r.x + 24 * k, r.y + 44 * k, sub, here ? C_DARK : C_DIM);
         }
         nk_push_scissor(cb, nk_rect(0, 0, (float)W, (float)H));
         /* the chosen game: picture, lines, the ways to play */
@@ -1572,8 +1578,8 @@ static void draw(int W, int H, SDL_Window *win)
                     for (int m = 0; m < other.n && !stays; m++) { const int q = other.order[m], c = other.col[q]; if (other.kind[q] != ok[c]) { oy[c] += headh + (ok[c] >= 0 ? 16 * k : 0); ok[c] = other.kind[q]; } stays = c == col && fabsf(osl - sl) < 0.01f && fabsf(oy[c] - r.y) < 1 && !strcmp(og->m[q].label, a->m[i].label); oy[c] += mh + gap; }
                 }
                 if (!pass && stays) continue;
-                if (pass && nk_input_is_mouse_hovering_rect(in, r) && in->mouse.delta.x + in->mouse.delta.y != 0) { focus = 1; sel_mode = i; }
-                const bool s = pass && focus == 1 && i == sel_mode; const float al = stays ? 1 : pass ? (leaving ? 0 : inn) : out;
+                if (pass && nk_input_is_mouse_hovering_rect(in, r) && in->mouse.delta.x + in->mouse.delta.y != 0) { focus = 1; sel_mode = i; bar = -1; }
+                const bool s = pass && focus == 1 && bar < 0 && i == sel_mode; const float al = stays ? 1 : pass ? (leaving ? 0 : inn) : out;
                 if (al > 0) {
                     if (!s) nk_fill_rect(cb, nk_rect(r.x - 1, r.y - 1, r.w + 2, r.h + 2), 8 * k, fade(C_LINE, al));
                     nk_fill_rect(cb, r, 8 * k, fade(s ? C_AMBER : C_PANEL, al));      /* the chosen way: the amber, nothing else is */
@@ -1617,11 +1623,10 @@ static void draw(int W, int H, SDL_Window *win)
         const int rows = SET_ROWS; const bool gp = gfx_page;                   /* (a click below may change the page) */
         for (int i = 0; i < rows && gp == gfx_page; i++) {
             struct nk_rect r = nk_rect(pad, y + i * (rowh + 8 * k), w, rowh);
-            if (nk_input_is_mouse_hovering_rect(in, r) && in->mouse.delta.x + in->mouse.delta.y != 0) sel_set = i;
-            const bool s = i == sel_set;
-            nk_fill_rect(cb, r, 8 * k, s ? C_SEL : C_PANEL);
-            if (s) nk_fill_rect(cb, nk_rect(r.x, r.y + 16 * k, 4 * k, r.h - 32 * k), 2 * k, C_AMBER);
-            text(cb, f_mid, r.x + 24 * k, r.y + 14 * k, !gp ? names[i] : i < NGFX ? gfx[i].name : "Back", s ? C_TEXT : C_SEC);
+            if (nk_input_is_mouse_hovering_rect(in, r) && in->mouse.delta.x + in->mouse.delta.y != 0) { sel_set = i; bar = -1; }
+            const bool s = i == sel_set && bar < 0;
+            nk_fill_rect(cb, r, 8 * k, s ? C_AMBER : C_PANEL);
+            text(cb, f_mid, r.x + 24 * k, r.y + 14 * k, !gp ? names[i] : i < NGFX ? gfx[i].name : "Back", s ? C_DARK : C_SEC);
             char v[200] = "";
             if (gp) { if (i < NGFX) snprintf(v, sizeof v, "%s", gfx[i].sel ? gfx[i].label[gfx[i].sel - 1] : "Each game's own"); }
             else switch (i) {
@@ -1636,8 +1641,8 @@ static void draw(int W, int H, SDL_Window *win)
             case SET_RECORD: snprintf(v, sizeof v, "%s", all_on("record", "off") ? "On" : "Off"); break;
             case SET_ADDR: if (na) snprintf(v, sizeof v, "%s%s%s", addrs[0], na > 1 ? "   " : "", na > 1 ? addrs[1] : ""); else snprintf(v, sizeof v, "No network"); break;
             }
-            text(cb, f_mid, r.x + w - tw(f_mid, v) - 24 * k, r.y + 14 * k, v, s ? C_TEXT : C_DIM);
-            if (nk_input_mouse_clicked(in, NK_BUTTON_LEFT, r)) { sel_set = i; act(SDLK_RETURN, win); }
+            text(cb, f_mid, r.x + w - tw(f_mid, v) - 24 * k, r.y + 14 * k, v, s ? C_DARK : C_DIM);
+            if (nk_input_mouse_clicked(in, NK_BUTTON_LEFT, r)) { sel_set = i; bar = -1; act(SDLK_RETURN, win); }
         }
         const char *hint = !gfx_page ? hints[sel_set] : sel_set < NGFX ? gfx[sel_set].hint : "Settings a game does not have are left alone. A game's own menu can still change them while it runs.";
         if (hint[0]) wrap(cb, f_small, pad + 24 * k, y + SET_ROWS * (rowh + 8 * k) + 12 * k, w - 48 * k, no_stop(hint), C_SEC);   /* under the rows */
@@ -1737,11 +1742,10 @@ static void draw(int W, int H, SDL_Window *win)
             const float bw = tw(f_mid, bt[i]) + 40 * k; bx -= bw;
             struct nk_rect r = nk_rect(bx, H - 56 * k, bw, 48 * k);
             const bool h = nk_input_is_mouse_hovering_rect(in, r) || bar == i;
-            if (bar == i) nk_fill_rect(cb, nk_rect(r.x - 3 * k, r.y - 3 * k, r.w + 6 * k, r.h + 6 * k), 10 * k, C_AMBER);   /* chosen with the keys / a pad */
             nk_fill_rect(cb, nk_rect(r.x - 1, r.y - 1, r.w + 2, r.h + 2), 8 * k, C_LINE);
-            nk_fill_rect(cb, r, 8 * k, h ? C_SEL : C_PANEL);                 /* hover: one surface step up */
-            text(cb, f_mid, r.x + 20 * k, r.y + 9 * k, bt[i], h ? C_TEXT : C_SEC);
-            if (nk_input_mouse_clicked(in, NK_BUTTON_LEFT, r)) { if (i == 1) screen = SC_QUIT; else screen = screen == SC_MENU ? SC_SETTINGS : SC_MENU; }
+            nk_fill_rect(cb, r, 8 * k, bar == i ? C_AMBER : h ? C_SEL : C_PANEL);   /* chosen with the keys / a pad: amber; hover: one surface step up */
+            text(cb, f_mid, r.x + 20 * k, r.y + 9 * k, bt[i], bar == i ? C_DARK : h ? C_TEXT : C_SEC);
+            if (nk_input_mouse_clicked(in, NK_BUTTON_LEFT, r)) { if (i == 1) screen = SC_QUIT; else screen = screen == SC_MENU ? SC_SETTINGS : SC_MENU, bar = -1; }
             bx -= 12 * k;
         }
     }
@@ -1838,7 +1842,9 @@ int main(int argc, char **argv)
     else if (want_auto) logm("--auto, but no automatic start is set: the menu");
     if (only_game >= 0 && !shot) { sel_game = only_game; logm("--game=%s", games[only_game].id); start_mode(only_game, 0, false); }
     if (shot) { still = true; { const char *v = getenv("LAUNCHER_FADE"); if (v && sscanf(v, "%d:%f", &fade_from, &fade_at) != 2) fade_from = -1; }      /* LAUNCHER_FADE=<game>:<0..1>: TEST, that far into the change from it */
-        screen = shot_screen; sel_game = shot_game % NGAMES; if (screen == SC_ROMS && !roms_reported(sel_game, 0)) { lacking(&games[sel_game]); lack_game = sel_game; } focus = shot_focus; }
+        screen = shot_screen; sel_game = shot_game % NGAMES; if (screen == SC_ROMS && !roms_reported(sel_game, 0)) { lacking(&games[sel_game]); lack_game = sel_game; } focus = shot_focus;
+        { const char *v = getenv("LAUNCHER_KEYS"); for (; v && *v; v++) act(*v == 'U' ? SDLK_UP : *v == 'D' ? SDLK_DOWN : *v == 'L' ? SDLK_LEFT : *v == 'R' ? SDLK_RIGHT : SDLK_ESCAPE, win); }   /* LAUNCHER_KEYS=RDDL: TEST, these arrows first */
+    }
     Uint64 next_check = 0, gone_since = 0; int frames = 0;
     int pad_dir = 0; Uint64 pad_next = 0;                                /* a held pad direction repeats, like a held key */
     while (!want_quit) {
@@ -1854,14 +1860,14 @@ int main(int argc, char **argv)
                 if (key == SDLK_KP_ENTER || key == SDLK_SPACE) key = SDLK_RETURN;
                 if (key == SDLK_BACKSPACE) key = SDLK_ESCAPE;
                 if (key == SDLK_F11 && !e.key.repeat) { S.windowed = !S.windowed; cfg_save(); screen_apply(win); key = 0; }   /* as in the games */
-                if ((key == SDLK_s || key == SDLK_F1) && (screen == SC_MENU || screen == SC_SETTINGS)) { screen = screen == SC_MENU ? SC_SETTINGS : SC_MENU; key = 0; }
+                if ((key == SDLK_s || key == SDLK_F1) && (screen == SC_MENU || screen == SC_SETTINGS)) { screen = screen == SC_MENU ? SC_SETTINGS : SC_MENU, bar = -1; key = 0; }
             } else if (e.type == SDL_CONTROLLERBUTTONDOWN) {
                 switch (e.cbutton.button) {
                 case SDL_CONTROLLER_BUTTON_DPAD_UP: key = SDLK_UP; break;        case SDL_CONTROLLER_BUTTON_DPAD_DOWN: key = SDLK_DOWN; break;
                 case SDL_CONTROLLER_BUTTON_DPAD_LEFT: key = SDLK_LEFT; break;    case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: key = SDLK_RIGHT; break;
                 case SDL_CONTROLLER_BUTTON_A: case SDL_CONTROLLER_BUTTON_START: key = SDLK_RETURN; break;
                 case SDL_CONTROLLER_BUTTON_B: case SDL_CONTROLLER_BUTTON_BACK: key = SDLK_ESCAPE; break;
-                case SDL_CONTROLLER_BUTTON_Y: if (screen == SC_MENU || screen == SC_SETTINGS) screen = screen == SC_MENU ? SC_SETTINGS : SC_MENU; break;
+                case SDL_CONTROLLER_BUTTON_Y: if (screen == SC_MENU || screen == SC_SETTINGS) screen = screen == SC_MENU ? SC_SETTINGS : SC_MENU, bar = -1; break;
                 }
                 if (key == SDLK_UP || key == SDLK_DOWN || key == SDLK_LEFT || key == SDLK_RIGHT) { pad_dir = key; pad_next = SDL_GetTicks64() + 400; }
             } else if (e.type == SDL_CONTROLLERBUTTONUP) {
