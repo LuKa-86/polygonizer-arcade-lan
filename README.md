@@ -540,6 +540,11 @@ of `gunwars.cfg`); the game's **Network** page in its Esc menu edits them. The l
 <details>
 <summary><b>Show the version history</b></summary>
 
+- **0.17.0** (December 2026): achievements support for Ridge Racer 2, Rave Racer, Ace Driver, Victory Lap, Cyber Cycles, Armadillo Racing,
+  Alpine Racer 2, Alpine Surfer and Aqua Jet. The version number on the launcher, every game's window and the Esc menu. Fixed a crash on
+  Windows and Linux when a game was left running for a long time (Armadillo Racing, Cyber Sled, Driver's Eyes, Gunmen Wars, Time Crisis,
+  Winning Run, Winning Run Suzuka Grand Prix, Winning Run '91). Angler King no longer stops with "I/O CONNECTION IS ERROR", and 500 GP,
+  Downhill Bikers and Final Furlong 2 no longer miss the controls in some positions.
 - **0.16.0** (December 2026): RecompLauncher can change each game's screen mode and graphics settings. Achievements support for Ridge Racer;
   more games will be added soon. Crash fixes in Aqua Jet, Air Combat 22, Alpine Racer, Alpine Racer 2 and Driver's Eyes.
 - **0.15.0** (December 2026): one new in-game menu for every game: large rows, a line that says what each setting does, keys, pad and

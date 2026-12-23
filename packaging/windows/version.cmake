@@ -2,7 +2,7 @@
 # An unsigned program with none looks the least trustworthy to an antivirus; this is what the free side of that can do.
 # Included by engine/engine.cmake, s23/host.cmake, the System 21 games' and the launcher's CMakeLists: at the end of the
 # including folder, each of its programs gets a generated .rc. Raise POLYGONIZER_VERSION with each release.
-set(POLYGONIZER_VERSION 0.16.0)
+set(POLYGONIZER_VERSION 0.17.0)
 # every system: the number on the window's title and in the Esc menu (engine/eng_version.h). Given to these files only: on every file, a new number
 # would compile all the translated code again
 if(NOT POLYGONIZER_VERSION_SHOWN)
