@@ -179,10 +179,19 @@ static void jvs_req_byte(uint8_t b)
     if (b == 0xE0) { n = 0; return; }
     if (++n == 3) jvs_sw_req = b == 0x20;
 }
+/* One byte at a time, as on the wire (10 bits of 147 states each; a little less here, so an untouched reply keeps its own times). An escaped byte
+ * leaves here as two: handed over together the second one overran the receiver and was lost, and a control held where the reply has an E0 or
+ * D0 in it (a rod, a pedal, the checksum) for 30 frames stopped the game with "I/O CONNECTION IS ERROR". */
+static void sub_reply(uint8_t b, int64_t at)
+{
+    static int64_t next;
+    if (at < next && next - at < 1400 * 64) at = next;
+    next = at + 1400; h8p_sci_receive(&subp, 0, b, at);
+}
 static void io_reply_byte(uint8_t b, int64_t at)
 {
     static int n, len, add, esc;
-    if (b == 0xE0) { n = 0; add = 0; esc = 0; h8p_sci_receive(&subp, 0, b, sub_from_io(at)); return; }
+    if (b == 0xE0) { n = 0; add = 0; esc = 0; sub_reply(b, sub_from_io(at)); return; }
     if (b == 0xD0) { esc = 1; return; }
     uint8_t v = (uint8_t)(esc ? b + 1 : b); esc = 0; n++;
     if (n == 2) len = v;
@@ -190,8 +199,8 @@ static void io_reply_byte(uint8_t b, int64_t at)
       if (at >= 0 && (long)rr_frame >= at && n >= 6 && n <= 8 && jvs_sw_req) { const long k = ((long)rr_frame - at) / 20; if (k / 8 == n - 6) { const uint8_t m = (uint8_t)(0x80 >> (k % 8)); if (!(v & m)) { v |= m; add += m; } } } }
     if (n == 6 && jvs_sw_req && (s23_inputs & 0x0200) && !(v & 0x04)) { v |= 0x04; add += 0x04; }
     if (n == 2 + len && add) v = (uint8_t)(v + add);
-    if (v == 0xE0 || v == 0xD0) { h8p_sci_receive(&subp, 0, 0xD0, sub_from_io(at)); v--; }
-    h8p_sci_receive(&subp, 0, v, sub_from_io(at));
+    if (v == 0xE0 || v == 0xD0) { sub_reply(0xD0, sub_from_io(at)); v--; }
+    sub_reply(v, sub_from_io(at));
 }
 static void io_sci_tx(void *u, int ch, uint8_t byte, int64_t at)
 {
