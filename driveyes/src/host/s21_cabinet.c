@@ -42,7 +42,7 @@ bool s21_cabinet_hide_pointer(void) { return true; }    /* a driving game: no po
 double s21_cabinet_dsp_speed(void) { return val[R_FPS] == 2 ? 4.0 : val[R_FPS] == 1 ? 2.0 : 1.0; }
 
 static int nrows(void) { return link_host_on() ? NROWS : R_LIGHTS; }   /* the lights row only when linked (three screens) */
-static bool enabled(int row) { return row != R_STRENGTH || val[R_SHAPE]; }
+static bool enabled(int row) { return (row != R_STRENGTH || val[R_SHAPE]) && !((row == R_SHAPE || row == R_STRENGTH || row == R_FILTER) && eng_ui_screen_on()); }   /* the Screen page takes their place */
 static void text(int row, char *label, size_t ln, char *value, size_t vn)
 {
     snprintf(label, ln, "%s", labels[row]);
@@ -129,7 +129,7 @@ static GLuint mask_tex(void)                   /* the CRT: one RGB triad across,
 
 void s21_cabinet_overlay(int x, int y, int w, int h)
 {
-    const bool look = val[R_SHAPE] || val[R_FILTER], joins = val[R_JOINS] && link_host_on();
+    const bool look = (val[R_SHAPE] || val[R_FILTER]) && !eng_ui_screen_on(), joins = val[R_JOINS] && link_host_on();
     if (!look && !joins) return;
     cx = x; cy = y; cw = w; ch = h;
     int dw, dh; SDL_GL_GetDrawableSize(SDL_GL_GetCurrentWindow(), &dw, &dh);

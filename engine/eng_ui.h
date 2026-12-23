@@ -55,6 +55,8 @@ bool eng_ui_restart_requested(void);                     /* File > Restart: the 
 void eng_ui_input_begin(void);                           /* around the host's SDL_PollEvent loop */
 void eng_ui_input_end(void);
 bool eng_ui_event(SDL_Event *e);                         /* true = the menu consumed it (it is open) */
+void eng_ui_screen(int x, int y, int w, int h, int ww, int wh);   /* the picture as the Screen page's kind of screen shows it: after the picture, before eng_ui_draw (drawable pixels) */
+bool eng_ui_screen_on(void);                             /* a kind of screen is chosen there (a game with its own curve and filter then leaves them out) */
 void eng_ui_draw(bool *quit);
 void eng_ui_draw_message(const char *const *lines, int n);      /* a centred box of lines (the link's waiting screen) */
 void eng_ui_set_hint(const char *text, int frames);       /* a one-line hint at the bottom of the window for `frames` frames while the menu is closed */                            /* over the picture, into the window, before the swap */

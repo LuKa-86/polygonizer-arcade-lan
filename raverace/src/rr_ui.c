@@ -68,10 +68,17 @@ static int dlg_mode = 1;               /* 0 = Local LAN, 1 = Internet game (the 
 static bool was_session;               /* GO edge detector: close the menu when a race is armed */
 static float ui_scale = 1.0f;          /* drawable pixels per window unit (HiDPI) */
 
-enum { T_FILE, T_DISPLAY, T_AUDIO, T_CONTROLS, T_RECORD, T_NETWORK, T_ONLINE, T_DEBUG, T_N };
+enum { T_FILE, T_DISPLAY, T_SCREEN, T_AUDIO, T_CONTROLS, T_RECORD, T_NETWORK, T_ONLINE, T_DEBUG, T_N };
 void (*rr_ui_state_save)(void), (*rr_ui_state_load)(void);   /* save states (File > Save / Load state, F5 / F4): set when the game has them */
-static const char *tab_name[T_N] = { "File", "Display", "Audio", "Controls", "Record", "Network", "Online", "Debug" };   /* Network: our link (engine/link_host.c, link.cfg); Online: the author's online play (rr_net.c) */
+static const char *tab_name[T_N] = { "File", "Display", "Screen", "Audio", "Controls", "Record", "Network", "Online", "Debug" };   /* Network: our link (engine/link_host.c, link.cfg); Online: the author's online play (rr_net.c) */
 /* the Debug page only for a game whose table lists developer screens (rr_game.h rr_debug_t) */
+/* the Screen page: the kind of screen the picture is shown on (engine/eng_crt.h) */
+#define CRT_GET(k) NULL
+#define CRT_SET(k, v) rr_input_set_option(g_rr_game->cfg_file, k, v)
+#define CRT_GUN 0
+#include "../../engine/eng_crt.h"
+bool rr_ui_screen_option(const char *k, const char *v) { return crt_line(k, v); }
+void rr_ui_screen(int x, int y, int w, int h, int ww, int wh) { crt_draw(x, y, w, h, ww, wh); }
 static bool tab_shown(int t)
 {
     if ((t == T_NETWORK || t == T_ONLINE) && g_rr_game->no_link) return false;   /* a game with no link play at all */
@@ -121,6 +128,7 @@ static int nrows(int t)
     switch (t) {
     case T_FILE: return rr_ui_state_save ? 6 : 4;
     case T_DISPLAY: return g_rr_game->n_fx_tex ? D_N : D_FX;
+    case T_SCREEN: return crt_rows();
     case T_AUDIO: return 2;                 /* Volume, then the volume boxes (our fork: a row for the keys) */
     case T_CONTROLS: return C_N + n_acts() + n_ts();
     case T_RECORD: return 1;
@@ -133,7 +141,7 @@ static int nrows(int t)
 /* does the row take Left/Right (a value), or is it an action? */
 static bool has_value(int t, int r)
 {
-    if (t == T_DISPLAY || t == T_AUDIO) return true;
+    if (t == T_DISPLAY || t == T_AUDIO || t == T_SCREEN) return true;
     if (t == T_CONTROLS) return r < C_N || r >= C_N + n_acts();
     if (t == T_RECORD) return true;
     if (t == T_NETWORK) return link_page_has_value(r);
@@ -143,6 +151,7 @@ static bool has_value(int t, int r)
 extern int g_cfg_menu_new;                              /* Display > Menu style: 1 the new menu (engine/eng_ui_new.h), 0 the classic one */
 static bool row_enabled(int t, int r)
 {
+    if (t == T_SCREEN) return crt_on(r);
     if (t == T_DISPLAY && r == D_MENU) return !g_cfg_menu_new;
     if (t == T_DISPLAY && r == D_ANISO) return g_cfg_texfilter >= 3;     /* anisotropy rides on the trilinear modes' mips */
     if (t == T_DISPLAY && r == D_SIZE) return g_cfg_winmode == 0;
@@ -233,6 +242,7 @@ static void row_text(int t, int r, char *label, size_t ln, char *value, size_t v
         }
         break;
     case T_RECORD: snprintf(label, ln, "Record input"); snprintf(value, vn, "%s", rr_input_recording() ? "ON  (recording...)" : "OFF"); break;
+    case T_SCREEN: crt_text(r, label, ln, value, vn); break;
     case T_NETWORK: link_page_text(r, label, ln, value, vn); break;
     case T_DEBUG: snprintf(label, ln, "%s", g_rr_game->debug[r].name); snprintf(value, vn, "Launch"); break;
     case T_ONLINE: {
@@ -370,6 +380,7 @@ static void row_change(int t, int r, int dir)
         else if (dir == 0) { rebinding = act_of(r - C_RAW); rr_input_capture_begin(rebinding); }
         break;
     case T_RECORD: rr_host_toggle_record(); break;
+    case T_SCREEN: crt_change(r, dir); break;
     case T_NETWORK: link_page_change(r, dir); break;
     case T_DEBUG: if (dir == 0) { rr_debug_launch(r); close_menu(); } break;
     case T_ONLINE: {
@@ -959,7 +970,7 @@ void rr_ui_draw(bool *quit)
     /* THE MENU BAR across the top of the window, as in Prop Cycle. The chosen
      * page drops down under its title; on the keyboard the bar is the row
      * above the first row of the dropdown. */
-    static const float title_w[T_N] = { 50, 80, 70, 90, 80, 80, 70, 64 };
+    static const float title_w[T_N] = { 50, 80, 70, 70, 90, 80, 80, 70, 64 };
     float title_x[T_N], x = 4; int nshown = 0;
     for (int t = 0; t < T_N; t++) { title_x[t] = x; if (tab_shown(t)) { x += title_w[t] + 4; nshown++; } }
     if (nk_begin(ctx, "menubar", nk_rect(0, 0, (float)ww, 28), NK_WINDOW_NO_SCROLLBAR)) {
@@ -977,7 +988,7 @@ void rr_ui_draw(bool *quit)
     nk_end(ctx);
 
     /* the dropdown: sized to its page, under its title, inside the window */
-    static const float drop_w[T_N] = { 300, 560, 300, 340, 380, 560, 420, 460 };
+    static const float drop_w[T_N] = { 300, 560, 480, 300, 340, 380, 560, 420, 460 };
     const int n0 = nrows(tab);
     const float rh0 = tab == T_CONTROLS ? 20 : 26;
     float nh = tab == T_NETWORK ? 176 : 44;                             /* the Network page: room for all its notes (they were cut) */

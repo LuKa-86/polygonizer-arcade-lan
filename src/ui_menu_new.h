@@ -2,15 +2,15 @@
  * The classic menu bar stays: Display > Menu style, and for this once from Tools (its level jumps, maps and object lists). */
 #include "../engine/eng_ui_new.h"
 static bool classic_once, pc_quit; static int pc_tab, pc_row;
-enum { PC_FILE, PC_DISPLAY, PC_AUDIO, PC_CONTROLS, PC_TOOLS, PC_N };
+enum { PC_FILE, PC_DISPLAY, PC_SCREEN, PC_AUDIO, PC_CONTROLS, PC_TOOLS, PC_N };
 enum { PD_WIDE, PD_MODE, PD_RES, PD_ASPECT, PD_HUD, PD_FPS, PD_TEXF, PD_ANISO, PD_FX, PD_MENU, PD_STYLE, PD_N };
-static const char *const pc_name[PC_N] = { "File", "Display", "Audio", "Controls", "Tools" };
+static const char *const pc_name[PC_N] = { "File", "Display", "Screen", "Audio", "Controls", "Tools" };
 static const int pc_boxes[4] = { 0, 25, 50, 100 }; static int pc_box = 3;
 static bool pc_new(void) { return menu_new && !classic_once; }
 static int pc_volume(void) { return (int)(audio_hle_volume() * 100.0f + 0.5f); }
 static bool pc_tabs(int i, const char **n, bool *cur) { if (i < 0 || i >= PC_N) return false; *n = pc_name[i]; *cur = i == pc_tab; return true; }
 static void pc_pick(int i) { if (i >= 0 && i < PC_N) { pc_tab = i; pc_row = 0; rebinding = -1; } }
-static int pc_rows(void) { return pc_tab == PC_FILE ? 7 : pc_tab == PC_DISPLAY ? PD_N : pc_tab == PC_AUDIO ? 2 : pc_tab == PC_CONTROLS ? ACT_COUNT + 2 : 2; }
+static int pc_rows(void) { return pc_tab == PC_FILE ? 7 : pc_tab == PC_DISPLAY ? PD_N : pc_tab == PC_SCREEN ? crt_rows() : pc_tab == PC_AUDIO ? 2 : pc_tab == PC_CONTROLS ? ACT_COUNT + 2 : 2; }
 static bool restart_req;                               /* (set further down: the file's own) */
 static int pc_sel(void) { return pc_row; }
 static void pc_choose(int r) { pc_row = r; }
@@ -18,8 +18,9 @@ static int pc_cyc(int v, int d, int n) { return ((v + (d ? d : 1)) % n + n) % n;
 static bool pc_get(int r, char *l, size_t ln, char *v, size_t vn, bool *val, bool *on)
 {
     extern int input_test_on(void), g_eng_tex_filter_setting, g_eng_tex_aniso_setting, g_sprite_smooth, flight_rec_active(void);
-    if (r < 0 || r >= pc_rows()) return false; *l = *v = 0; *val = pc_tab == PC_DISPLAY || pc_tab == PC_AUDIO; *on = true;
+    if (r < 0 || r >= pc_rows()) return false; *l = *v = 0; *val = pc_tab == PC_DISPLAY || pc_tab == PC_AUDIO || pc_tab == PC_SCREEN; *on = true;
     if (pc_tab == PC_FILE) { static const char *const n[7] = { "Resume", "Save state  (F5)", "Load state  (F4)", "Test mode", "Service button", "Restart", "Exit" }; snprintf(l, ln, "%s", n[r]); if (r == 3) snprintf(v, vn, "%s", input_test_on() ? "ON" : "OFF"); }
+    else if (pc_tab == PC_SCREEN) { crt_text(r, l, ln, v, vn); *on = crt_on(r); }
     else if (pc_tab == PC_DISPLAY) switch (r) {
         case PD_WIDE: snprintf(l, ln, "Widescreen"); snprintf(v, vn, "%s", widescreen ? "ON (fill the window)" : "OFF (4:3)"); break;
         case PD_MODE: snprintf(l, ln, "Window mode"); snprintf(v, vn, "%s", win_mode == 2 ? "Fullscreen (exclusive)" : win_mode ? "Fullscreen (desktop)" : "Windowed"); break;
@@ -54,7 +55,8 @@ static void pc_press(int r, int d)
         menu_open = false; return;
     }
     if (pc_tab == PC_TOOLS) { if (r) { classic_once = true; return; } if (flight_rec_active()) flight_rec_stop(); else flight_rec_start(); return; }
-    if (pc_tab == PC_AUDIO) {
+    if (pc_tab == PC_SCREEN) crt_change(r, d);
+    else if (pc_tab == PC_AUDIO) {
         if (r == 0) { int n = pc_volume() + (d ? d * 5 : 10); if (n > 100) n = d ? 100 : 0; if (n < 0) n = 0; audio_hle_set_volume((float)n / 100); }
         else if (d) { pc_box += d; if (pc_box < 0) pc_box = 0; if (pc_box > 3) pc_box = 3; return; }
         else audio_hle_set_volume((float)pc_boxes[pc_box] / 100);

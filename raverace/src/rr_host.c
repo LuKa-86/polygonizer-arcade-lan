@@ -1012,6 +1012,7 @@ bool rr_host_frame(void)
     static int phlog = -1; if (phlog < 0) phlog = getenv("RR_PHASELOG") != NULL;   /* RR_PHASELOG=1: per frame, the draw and the swap in ms (timing tests) */
     const uint64_t ph0 = phlog ? eng_pace_ns() : 0;
     present_picture();
+    { void rr_ui_screen(int, int, int, int, int, int); int ow, oh; out_size(&ow, &oh); const SDL_Rect r = picture_rect(); rr_ui_screen(r.x, r.y, r.w, r.h, ow, oh); }   /* the menu's Screen page */
     if (phlog) glFinish();
     const uint64_t ph1 = phlog ? eng_pace_ns() : 0;
     if (rr_ui_is_open() || rr_ui_hint_active() || rr_ui_chat_active() || link_lights_on()) {   /* the menu over the game (or just the hint / chat, the link lights) */

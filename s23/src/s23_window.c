@@ -75,6 +75,7 @@ static int wide_ex(void)
     return e < 0 ? 0 : e > 400 ? 400 : e;
 }
 /* the whole picture's rectangle for a picture ex board pixels wider each side, and the 4:3 game area inside it */
+static SDL_Rect full_r;                                         /* the whole picture, widescreen sides included */
 static SDL_Rect picture_rect(int ex)
 {
     const SDL_Rect r = eng_disp_picture_rect(640 + 2 * ex, 480);
@@ -230,12 +231,13 @@ int s23_window_open(int scale, int fullscreen)
     return 1;
 }
 
+static void draw_screen(void) { int dw, dh; SDL_GL_GetDrawableSize(win, &dw, &dh); eng_ui_screen(full_r.x, full_r.y, full_r.w, full_r.h, dw, dh); }   /* the menu's Screen page */
 static void draw_picture(void)
 {
     int dw, dh; SDL_GL_GetDrawableSize(win, &dw, &dh);
     glViewport(0, 0, dw, dh);
     glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT);
-    const SDL_Rect r = picture_rect(gpu ? s23_gl_wide() : 0);
+    const SDL_Rect r = full_r = picture_rect(gpu ? s23_gl_wide() : 0);
     if (g_eng_disp.gun_border) {                                /* F8: a white frame round the picture for Sinden-style light guns */
         const int bd = g_eng_disp.gun_border * (dw < dh ? dw : dh) / 100;
         glEnable(GL_SCISSOR_TEST); glScissor(r.x - bd, dh - r.y - r.h - bd, r.w + 2 * bd, r.h + 2 * bd);
@@ -395,6 +397,7 @@ static void present_draw(void *ctx, double frac)
     eng_vsync_extra_tag = smooth_tag;
     draw_picture();
     draw_crosshair();
+    draw_screen();
     eng_ui_draw(NULL);                                           /* closed: the hint line and the online chat overlay */
 }
 /* from the CPU's slice loop (src/s23_cpu.c rr_tick): serve a picture tick that came due while the game runs; the clock is read every 8th slice */
@@ -472,6 +475,7 @@ static int pass(int new_frame)
     if (eng_vsync_show(&vs)) {
         draw_picture();
         draw_crosshair();
+        draw_screen();
         eng_ui_draw(&quit);                                     /* the menu, or with it closed the hint line (our fork: was the menu only) */
         { /* tests: S23_WINSHOT=path:pass reads the whole window back (menu included) to a PPM */
           static long at = -2; static char path[512]; static long n;

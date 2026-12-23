@@ -150,6 +150,16 @@ static const char *nu_help(const char *l)
         { "Record input", "Keeps what you press, so a fault can be replayed exactly." },
         { "Free play", "Plays without coins." },
         { "3D frame rate", "How often the 3D picture changes." },
+        { "Screen type", "The kind of screen the picture is shown on." },
+        { "Strength", "How strongly the screen type shows." },
+        { "Scan lines", "The dark gaps between a picture tube's lines." },
+        { "Phosphor pattern", "The red, green and blue dots a picture tube is made of." },
+        { "Curved glass", "The bulge of the glass. Light guns aim best with it off." },
+        { "Softness", "How soft the picture is." },
+        { "Glow", "Bright things light up what is round them." },
+        { "Colour fringes", "Red and blue slightly out of place towards the edges." },
+        { "Dark corners", "The picture darker towards the corners." },
+        { "Glass reflection", "A faint reflection of the room." },
         { "Curved screen", "Bends the picture like the cabinet's own screen." },
         { "CRT filter", "Makes the picture look like an old picture tube." },
         { "Screen joins", "The bar where two screens meet." },
@@ -214,7 +224,8 @@ static void nu_draw(struct nk_context *ctx, SDL_Window *win, const nu_menu *q, f
 {
     const struct nk_color WHITE = nk_rgb(240, 242, 248), DIM = nk_rgb(176, 184, 202), GOLD = nk_rgb(255, 214, 64), BLUE = nk_rgb(24, 98, 212), CARD = nk_rgb(28, 35, 52), HOVER = nk_rgb(46, 56, 80), OFF = nk_rgb(138, 146, 164), BASE = nk_rgba(16, 20, 30, 240);
     const struct nk_style_item keep = ctx->style.window.fixed_background; const struct nk_vec2 pad0 = ctx->style.window.padding;
-    nu_clicks(q, win); nu_logo(); nu_nf = 0; ctx->style.window.fixed_background = nk_style_item_color(nk_rgba(6, 8, 14, q->goes_on ? 150 : 222)); ctx->style.window.padding = nk_vec2(0, 0);
+    bool clear = false; { const char *pn; bool pc; for (int t = 0; q->tab(t, &pn, &pc); t++) if (pc && !strcmp(pn, "Screen")) clear = true; }      /* the Screen page: the game in full view, to see what each choice does */
+    nu_clicks(q, win); nu_logo(); nu_nf = 0; ctx->style.window.fixed_background = nk_style_item_color(nk_rgba(6, 8, 14, clear ? 0 : q->goes_on ? 150 : 222)); ctx->style.window.padding = nk_vec2(0, 0);
     if (nk_begin(ctx, "newmenu", nk_rect(0, 0, W, H), NK_WINDOW_NO_SCROLLBAR | NK_WINDOW_BACKGROUND)) {
         nk_window_set_bounds(ctx, "newmenu", nk_rect(0, 0, W, H));
         struct nk_command_buffer *c = nk_window_get_canvas(ctx); const struct nk_input *in = &ctx->input; const bool click = nk_input_is_mouse_pressed(in, NK_BUTTON_LEFT) && !q->taking && !nk_item_is_any_active(ctx) && nk_window_is_hovered(ctx);

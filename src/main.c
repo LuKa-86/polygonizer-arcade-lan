@@ -1790,6 +1790,7 @@ int main(int argc, char* argv[]) {
             /* LAST: the Nuklear backend saves/restores GL state around its
              * own draw, so anything after it would be fighting that. */
             bool ui_quit = false;
+            { void ui_screen(SDL_Window *); if (!headless) ui_screen(window); }
             ui_draw(window, &ui_quit);
             if (ui_quit) running = false;
         }

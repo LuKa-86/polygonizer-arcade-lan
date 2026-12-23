@@ -90,6 +90,11 @@ void ui_controls_defaults(void) {
 #define CFG_PATH "propcycl_controls.cfg"
 
 #include "eng_vsync.h"
+/* the Screen page (engine/eng_crt.h); its settings live in this file's own settings file */
+#define CRT_GET(k) NULL
+#define CRT_SET(k, v) ((void)0)
+#define CRT_GUN 0
+#include "../engine/eng_crt.h"
 int g_ui_fps = ENG_VSYNC_DEFAULT;          /* Display > Frame rate: pictures a second, 0 = Auto, the default (engine/eng_vsync.h; main.c applies it) */
 
 static char exclusive_ok[ENG_MG_IDLEN];          /* the monitor and signal exclusive full screen was kept on (engine/eng_modeguard.h) */
@@ -118,6 +123,7 @@ int ui_controls_save(void) {
       fprintf(f, "texture_filter=%s\n", nm[g_eng_tex_filter_setting < 0 || g_eng_tex_filter_setting > 4 ? 0 : g_eng_tex_filter_setting]);
       if (g_eng_tex_aniso_setting) fprintf(f, "texture_aniso=%d\n", g_eng_tex_aniso_setting); else fprintf(f, "texture_aniso=off\n"); }
     { extern int g_sprite_smooth; fprintf(f, "effects_filter=%s\n", g_sprite_smooth ? "on" : "off"); }
+    for (int r = 0; r < CRT_ROWS; r++) { if (r == CRT_TYPE) fprintf(f, "%s=%s\n", crt_key[r], crt_type[crt_val[r]].key); else fprintf(f, "%s=%d\n", crt_key[r], crt_val[r]); }
     { extern void input_joy_cfg_save(FILE *); input_joy_cfg_save(f); }
     fclose(f);
     return 1;
@@ -126,6 +132,7 @@ int ui_controls_save(void) {
 /* one "key=value" setting: eq points at the value (the file's lines, and --set KEY=VALUE from the command line) */
 static void load_setting(char *line, char *eq) {
     eq--;                                   /* the lines below read eq + 1 */
+    if (crt_line(line, eq + 1)) return;
     if (!strcmp(line, "volume")) { audio_hle_set_volume(atoi(eq + 1) / 100.0f); return; }
     if (!strcmp(line, "freeplay")) { g_freeplay_cfg = atoi(eq + 1) ? 1 : 0; return; }
     if (!strcmp(line, "menu_style")) { menu_new = strncmp(eq + 1, "classic", 7) != 0; return; }
@@ -536,6 +543,15 @@ static void __attribute__((constructor)) pc_ss_hooks(void)
     eng_ss_hint = ui_set_hint; eng_ss_after_load = pc_after_load;
 }
 
+/* the picture as the Screen page's kind of screen shows it: where rt_end() put it in the window, less the bars drawn inside it */
+void ui_screen(SDL_Window *win) {
+    int dw, dh, rw, rh; SDL_GL_GetDrawableSize(win, &dw, &dh); ui_render_res(&rw, &rh);
+    const float want = ui_aspect(); int w = dw, h = dh;
+    if (want != 0.0f && rw > 0 && rh > 0) { if ((long)w * rh > (long)h * rw) w = (int)((long)h * rw / rh); else h = (int)((long)w * rh / rw); }
+    const float a = want < 0.0f && w * 3 < h * 4 ? 4.0f / 3.0f : want;
+    if (a > 0.0f) { if ((float)w > (float)h * a) w = (int)((float)h * a + 0.5f); else h = (int)((float)w / a + 0.5f); }
+    crt_draw((dw - w) / 2, (dh - h) / 2, w, h, dw, dh);
+}
 void ui_draw(SDL_Window *win, bool *quit) {
     if (ctx && !menu_open && hint_left > 0 && hint_text[0]) {
         hint_left--;

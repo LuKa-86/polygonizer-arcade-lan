@@ -38,8 +38,11 @@ The games are listed on the left; the chosen game's picture and its ways to play
 | Move | Arrow keys | D-pad or left stick | Point |
 | Start / choose | Enter | A or Start | Click |
 | Back | Esc | B or Back | |
+| Add to / take out of the favourites | F | X | Click the star |
 | Open / close Settings | S or F1 | Y | |
 | Launcher full screen / window | F11 | | |
+
+Favourites come first in the list, under their own heading. The launcher opens on the game you played last.
 
 When a game starts, the launcher steps aside. When you close the game, it comes back.
 
@@ -151,12 +154,13 @@ These are saved in `launcher.cfg` beside the launcher.
 
 In the menu use the arrow keys or the mouse; File > Exit (or Alt+F4) closes the game.
 
-**The Esc menu pages.** Every game has the first four; the others appear in the games they belong to.
+**The Esc menu pages.** Every game has the first five; the others appear in the games they belong to.
 
 | Page | What is on it |
 |---|---|
 | **File** | Resume, Restart, Exit |
 | **Display** | Widescreen on or off, window size, resolution, aspect ratio and scaling; **3D texture filter** (Off is the arcade look; bilinear and trilinear smooth the 3D) and **Anisotropic filter**; **Effects** smoothing for dust, mud and spray; frame rate and frame timing; brightness and contrast; crosshair and crosshair image in gun games; **Widescreen HUD** (scores at the screen edges or in the original 4:3 centre) |
+| **Screen** | Shows the picture as a real cabinet's screen did. **Screen type**: Off (the default), 29, 33 and 25-inch arcade monitors, a flat one, a worn one, 50-inch projection, a worn projection, a big-screen projector and a mirror cabinet. **Strength**, and each effect on its own: scan lines, phosphors, curved glass, softness, glow, colour fringes, dark corners, reflection. In light-gun games the glass stays flat unless you curve it. The looks are made by eye, not measured from a particular monitor |
 | **Audio** | Volume and the game's speakers |
 | **Controls** | Every key, button and axis, changed by choosing a row and pressing the new key. Wheels, pedals, guns and sticks are set here too |
 | **Network** | Link play on or off, this cabinet's number, cabinets in set, how long to wait for a missing cabinet, and what to do if the link is lost. Only in games that link |

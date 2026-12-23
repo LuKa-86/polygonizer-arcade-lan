@@ -283,6 +283,7 @@ static void present(void)
             glPopMatrix(); glMatrixMode(GL_PROJECTION); glPopMatrix(); glMatrixMode(GL_MODELVIEW);
         }
     }   /* clears the window round the picture itself; a no-op when rt_begin drew straight into it */
+    { int dw, dh; SDL_GL_GetDrawableSize(win, &dw, &dh); eng_ui_screen(r.x, r.y, r.w, r.h, dw, dh); }
     bool quit = false;
     eng_ui_draw(&quit);
     { static int dbg = -1, n, shot = -1;             /* <tag>_HOSTDBG=1: what is in the window's back buffer just before it is shown;

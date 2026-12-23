@@ -135,6 +135,7 @@ static void load_kv(const char *path, char *k, char *v)
     if (!strcmp(k, "ffb_invert")) { g_cfg_ffb_invert = atoi(v) ? 1 : 0; return; }
     if (!strcmp(k, "ffb_restart")) { eng_ffb_set_restart(atoi(v) != 0); return; }   /* GitHub #73 */
     if (!strcmp(k, "ffb_log")) { eng_ffb_set_log(atoi(v) != 0); return; }
+    { bool rr_ui_screen_option(const char *, const char *); if (rr_ui_screen_option(k, v)) return; }      /* the menu's Screen page */
     if (!strcmp(k, "volume")) { int x = atoi(v); g_cfg_volume = x < 0 ? 0 : x > 100 ? 100 : x; return; }
     if (!strcmp(k, "fullscreen")) { g_cfg_fullscreen = atoi(v) ? 1 : 0; return; }
     if (!strcmp(k, "exclusive_ok")) { snprintf(g_cfg_exclusive_ok, sizeof g_cfg_exclusive_ok, "%s", v); return; }

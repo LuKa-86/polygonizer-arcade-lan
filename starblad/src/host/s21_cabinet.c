@@ -42,7 +42,7 @@ void s21_cabinet_init(void)
 bool s21_cabinet_hide_pointer(void) { return val[R_POINTER]; }
 
 static int nrows(void) { return NROWS; }
-static bool enabled(int row) { return row != R_STRENGTH || val[R_SHAPE]; }
+static bool enabled(int row) { return (row != R_STRENGTH || val[R_SHAPE]) && !((row == R_SHAPE || row == R_STRENGTH || row == R_FILTER) && eng_ui_screen_on()); }   /* the Screen page takes their place */
 static void text(int row, char *label, size_t ln, char *value, size_t vn)
 {
     snprintf(label, ln, "%s", labels[row]);
@@ -171,7 +171,7 @@ void s21_cabinet_overlay(int x, int y, int w, int h)
     flash = (val[R_LAMPS] && (fx & 0x18)) ? 1.0f : flash * 0.75f;
     hit = (val[R_LAMPS] && (fx & 0x04)) ? 1.0f : hit * 0.85f;
     rumble(val[R_RUMBLE] && (fx & 0x20) && !eng_ui_is_open());
-    const bool look = val[R_SHAPE] || val[R_FILTER];
+    const bool look = (val[R_SHAPE] || val[R_FILTER]) && !eng_ui_screen_on();
     if (!look && !val[R_GLARE] && flash < 0.02f && hit < 0.02f) return;
     cx = x; cy = y; cw = w; ch = h;
     int dw, dh; SDL_GL_GetDrawableSize(SDL_GL_GetCurrentWindow(), &dw, &dh);

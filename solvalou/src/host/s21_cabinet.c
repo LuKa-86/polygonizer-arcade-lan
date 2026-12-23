@@ -49,7 +49,7 @@ bool s21_cabinet_overhead(void) { return val[R_OVERHEAD]; }
 int s21_cabinet_strips(int h) { return (val[R_OVERHEAD] || val[R_LIGHTS]) ? (int)(h * 387.0 / 480.0 + 0.5) : h; }
 
 static int nrows(void) { return NROWS; }
-static bool enabled(int row) { return row != R_STRENGTH || val[R_SHAPE]; }
+static bool enabled(int row) { return (row != R_STRENGTH || val[R_SHAPE]) && !((row == R_SHAPE || row == R_STRENGTH || row == R_FILTER) && eng_ui_screen_on()); }   /* the Screen page takes their place */
 static void text(int row, char *label, size_t ln, char *value, size_t vn)
 {
     snprintf(label, ln, "%s", labels[row]);
@@ -190,7 +190,7 @@ void s21_cabinet_overlay(int x, int y, int w, int h)
         if (iw > w) { iw = w; ih = (int)(w * 387.0 / 640.0 + 0.5); }
         x += (w - iw) / 2; y += (h - ih) / 2; w = iw; h = ih;
     }
-    const bool look = val[R_SHAPE] || val[R_FILTER];
+    const bool look = (val[R_SHAPE] || val[R_FILTER]) && !eng_ui_screen_on();
     if (!look && !val[R_GLARE] && !val[R_LIGHTS]) return;
     cx = x; cy = y; cw = w; ch = h;
     int dw, dh; SDL_GL_GetDrawableSize(SDL_GL_GetCurrentWindow(), &dw, &dh);

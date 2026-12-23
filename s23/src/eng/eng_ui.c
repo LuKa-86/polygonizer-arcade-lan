@@ -32,7 +32,7 @@
 #include "eng_vsync.h"
 #include "eng_display.h"
 
-#define MAXPAGES 8
+#define MAXPAGES 10
 static struct nk_context *ctx;
 static SDL_Window *uwin;
 static bool open_, quit_req, restart_req;
@@ -277,6 +277,14 @@ static bool row_enabled(int t, int r) { return pages[t]->enabled ? pages[t]->ena
 static bool is_audio(int t) { return pages[t] == &page_audio; }
 
 static const char *game_name = "Game";            /* eng_ui_init's title: the name of a page that has none (the game's own page) */
+/* the Screen page: the kind of screen the picture is shown on (engine/eng_crt.h) */
+#define CRT_GET(k) eng_cfg_get(k)
+#define CRT_SET(k, v) eng_cfg_set(k, v)
+#define CRT_GUN g_eng_disp_light_gun
+#include "../../../engine/eng_crt.h"
+static const eng_ui_page page_screen = { "Screen", 480, 150, 0, crt_rows, NULL, crt_on, crt_text, crt_change, NULL };
+void eng_ui_screen(int x, int y, int w, int h, int ww, int wh) { crt_draw(x, y, w, h, ww, wh); }
+
 #define PNAME(t) (pages[t]->name ? pages[t]->name : game_name)
 static bool net_page(const eng_ui_page *p) { return p->name && (!strcmp(p->name, "Network") || !strcmp(p->name, "Online")); }
 /* every game's pages in one order: File, Display, Audio, Controls, the game's own page, then Network and Online last */
@@ -335,12 +343,12 @@ bool eng_ui_init(SDL_Window *win, const char *title)
     for (int i = 0; i < 3; i++) big_font[i]->handle.height /= ui_scale;
     uis_fit(ctx, win, 1);
     /* the three every game shares come first; the game's pages are added after */
-    if (npages == 0) { pages[npages++] = &page_file; pages[npages++] = &page_display; pages[npages++] = &page_audio; }
+    if (npages == 0) { pages[npages++] = &page_file; pages[npages++] = &page_display; pages[npages++] = &page_screen; pages[npages++] = &page_audio; }
     else {                                     /* pages were added before init: put the standard ones in front */
         const eng_ui_page *g[MAXPAGES]; int n = npages;
         memcpy(g, pages, sizeof g);
         npages = 0;
-        pages[npages++] = &page_file; pages[npages++] = &page_display; pages[npages++] = &page_audio;
+        pages[npages++] = &page_file; pages[npages++] = &page_display; pages[npages++] = &page_screen; pages[npages++] = &page_audio;
         for (int i = 0; i < n && npages < MAXPAGES; i++) pages[npages++] = g[i];
     }
     tab = 0; row = 0;                          /* File first */
