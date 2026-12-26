@@ -540,6 +540,10 @@ of `gunwars.cfg`); the game's **Network** page in its Esc menu edits them. The l
 <details>
 <summary><b>Show the version history</b></summary>
 
+- **0.18.0** (December 2026): screen effects in every game (arcade monitors, projection screens and mirror cabinets; off by default).
+  Favourites in the launcher. Centre the sticks and set one deadzone for all games. RecompLauncher opens the games directly, with party
+  and linked play under File > More ways to play. Air Combat no longer keeps turning when the stick is let go, and stick directions are
+  no longer cleared or reversed when they are set.
 - **0.17.1** (December 2026): Crisis Zone's shadows follow the soldiers' legs, no more dotted lines on the paving, and the wall no longer
   flickers over the shelf in the first shop. The launcher always shows clearly what is chosen, and the arrows follow the layout. Game menus
   open on the File page.
