@@ -227,6 +227,8 @@ To stop it starting by itself: launcher > Settings > "Start a game when Windows 
    Test modes                         Shown / Hidden: the Test ways to play (several linked
                                       windows on this PC, to check the link without a second
                                       cabinet). Hidden at first
+   Controllers                        see the sticks move; "Centre the sticks" if a game steers, flies
+                                      or aims by itself (also in each game: Esc > Controls)
    Link status lights (all games)     small lights in a corner showing the link's activity
    Session recordings (all games)     each game keeps the last session's inputs so a problem
                                       can be replayed (a few KB each). Off (the default) keeps none

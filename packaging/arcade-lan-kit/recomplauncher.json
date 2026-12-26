@@ -32,7 +32,7 @@
     }
   ],
   "saves": [
-    "{install}/launcher.cfg"
+    "{install}/launcher.cfg", "{install}/pads.cfg"
   ],
   "system": {
     "linux": {
@@ -40,9 +40,10 @@
     }
   },
   "config": [
-    {"id": "main", "format": "ini", "file": "{install}/launcher.cfg"}
+    {"id": "main", "format": "ini", "file": [{"path": "{install}/launcher.cfg"}]}
   ],
   "settings": [
+    {"id": "play_opens", "label": "Play opens", "group": "Playing together", "help": "Ways to play lists party play on this PC and linked cabinets first. In a game: Esc, File, More ways to play.", "choices": [{"label": "The game", "set": {"play_opens": "game"}}, {"label": "Ways to play", "set": {"play_opens": "ways"}}], "defaults": {"play_opens": "game"}},
     {"id": "screen", "label": "Screen", "group": "Launcher", "help": "Full screen, or a window on the desktop.", "choices": [{"label": "Full screen", "set": {"screen": "fullscreen"}}, {"label": "Window", "set": {"screen": "window"}}], "defaults": {"screen": "fullscreen"}},
     {"id": "resolution", "label": "Resolution", "group": "Graphics for all games", "help": "How finely the 3D picture is drawn. Lower it if a game is slow.", "choices": [{"label": "Each game's own", "set": {"all_resolution": "game"}}, {"label": "The screen's own size", "set": {"all_resolution": "native"}}, {"label": "640 x 480 (arcade)", "set": {"all_resolution": "640x480"}}, {"label": "1280 x 960", "set": {"all_resolution": "1280x960"}}, {"label": "1920 x 1440", "set": {"all_resolution": "1920x1440"}}, {"label": "2560 x 1920", "set": {"all_resolution": "2560x1920"}}], "defaults": {"all_resolution": "game"}},
     {"id": "widescreen", "label": "Widescreen", "group": "Graphics for all games", "help": "Shows more of the scene at the sides. Off keeps the arcade's 4:3 picture.", "choices": [{"label": "Each game's own", "set": {"all_widescreen": "game"}}, {"label": "On", "set": {"all_widescreen": "1"}}, {"label": "Off (4:3)", "set": {"all_widescreen": "0"}}], "defaults": {"all_widescreen": "game"}},
@@ -52,42 +53,42 @@
     {"id": "menu_size", "label": "Menu size", "group": "Graphics for all games", "help": "Automatic keeps the in-game menus as large on a 4K screen as on a smaller one.", "choices": [{"label": "Each game's own", "set": {"all_menu_size": "game"}}, {"label": "Automatic", "set": {"all_menu_size": "auto"}}, {"label": "100%", "set": {"all_menu_size": "100"}}, {"label": "150%", "set": {"all_menu_size": "150"}}, {"label": "200%", "set": {"all_menu_size": "200"}}, {"label": "250%", "set": {"all_menu_size": "250"}}, {"label": "300%", "set": {"all_menu_size": "300"}}], "defaults": {"all_menu_size": "game"}, "advanced": true}
   ],
   "games": [
-    {"id": "500gp", "name": "500 GP", "args": ["--game=500gp"], "saves": ["{install}/games/500 GP/*.nv", "{install}/games/500 GP/*.cfg"]},
-    {"id": "acedrive", "name": "Ace Driver", "args": ["--game=acedrive"], "saves": ["{install}/games/Ace Driver/*.nv", "{install}/games/Ace Driver/*.cfg"]},
-    {"id": "victlap", "name": "Ace Driver: Victory Lap", "args": ["--game=victlap"], "saves": ["{install}/games/Ace Driver Victory Lap/*.nv", "{install}/games/Ace Driver Victory Lap/*.cfg"]},
-    {"id": "aircomb", "name": "Air Combat", "args": ["--game=aircomb"], "saves": ["{install}/games/Air Combat/*.nv", "{install}/games/Air Combat/*.cfg"]},
-    {"id": "airco22", "name": "Air Combat 22", "args": ["--game=airco22"], "saves": ["{install}/games/Air Combat 22/*.nv", "{install}/games/Air Combat 22/*.cfg"]},
-    {"id": "alpiner", "name": "Alpine Racer", "args": ["--game=alpiner"], "saves": ["{install}/games/Alpine Racer/*.nv", "{install}/games/Alpine Racer/*.cfg"]},
-    {"id": "alpinr2", "name": "Alpine Racer 2", "args": ["--game=alpinr2"], "saves": ["{install}/games/Alpine Racer 2/*.nv", "{install}/games/Alpine Racer 2/*.cfg"]},
-    {"id": "alpines", "name": "Alpine Surfer", "args": ["--game=alpines"], "saves": ["{install}/games/Alpine Surfer/*.nv", "{install}/games/Alpine Surfer/*.cfg"]},
-    {"id": "aking", "name": "Angler King", "args": ["--game=aking"], "saves": ["{install}/games/Angler King/*.nv", "{install}/games/Angler King/*.cfg"]},
-    {"id": "aquajet", "name": "Aqua Jet", "args": ["--game=aquajet"], "saves": ["{install}/games/Aqua Jet/*.nv", "{install}/games/Aqua Jet/*.cfg"]},
-    {"id": "adillor", "name": "Armadillo Racing", "args": ["--game=adillor"], "saves": ["{install}/games/Armadillo Racing/*.nv", "{install}/games/Armadillo Racing/*.cfg"]},
-    {"id": "crszone", "name": "Crisis Zone", "args": ["--game=crszone"], "saves": ["{install}/games/Crisis Zone/*.nv", "{install}/games/Crisis Zone/*.cfg"]},
-    {"id": "cybrcomm", "name": "Cyber Commando", "args": ["--game=cybrcomm"], "saves": ["{install}/games/Cyber Commando/*.nv", "{install}/games/Cyber Commando/*.cfg"]},
-    {"id": "cybrcycc", "name": "Cyber Cycles", "args": ["--game=cybrcycc"], "saves": ["{install}/games/Cyber Cycles/*.nv", "{install}/games/Cyber Cycles/*.cfg"]},
-    {"id": "cybsled", "name": "Cyber Sled", "args": ["--game=cybsled"], "saves": ["{install}/games/Cyber Sled/*.nv", "{install}/games/Cyber Sled/*.cfg"]},
-    {"id": "dirtdash", "name": "Dirt Dash", "args": ["--game=dirtdash"], "saves": ["{install}/games/Dirt Dash/*.nv", "{install}/games/Dirt Dash/*.cfg"]},
-    {"id": "downhill", "name": "Downhill Bikers", "args": ["--game=downhill"], "saves": ["{install}/games/Downhill Bikers/*.nv", "{install}/games/Downhill Bikers/*.cfg"]},
-    {"id": "driveyes", "name": "Driver's Eyes", "args": ["--game=driveyes"], "saves": ["{install}/games/Driver's Eyes/*.nv", "{install}/games/Driver's Eyes/*.cfg"]},
-    {"id": "finfurl", "name": "Final Furlong", "args": ["--game=finfurl"], "saves": ["{install}/games/Final Furlong/*.nv", "{install}/games/Final Furlong/*.cfg"]},
-    {"id": "finfurl2", "name": "Final Furlong 2", "args": ["--game=finfurl2"], "saves": ["{install}/games/Final Furlong 2/*.nv", "{install}/games/Final Furlong 2/*.cfg"]},
-    {"id": "gunwars", "name": "Gunmen Wars", "args": ["--game=gunwars"], "saves": ["{install}/games/Gunmen Wars/*.nv", "{install}/games/Gunmen Wars/*.cfg"]},
-    {"id": "motoxgo", "name": "Motocross Go!", "args": ["--game=motoxgo"], "saves": ["{install}/games/Motocross Go/*.nv", "{install}/games/Motocross Go/*.cfg"]},
-    {"id": "panicprk", "name": "Panic Park", "args": ["--game=panicprk"], "saves": ["{install}/games/Panic Park/*.nv", "{install}/games/Panic Park/*.cfg"]},
-    {"id": "propcycl", "name": "Prop Cycle", "args": ["--game=propcycl"], "saves": ["{install}/games/Prop Cycle/*.nv", "{install}/games/Prop Cycle/*.cfg"]},
-    {"id": "rapidrvr", "name": "Rapid River", "args": ["--game=rapidrvr"], "saves": ["{install}/games/Rapid River/*.nv", "{install}/games/Rapid River/*.cfg"]},
-    {"id": "raceon", "name": "Race On!", "args": ["--game=raceon"], "saves": ["{install}/games/Race On/*.nv", "{install}/games/Race On/*.cfg"]},
-    {"id": "raverace", "name": "Rave Racer", "args": ["--game=raverace"], "saves": ["{install}/games/Rave Racer/*.nv", "{install}/games/Rave Racer/*.cfg"]},
-    {"id": "ridgerac", "name": "Ridge Racer", "args": ["--game=ridgerac"], "saves": ["{install}/games/Ridge Racer/*.nv", "{install}/games/Ridge Racer/*.cfg"]},
-    {"id": "ridgera2", "name": "Ridge Racer 2", "args": ["--game=ridgera2"], "saves": ["{install}/games/Ridge Racer 2/*.nv", "{install}/games/Ridge Racer 2/*.cfg"]},
-    {"id": "solvalou", "name": "Solvalou", "args": ["--game=solvalou"], "saves": ["{install}/games/Solvalou/*.nv", "{install}/games/Solvalou/*.cfg"]},
-    {"id": "starblad", "name": "Starblade", "args": ["--game=starblad"], "saves": ["{install}/games/Starblade/*.nv", "{install}/games/Starblade/*.cfg"]},
-    {"id": "timecris", "name": "Time Crisis", "args": ["--game=timecris"], "saves": ["{install}/games/Time Crisis/*.nv", "{install}/games/Time Crisis/*.cfg"]},
-    {"id": "timecrs2", "name": "Time Crisis II", "args": ["--game=timecrs2"], "saves": ["{install}/games/Time Crisis II/*.nv", "{install}/games/Time Crisis II/*.cfg"]},
-    {"id": "tokyowar", "name": "Tokyo Wars", "args": ["--game=tokyowar"], "saves": ["{install}/games/Tokyo Wars/*.nv", "{install}/games/Tokyo Wars/*.cfg"]},
-    {"id": "winrun", "name": "Winning Run", "args": ["--game=winrun"], "saves": ["{install}/games/Winning Run/*.nv", "{install}/games/Winning Run/*.cfg"]},
-    {"id": "winrungp", "name": "Winning Run Suzuka Grand Prix", "args": ["--game=winrungp"], "saves": ["{install}/games/Winning Run Suzuka GP/*.nv", "{install}/games/Winning Run Suzuka GP/*.cfg"]},
-    {"id": "winrun91", "name": "Winning Run '91", "args": ["--game=winrun91"], "saves": ["{install}/games/Winning Run 91/*.nv", "{install}/games/Winning Run 91/*.cfg"]}
+    {"id": "500gp", "name": "500 GP", "args": ["--game=500gp"], "opens": "game", "saves": ["{install}/games/500 GP/*.nv", "{install}/games/500 GP/*.cfg"]},
+    {"id": "acedrive", "name": "Ace Driver", "args": ["--game=acedrive"], "opens": "game", "saves": ["{install}/games/Ace Driver/*.nv", "{install}/games/Ace Driver/*.cfg"]},
+    {"id": "victlap", "name": "Ace Driver: Victory Lap", "args": ["--game=victlap"], "opens": "game", "saves": ["{install}/games/Ace Driver Victory Lap/*.nv", "{install}/games/Ace Driver Victory Lap/*.cfg"]},
+    {"id": "aircomb", "name": "Air Combat", "args": ["--game=aircomb"], "opens": "game", "saves": ["{install}/games/Air Combat/*.nv", "{install}/games/Air Combat/*.cfg"]},
+    {"id": "airco22", "name": "Air Combat 22", "args": ["--game=airco22"], "opens": "game", "saves": ["{install}/games/Air Combat 22/*.nv", "{install}/games/Air Combat 22/*.cfg"]},
+    {"id": "alpiner", "name": "Alpine Racer", "args": ["--game=alpiner"], "opens": "game", "saves": ["{install}/games/Alpine Racer/*.nv", "{install}/games/Alpine Racer/*.cfg"]},
+    {"id": "alpinr2", "name": "Alpine Racer 2", "args": ["--game=alpinr2"], "opens": "game", "saves": ["{install}/games/Alpine Racer 2/*.nv", "{install}/games/Alpine Racer 2/*.cfg"]},
+    {"id": "alpines", "name": "Alpine Surfer", "args": ["--game=alpines"], "opens": "game", "saves": ["{install}/games/Alpine Surfer/*.nv", "{install}/games/Alpine Surfer/*.cfg"]},
+    {"id": "aking", "name": "Angler King", "args": ["--game=aking"], "opens": "game", "saves": ["{install}/games/Angler King/*.nv", "{install}/games/Angler King/*.cfg"]},
+    {"id": "aquajet", "name": "Aqua Jet", "args": ["--game=aquajet"], "opens": "game", "saves": ["{install}/games/Aqua Jet/*.nv", "{install}/games/Aqua Jet/*.cfg"]},
+    {"id": "adillor", "name": "Armadillo Racing", "args": ["--game=adillor"], "opens": "game", "saves": ["{install}/games/Armadillo Racing/*.nv", "{install}/games/Armadillo Racing/*.cfg"]},
+    {"id": "crszone", "name": "Crisis Zone", "args": ["--game=crszone"], "opens": "game", "saves": ["{install}/games/Crisis Zone/*.nv", "{install}/games/Crisis Zone/*.cfg"]},
+    {"id": "cybrcomm", "name": "Cyber Commando", "args": ["--game=cybrcomm"], "opens": "game", "saves": ["{install}/games/Cyber Commando/*.nv", "{install}/games/Cyber Commando/*.cfg"]},
+    {"id": "cybrcycc", "name": "Cyber Cycles", "args": ["--game=cybrcycc"], "opens": "game", "saves": ["{install}/games/Cyber Cycles/*.nv", "{install}/games/Cyber Cycles/*.cfg"]},
+    {"id": "cybsled", "name": "Cyber Sled", "args": ["--game=cybsled"], "opens": "game", "saves": ["{install}/games/Cyber Sled/*.nv", "{install}/games/Cyber Sled/*.cfg"]},
+    {"id": "dirtdash", "name": "Dirt Dash", "args": ["--game=dirtdash"], "opens": "game", "saves": ["{install}/games/Dirt Dash/*.nv", "{install}/games/Dirt Dash/*.cfg"]},
+    {"id": "downhill", "name": "Downhill Bikers", "args": ["--game=downhill"], "opens": "game", "saves": ["{install}/games/Downhill Bikers/*.nv", "{install}/games/Downhill Bikers/*.cfg"]},
+    {"id": "driveyes", "name": "Driver's Eyes", "args": ["--game=driveyes"], "opens": "game", "saves": ["{install}/games/Driver's Eyes/*.nv", "{install}/games/Driver's Eyes/*.cfg"]},
+    {"id": "finfurl", "name": "Final Furlong", "args": ["--game=finfurl"], "opens": "game", "saves": ["{install}/games/Final Furlong/*.nv", "{install}/games/Final Furlong/*.cfg"]},
+    {"id": "finfurl2", "name": "Final Furlong 2", "args": ["--game=finfurl2"], "opens": "game", "saves": ["{install}/games/Final Furlong 2/*.nv", "{install}/games/Final Furlong 2/*.cfg"]},
+    {"id": "gunwars", "name": "Gunmen Wars", "args": ["--game=gunwars"], "opens": "game", "saves": ["{install}/games/Gunmen Wars/*.nv", "{install}/games/Gunmen Wars/*.cfg"]},
+    {"id": "motoxgo", "name": "Motocross Go!", "args": ["--game=motoxgo"], "opens": "game", "saves": ["{install}/games/Motocross Go/*.nv", "{install}/games/Motocross Go/*.cfg"]},
+    {"id": "panicprk", "name": "Panic Park", "args": ["--game=panicprk"], "opens": "game", "saves": ["{install}/games/Panic Park/*.nv", "{install}/games/Panic Park/*.cfg"]},
+    {"id": "propcycl", "name": "Prop Cycle", "args": ["--game=propcycl"], "opens": "game", "saves": ["{install}/games/Prop Cycle/*.nv", "{install}/games/Prop Cycle/*.cfg"]},
+    {"id": "rapidrvr", "name": "Rapid River", "args": ["--game=rapidrvr"], "opens": "game", "saves": ["{install}/games/Rapid River/*.nv", "{install}/games/Rapid River/*.cfg"]},
+    {"id": "raceon", "name": "Race On!", "args": ["--game=raceon"], "opens": "game", "saves": ["{install}/games/Race On/*.nv", "{install}/games/Race On/*.cfg"]},
+    {"id": "raverace", "name": "Rave Racer", "args": ["--game=raverace"], "opens": "game", "saves": ["{install}/games/Rave Racer/*.nv", "{install}/games/Rave Racer/*.cfg"]},
+    {"id": "ridgerac", "name": "Ridge Racer", "args": ["--game=ridgerac"], "opens": "game", "saves": ["{install}/games/Ridge Racer/*.nv", "{install}/games/Ridge Racer/*.cfg"]},
+    {"id": "ridgera2", "name": "Ridge Racer 2", "args": ["--game=ridgera2"], "opens": "game", "saves": ["{install}/games/Ridge Racer 2/*.nv", "{install}/games/Ridge Racer 2/*.cfg"]},
+    {"id": "solvalou", "name": "Solvalou", "args": ["--game=solvalou"], "opens": "game", "saves": ["{install}/games/Solvalou/*.nv", "{install}/games/Solvalou/*.cfg"]},
+    {"id": "starblad", "name": "Starblade", "args": ["--game=starblad"], "opens": "game", "saves": ["{install}/games/Starblade/*.nv", "{install}/games/Starblade/*.cfg"]},
+    {"id": "timecris", "name": "Time Crisis", "args": ["--game=timecris"], "opens": "game", "saves": ["{install}/games/Time Crisis/*.nv", "{install}/games/Time Crisis/*.cfg"]},
+    {"id": "timecrs2", "name": "Time Crisis II", "args": ["--game=timecrs2"], "opens": "game", "saves": ["{install}/games/Time Crisis II/*.nv", "{install}/games/Time Crisis II/*.cfg"]},
+    {"id": "tokyowar", "name": "Tokyo Wars", "args": ["--game=tokyowar"], "opens": "game", "saves": ["{install}/games/Tokyo Wars/*.nv", "{install}/games/Tokyo Wars/*.cfg"]},
+    {"id": "winrun", "name": "Winning Run", "args": ["--game=winrun"], "opens": "game", "saves": ["{install}/games/Winning Run/*.nv", "{install}/games/Winning Run/*.cfg"]},
+    {"id": "winrungp", "name": "Winning Run Suzuka Grand Prix", "args": ["--game=winrungp"], "opens": "game", "saves": ["{install}/games/Winning Run Suzuka GP/*.nv", "{install}/games/Winning Run Suzuka GP/*.cfg"]},
+    {"id": "winrun91", "name": "Winning Run '91", "args": ["--game=winrun91"], "opens": "game", "saves": ["{install}/games/Winning Run 91/*.nv", "{install}/games/Winning Run 91/*.cfg"]}
   ]
 }

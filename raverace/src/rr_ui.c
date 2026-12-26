@@ -36,6 +36,8 @@
 #define NK_IMPLEMENTATION
 #define NK_SDL_GL2_IMPLEMENTATION
 #include "../../third_party/nuklear.h"          /* the tree's one copy, shared with Prop Cycle */
+#include "../../engine/eng_stick.h"
+#include "../../engine/eng_more_ways.h"
 #include "../../third_party/nuklear_sdl_gl2.h"  /* Prop Cycle's backend: the window is OpenGL */
 #include "../../engine/eng_nk_style.h"
 #include "../../engine/eng_nk_click.h"
@@ -86,12 +88,13 @@ static bool tab_shown(int t)
     return t != T_DEBUG || (g_rr_game->debug && g_rr_game->ndebug > 0 && !link_host_arcade_mode());   /* (developer screens: arcade mode off only) */
 }
 static int tab = T_FILE;
+static eng_pad_nav_t stick_nav;        /* the left stick as the menu's D-pad */
 static int row = 0;                    /* -1 = the tab strip */
 static bool kb_moved;                  /* keep the selected row in view after a key */
 
 /* ---- the rows ------------------------------------------------------------- */
 enum { D_WIDE, D_DRAW, D_MODE, D_SIZE, D_RES, D_ASPECT, D_SCALING, D_HUD, D_FPS, D_TIMING, D_TEXF, D_ANISO, D_MENU, D_STYLE, D_FX, D_N };   /* D_FX last: only a game with fx_tex shows it */
-enum { C_FREEPLAY, C_FFB, C_FFB_DIR, C_FFB_KEEP, C_FFB_LOG, C_STICK, C_STICKTURN, C_CAR, C_FIXED = C_CAR };   /* the Controls page's rows before the bindings */
+enum { C_FREEPLAY, C_FFB, C_FFB_DIR, C_FFB_KEEP, C_FFB_LOG, C_STICK, C_STICKTURN, C_CENTRE, C_PADZONE, C_CAR, C_FIXED = C_CAR };   /* the Controls page's rows before the bindings */
 #define C_RAW (C_FIXED + (g_rr_game->ncars > 0))               /* + Car, for a game that lists its cars (rr_game_t.cars) */
 /* the rows this game shows: no FFB rows and no Stick steering for twin sticks (Cyber Commando: no wheel); "FFB log" never (a developer's) */
 static int c_vis[C_CAR + 1], c_nvis = -1;
@@ -126,7 +129,7 @@ static int n_ts(void) { return g_rr_game->twin_stick ? ts_count() + 1 : 0; }    
 static int nrows(int t)
 {
     switch (t) {
-    case T_FILE: return rr_ui_state_save ? 6 : 4;
+    case T_FILE: return (rr_ui_state_save ? 6 : 4) + eng_more_ways();
     case T_DISPLAY: return g_rr_game->n_fx_tex ? D_N : D_FX;
     case T_SCREEN: return crt_rows();
     case T_AUDIO: return 2;                 /* Volume, then the volume boxes (our fork: a row for the keys) */
@@ -170,7 +173,7 @@ static void row_text(int t, int r, char *label, size_t ln, char *value, size_t v
         if (rr_ui_state_save && r > 2) r -= 2;          /* (the rows after the two save-state rows) */
         if (r == 1) snprintf(label, ln, "Test mode: %s", rr_host_test_on() ? "ON" : "OFF");
         else if (r == 2) snprintf(label, ln, "Service button (press)");
-        else snprintf(label, ln, "%s", r == 0 ? "Resume" : "Exit");
+        else snprintf(label, ln, "%s", r == 0 ? "Resume" : r == 3 && eng_more_ways() ? "More ways to play" : "Exit");
         break;
     case T_DISPLAY:
         switch (r) {
@@ -209,7 +212,8 @@ static void row_text(int t, int r, char *label, size_t ln, char *value, size_t v
         break;
     case T_CONTROLS:
         r = c_raw(r);                                               /* (from here on: the C_ numbers, the bindings after C_RAW) */
-        if (r == C_FREEPLAY) { snprintf(label, ln, "Free play"); snprintf(value, vn, "%s", rr_hw_freeplay() ? "ON" : "OFF (coins)"); }
+        if (r == C_CENTRE || r == C_PADZONE) eng_pad_text(r - C_CENTRE, label, ln, value, vn);
+        else if (r == C_FREEPLAY) { snprintf(label, ln, "Free play"); snprintf(value, vn, "%s", rr_hw_freeplay() ? "ON" : "OFF (coins)"); }
         else if (r == C_FFB) {
             snprintf(label, ln, "Force feedback");
             if (g_cfg_ffb_strength) snprintf(value, vn, "%d%%%s", g_cfg_ffb_strength, rr_host_ffb_wheel() ? "" : "  (controller rumble)");
@@ -324,7 +328,7 @@ static void row_change(int t, int r, int dir)
         else if (dir == 0) {
             if (r == 0) close_menu();
             else if (r == 2) { rr_host_service_pulse(); close_menu(); }
-            else quit_req = true;
+            else { if (r == 3 && eng_more_ways()) eng_more_ways_ask(); quit_req = true; }
         }
         break;
     case T_DISPLAY:
@@ -361,7 +365,8 @@ static void row_change(int t, int r, int dir)
         break; }
     case T_CONTROLS:
         r = c_raw(r);
-        if (r == C_FREEPLAY) rr_host_set_freeplay(!rr_hw_freeplay());
+        if (r == C_CENTRE || r == C_PADZONE) eng_pad_change(r - C_CENTRE, dir);
+        else if (r == C_FREEPLAY) rr_host_set_freeplay(!rr_hw_freeplay());
         else if (r == C_FFB) rr_host_set_ffb_strength(dir ? g_cfg_ffb_strength + 10 * dir : (g_cfg_ffb_strength + 10) % 110);   /* Enter cycles */
         else if (r == C_FFB_DIR) rr_host_set_ffb_invert(!g_cfg_ffb_invert);
         else if (r == C_FFB_KEEP) rr_host_set_ffb_restart(!eng_ffb_restart());
@@ -607,10 +612,11 @@ bool rr_ui_event(SDL_Event *e)
         return true;
     }
     if (rebinding >= 0) {
+        eng_pad_nav(&stick_nav, e); eng_pad_nav_wait(&stick_nav);   /* the push that is bound is not the menu's Left as well */
         if (rr_input_capture_event(rebinding, e)) rebinding = -1;
         return true;
     }
-    if (g_rr_game->twin_stick && ts_capturing() >= 0) { ts_capture_event(e); return true; }
+    if (g_rr_game->twin_stick && ts_capturing() >= 0) { eng_pad_nav(&stick_nav, e); eng_pad_nav_wait(&stick_nav); ts_capture_event(e); return true; }
     if (link_page_editing()) {                          /* an address being typed on the Network page takes the keys */
         if (e->type == SDL_KEYDOWN) link_page_type(e->key.keysym.scancode);
         return true;
@@ -647,12 +653,9 @@ bool rr_ui_event(SDL_Event *e)
         if (e->jhat.value & SDL_HAT_UP) k = K_UP; else if (e->jhat.value & SDL_HAT_DOWN) k = K_DOWN;
         else if (e->jhat.value & SDL_HAT_LEFT) k = K_LEFT; else if (e->jhat.value & SDL_HAT_RIGHT) k = K_RIGHT;
     }
-    else if (e->type == SDL_CONTROLLERAXISMOTION && (e->caxis.axis == SDL_CONTROLLER_AXIS_LEFTX || e->caxis.axis == SDL_CONTROLLER_AXIS_LEFTY)) {
-        /* the LEFT STICK navigates as the d-pad does, one step per push (as s23/src/eng/eng_ui.c) */
-        static int held[2]; const int ax = e->caxis.axis == SDL_CONTROLLER_AXIS_LEFTY, v = e->caxis.value;
-        const int dir = v > 20000 ? 1 : v < -20000 ? -1 : 0;
-        if (dir && dir != held[ax]) k = ax ? (dir > 0 ? K_DOWN : K_UP) : (dir > 0 ? K_RIGHT : K_LEFT);
-        if (v > -12000 && v < 12000) held[ax] = 0; else if (dir) held[ax] = dir;
+    else if (e->type == SDL_CONTROLLERAXISMOTION) {      /* the LEFT STICK navigates as the d-pad does, one step per push (eng_stick.h) */
+        static const int way[5] = { -1, K_UP, K_DOWN, K_LEFT, K_RIGHT };
+        k = way[eng_pad_nav(&stick_nav, e)];
     }
     if (k >= 0) { nav(k); kb_moved = true; return true; }
     if (e->type == SDL_KEYDOWN || e->type == SDL_KEYUP) return true;   /* the game does not see keys while open */

@@ -4,6 +4,7 @@
 #include <string.h>
 #include "twin_stick.h"
 #include "eng_party.h"
+#include "eng_stick.h"
 
 enum { S_NONE, S_KEY, S_PBTN, S_PAXIS, S_JBTN, S_JHAT, S_JAXIS };
 typedef struct {
@@ -34,7 +35,7 @@ static int capture = -1;
 
 static struct {
     SDL_Joystick *js; SDL_GameController *gc; SDL_JoystickID id; char guid[40];
-    int base[MAXA]; bool held[MAXB]; Uint8 hat[MAXH];              /* where everything was when a binding began */
+    int base[MAXA]; bool out[MAXA], held[MAXB]; Uint8 hat[MAXH];              /* where everything was when a binding began */
 } dv[MAXD];
 
 /* ---- devices ------------------------------------------------------------------------------------------------------------------- */
@@ -326,8 +327,9 @@ static void capture_snapshot(void)
 {
     for (int d = 0; d < MAXD; d++) if (dv[d].js) {
         for (int a = 0; a < MAXA; a++)
-            dv[d].base[a] = dv[d].gc ? (a < SDL_CONTROLLER_AXIS_MAX ? SDL_GameControllerGetAxis(dv[d].gc, (SDL_GameControllerAxis)a) : 0)
-                                     : (a < SDL_JoystickNumAxes(dv[d].js) ? SDL_JoystickGetAxis(dv[d].js, a) : 0);
+            dv[d].base[a] = dv[d].gc ? 0 : (a < SDL_JoystickNumAxes(dv[d].js) ? SDL_JoystickGetAxis(dv[d].js, a) : 0);
+        for (int a = 0; a < MAXA; a++)                   /* a gamepad's stick already pushed: it must go back first, or its way BACK is bound (left for right) */
+            dv[d].out[a] = dv[d].gc && a < SDL_CONTROLLER_AXIS_MAX && abs(SDL_GameControllerGetAxis(dv[d].gc, (SDL_GameControllerAxis)a)) > 12000;
         for (int b = 0; b < MAXB; b++)
             dv[d].held[b] = dv[d].gc ? (b < SDL_CONTROLLER_BUTTON_MAX && SDL_GameControllerGetButton(dv[d].gc, (SDL_GameControllerButton)b))
                                      : (b < SDL_JoystickNumButtons(dv[d].js) && SDL_JoystickGetButton(dv[d].js, b));
@@ -380,8 +382,9 @@ bool ts_capture_event(const SDL_Event *e)
         return false;
     case SDL_CONTROLLERAXISMOTION: {
         if ((d = dev_find(e->caxis.which)) < 0 || !dv[d].gc || e->caxis.axis >= MAXA) return false;
-        const int delta = e->caxis.value - dv[d].base[e->caxis.axis];
-        if (abs(delta) < 16000) return false;
+        const int delta = e->caxis.value;
+        if (abs(delta) < 12000) dv[d].out[e->caxis.axis] = false;
+        if (abs(delta) < 20000 || dv[d].out[e->caxis.axis]) return false;
         s.type = S_PAXIS; s.idx = e->caxis.axis; s.sign = delta > 0 ? 1 : -1; bound(&s); return true; }
     case SDL_JOYBUTTONDOWN: case SDL_JOYBUTTONUP: case SDL_JOYHATMOTION: case SDL_JOYAXISMOTION: break;
     default: return false;

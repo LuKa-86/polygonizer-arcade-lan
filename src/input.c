@@ -72,6 +72,7 @@
 #include "propcycl.h"
 #include "vaddr.h"
 #include <SDL2/SDL.h>
+#include "../engine/eng_stick.h"
 #include <stdlib.h>
 #include <string.h>
 #include <math.h>

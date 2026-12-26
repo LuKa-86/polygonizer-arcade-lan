@@ -1,5 +1,6 @@
 /* ---- THE NEW MENU (engine/eng_ui_new.h): Prop Cycle's settings as pages of rows, for the keys and a pad too -------------------------------
  * The classic menu bar stays: Display > Menu style, and for this once from Tools (its level jumps, maps and object lists). */
+#include "../engine/eng_stick.h"
 #include "../engine/eng_ui_new.h"
 static bool classic_once, pc_quit; static int pc_tab, pc_row;
 enum { PC_FILE, PC_DISPLAY, PC_SCREEN, PC_AUDIO, PC_CONTROLS, PC_TOOLS, PC_N };
@@ -10,7 +11,7 @@ static bool pc_new(void) { return menu_new && !classic_once; }
 static int pc_volume(void) { return (int)(audio_hle_volume() * 100.0f + 0.5f); }
 static bool pc_tabs(int i, const char **n, bool *cur) { if (i < 0 || i >= PC_N) return false; *n = pc_name[i]; *cur = i == pc_tab; return true; }
 static void pc_pick(int i) { if (i >= 0 && i < PC_N) { pc_tab = i; pc_row = 0; rebinding = -1; } }
-static int pc_rows(void) { return pc_tab == PC_FILE ? 7 : pc_tab == PC_DISPLAY ? PD_N : pc_tab == PC_SCREEN ? crt_rows() : pc_tab == PC_AUDIO ? 2 : pc_tab == PC_CONTROLS ? ACT_COUNT + 2 : 2; }
+static int pc_rows(void) { return pc_tab == PC_FILE ? 7 : pc_tab == PC_DISPLAY ? PD_N : pc_tab == PC_SCREEN ? crt_rows() : pc_tab == PC_AUDIO ? 2 : pc_tab == PC_CONTROLS ? ACT_COUNT + 4 : 2; }
 static bool restart_req;                               /* (set further down: the file's own) */
 static int pc_sel(void) { return pc_row; }
 static void pc_choose(int r) { pc_row = r; }
@@ -37,7 +38,8 @@ static bool pc_get(int r, char *l, size_t ln, char *v, size_t vn, bool *val, boo
     else if (pc_tab == PC_CONTROLS) {
         if (r == 0) { snprintf(l, ln, "Free play"); snprintf(v, vn, "%s", W16(0x3FF4) ? "ON" : "OFF"); *val = true; }
         else if (r <= ACT_COUNT) { const char *k = SDL_GetScancodeName(ui_binding[r - 1]); snprintf(l, ln, "%s", act_names[r - 1]); snprintf(v, vn, "%s", rebinding == r - 1 ? "press it now..." : k && *k ? k : "not set"); }
-        else snprintf(l, ln, "Reset to defaults");
+        else if (r == ACT_COUNT + 1) snprintf(l, ln, "Reset to defaults");
+        else { eng_pad_text(r - ACT_COUNT - 2, l, ln, v, vn); *val = true; }
     }
     else if (r == 0) { snprintf(l, ln, "Record the flight"); snprintf(v, vn, "%s", flight_rec_active() ? "ON" : "OFF"); }
     else snprintf(l, ln, "Level jumps, maps and object lists");
@@ -63,7 +65,8 @@ static void pc_press(int r, int d)
     } else if (pc_tab == PC_CONTROLS) {
         if (r == 0) { const int n = !W16(0x3FF4); W16_SET(0x3FF4, n); g_freeplay_cfg = n; }
         else if (r <= ACT_COUNT) { rebinding = r - 1; return; }
-        else ui_controls_defaults();
+        else if (r == ACT_COUNT + 1) ui_controls_defaults();
+        else { eng_pad_change(r - ACT_COUNT - 2, d); return; }
     } else switch (r) {
         case PD_WIDE: widescreen = !widescreen; break;
         case PD_MODE: win_mode = pc_cyc(win_mode, d, 3); apply_display(); break;
@@ -100,10 +103,8 @@ static bool pc_event(SDL_Event *e)                     /* the keys and a pad, as
     else if (e->type == SDL_CONTROLLERBUTTONDOWN) switch (e->cbutton.button) {
         case SDL_CONTROLLER_BUTTON_DPAD_UP: k = UP; break; case SDL_CONTROLLER_BUTTON_DPAD_DOWN: k = DOWN; break; case SDL_CONTROLLER_BUTTON_DPAD_LEFT: k = LEFT; break; case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: k = RIGHT; break;
         case SDL_CONTROLLER_BUTTON_A: k = OK; break; case SDL_CONTROLLER_BUTTON_B: case SDL_CONTROLLER_BUTTON_START: k = BACK; break; case SDL_CONTROLLER_BUTTON_LEFTSHOULDER: k = PREV; break; case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER: k = NEXT; break; default: break; }
-    else if (e->type == SDL_CONTROLLERAXISMOTION && (e->caxis.axis == SDL_CONTROLLER_AXIS_LEFTX || e->caxis.axis == SDL_CONTROLLER_AXIS_LEFTY)) {
-        static int held[2]; const int ax = e->caxis.axis == SDL_CONTROLLER_AXIS_LEFTY, v = e->caxis.value, dir = v > 20000 ? 1 : v < -20000 ? -1 : 0;
-        if (dir && dir != held[ax]) k = ax ? (dir > 0 ? DOWN : UP) : dir > 0 ? RIGHT : LEFT;
-        if (v > -12000 && v < 12000) held[ax] = 0; else if (dir) held[ax] = dir;
+    else if (e->type == SDL_CONTROLLERAXISMOTION) {
+        static const int way[5] = { NO, UP, DOWN, LEFT, RIGHT }; static eng_pad_nav_t stick; k = way[eng_pad_nav(&stick, e)];      /* one step a push (eng_stick.h) */
     }
     if (rebinding >= 0) { if (k == BACK) rebinding = -1; return k != NO; }
     if (pc_row >= n) pc_row = n - 1;

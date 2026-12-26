@@ -12,6 +12,7 @@
 #include "ss22_gl.h"
 #include "eng_display.h"
 #include "s23_game.h"
+#include "../../../engine/eng_stick.h"
 
 #define PAD_DEADZONE   4000     /* of 32767: an Xbox pad rests near 3000. 8000 left a quarter of the stick dead, and with the curve below the steering
                                 * all came in the stick's outer half -- easing off a turn dropped it back towards the centre */
@@ -855,7 +856,7 @@ static bool raw_wheel_value(int *out)
 {
     SDL_Joystick *js = bind_js(&joy_steer);
     if (!js || joy_steer.axis < 0 || joy_steer.axis >= SDL_JoystickNumAxes(js)) return false;
-    int v = SDL_JoystickGetAxis(js, joy_steer.axis);
+    int v = eng_pad_raw(js, joy_steer.axis, SDL_JoystickGetAxis(js, joy_steer.axis));
     if (joy_steer.invert) v = -v;
     if (v > -WHEEL_DEADZONE && v < WHEEL_DEADZONE) v = 0;
     else {

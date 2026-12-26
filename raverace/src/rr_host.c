@@ -54,6 +54,7 @@ extern int g_rr_gl;     /* rr_main.c: 1 = the engine's GL renderer, 0 = the soft
  * joystick mapped by axis/button number from rr_controls.cfg (wheels, pedals,
  * arcade sticks). Hot-plug either way. */
 #include "eng_party.h"
+#include "../../engine/eng_stick.h"
 #define MAX_DEV 16
 static struct {
     SDL_GameController *gc; SDL_Joystick *js; SDL_JoystickID id;

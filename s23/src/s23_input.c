@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <stdbool.h>
 #include <SDL2/SDL.h>
+#include "../../engine/eng_stick.h"
 #include "eng/ss22_input.h"
 #include "eng/ss22_board.h"
 #include "eng/eng_cfg.h"

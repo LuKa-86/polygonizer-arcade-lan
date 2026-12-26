@@ -226,7 +226,7 @@ void s21_input_update(void)
      * test mode). The MOUSE aims it while it moves over the picture -- absolute, like the cabinet's gun (and like an absolute light
      * gun: Sinden, Gun4IR ...). A stick sets it directly (centre = middle); a key, hat or D-pad moves it 8 counts a frame and it stays
      * where it is left, as the real gun does. */
-    static int gx = 0x80, gy = 0x80, mlx = -1, mly = -1;
+    static int gx = 0x80, gy = 0x80, mlx = -1, mly = -1; static bool ax[2], ay[2];   /* ax, ay: that stick holds the sight off the middle */
     {
         float nx, ny; bool inside; int mx, my;
         SDL_GetMouseState(&mx, &my);
@@ -238,8 +238,8 @@ void s21_input_update(void)
     for (int s = 0; s < 2; s++) {
         bool dx, dy;
         const double sx = ts_lever(s ? TS_R_LEFT : TS_L_LEFT, s ? TS_R_RIGHT : TS_L_RIGHT, &dx), sy = ts_lever(s ? TS_R_UP : TS_L_UP, s ? TS_R_DOWN : TS_L_DOWN, &dy);
-        if (dx) gx += sx < 0 ? -8 : sx > 0 ? 8 : 0; else if (sx != 0) gx = 0x80 + (int)lround(sx * 0x7F);
-        if (dy) gy += sy < 0 ? -8 : sy > 0 ? 8 : 0; else if (sy != 0) gy = 0x80 + (int)lround(sy * 0x68);
+        if (dx) { gx += sx < 0 ? -8 : sx > 0 ? 8 : 0; ax[s] = false; } else if (sx != 0 || ax[s]) { gx = 0x80 + (int)lround(sx * 0x7F); ax[s] = sx != 0; }   /* let go: the middle, not where the last frame saw it */
+        if (dy) { gy += sy < 0 ? -8 : sy > 0 ? 8 : 0; ay[s] = false; } else if (sy != 0 || ay[s]) { gy = 0x80 + (int)lround(sy * 0x68); ay[s] = sy != 0; }
     }
     gx = gx < 0x01 ? 0x01 : gx > 0xFF ? 0xFF : gx; gy = gy < 0x18 ? 0x18 : gy > 0xE8 ? 0xE8 : gy;
     s21_inputs in = cur;

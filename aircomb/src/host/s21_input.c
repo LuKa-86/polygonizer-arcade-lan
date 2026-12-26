@@ -39,6 +39,8 @@ static const ts_def cs_ctl[CS_NCTL] = {
     [CS_SERVICE] = { "Service button", "service", "9", NULL },
 };
 static void cfg_save(const char *k, const char *v) { eng_cfg_set(k, v); }
+static int mouse_fly = -1;                             /* the mouse moves the stick (off: only its buttons count) */
+static bool mouse_skip, key_x, key_y;                  /* the mouse moved in the menu; the stick is off the middle by a key */
 
 static int test_on, test_prev;
 static int axis[4] = { 0x7F, 0x7F, 0x7F, 0x7F };       /* an0 right Y, an1 left Y, an2 right X, an3 left X */
@@ -222,24 +224,34 @@ void s21_input_update(void)
 {
     fakepad_frame();
     SDL_GameControllerUpdate();
-    /* THE GUN (MAME starblad: AN1 = X 0x01..0xFF, AN2 = Y 0x18..0xE8; the game draws its own sight and calibrates the pots in its
-     * test mode). The MOUSE aims it while it moves over the picture -- absolute, like the cabinet's gun (and like an absolute light
-     * gun: Sinden, Gun4IR ...). A stick sets it directly (centre = middle); a key, hat or D-pad moves it 8 counts a frame and it stays
-     * where it is left, as the real gun does. */
-    static int gx = 0x80, gy = 0x80, gz = 0x80, mlx = -1, mly = -1;
+    /* THE FLIGHT STICK (MAME aircomb: AN1 = X 0x40..0xC0, AN2 = Y 0x08..0xF8, middle 0x80). It springs back: a pad's stick or a joystick
+     * sets it directly, and let go it is at the middle; a key, hat or D-pad pushes it a step a frame and it comes back when let go. (Until
+     * 0.17.1 it stayed at the last angle seen, so a stick that sprang back between two frames left the plane turning by itself.) The
+     * mouse's place over the picture is the stick's (Controls > Mouse moves the stick) until a key or stick is used; after that only a
+     * real movement of the mouse takes it back, not a nudge. */
+    static int gx = 0x80, gy = 0x80, gz = 0x80, mlx = -1, mly = -1, mouse_on, moved, mtx = 0x80, mty = 0x80;
+    if (mouse_fly < 0) { const char *v = eng_cfg_get("mouse_fly"); mouse_fly = !v || *v != '0'; }
     {
         float nx, ny; bool inside; int mx, my;
         SDL_GetMouseState(&mx, &my);
-        if ((mx != mlx || my != mly) && ss22_host_pointer(&nx, &ny, &inside) && inside) {
-            gx = 0x40 + (int)lround(nx * 0x80); gy = 0x08 + (int)lround(ny * 0xF0);   /* Air Combat (MAME aircomb): X 0x40..0xC0, Y 0x08..0xF8 */
+        if (mlx < 0 || mouse_skip) { mlx = mx; mly = my; mouse_skip = false; }           /* (moved while the menu was open: that was not flying) */
+        if (mouse_fly && (mx != mlx || my != mly) && ss22_host_pointer(&nx, &ny, &inside) && inside) {
+            moved += abs(mx - mlx) + abs(my - mly);
+            if (moved > 40) mouse_on = 1;
+            mtx = 0x40 + (int)lround(nx * 0x80); mty = 0x08 + (int)lround(ny * 0xF0);
         }
         mlx = mx; mly = my;
+        if (!mouse_fly) mouse_on = 0;
     }
     {   /* the left stick (or arrows) flies; the right stick's up / down (or W / S) moves the throttle, which stays where it is left */
         bool dx, dy, dz;
         const double sx = ts_lever(TS_L_LEFT, TS_L_RIGHT, &dx), sy = ts_lever(TS_L_UP, TS_L_DOWN, &dy), sz = ts_lever(TS_R_UP, TS_R_DOWN, &dz);
-        if (dx) gx += sx < 0 ? -6 : sx > 0 ? 6 : 0; else if (sx != 0) gx = 0x80 + (int)lround(sx * 0x40);
-        if (dy) gy += sy < 0 ? -8 : sy > 0 ? 8 : 0; else if (sy != 0) gy = 0x80 + (int)lround(sy * 0x78);
+        if (dx || dy || sx != 0 || sy != 0) { mouse_on = 0; moved = 0; key_x |= dx; key_y |= dy; if (!dx && sx != 0) key_x = false; if (!dy && sy != 0) key_y = false; }
+        if (mouse_on) { gx = mtx; gy = mty; key_x = key_y = false; }
+        else {
+            if (dx) gx += sx < 0 ? -6 : sx > 0 ? 6 : 0; else if (key_x) { gx = gx > 0x80 + 6 ? gx - 6 : gx < 0x80 - 6 ? gx + 6 : 0x80; key_x = gx != 0x80; } else gx = 0x80 + (int)lround(sx * 0x40);
+            if (dy) gy += sy < 0 ? -8 : sy > 0 ? 8 : 0; else if (key_y) { gy = gy > 0x80 + 8 ? gy - 8 : gy < 0x80 - 8 ? gy + 8 : 0x80; key_y = gy != 0x80; } else gy = 0x80 + (int)lround(sy * 0x78);
+        }
         if (sz != 0) gz += sz < 0 ? 2 : -2;
     }
     gx = gx < 0x40 ? 0x40 : gx > 0xC0 ? 0xC0 : gx; gy = gy < 0x08 ? 0x08 : gy > 0xF8 ? 0xF8 : gy; gz = gz < 0x40 ? 0x40 : gz > 0xC0 ? 0xC0 : gz;
@@ -279,11 +291,12 @@ void s21_input_neutral(void)
     s21_inputs in = cur; in.dsw = (uint8_t)((cur.dsw & ~1) | (test_on ? 0 : 1));
     s21_debug_frame(&in);
     for (int i = 0; i < 4; i++) axis[i] = 0x7F;
+    mouse_skip = true;
     s21_io_set_inputs(&in);
 }
 
 /* the Controls page: every control (twin_stick.c), the axis deadzone, the Test switch, the wheel and pedals, a reset */
-enum { P_DEADZONE = CS_NCTL, P_TEST, P_RESET, P_N, P_WHEEL = P_N };   /* Starblade: no wheel rows */
+enum { P_DEADZONE = CS_NCTL, P_MOUSE, P_TEST, P_RESET, P_N, P_WHEEL = P_N };   /* Starblade: no wheel rows */
 static int nrows(void) { return P_N; }
 static bool has_value(int r) { return r != P_RESET; }
 static bool capture_cb(const SDL_Event *e, void *u) { (void)u; return ts_capture_event(e); }
@@ -292,6 +305,7 @@ static void text(int r, char *l, size_t ln, char *v, size_t vn)
     if (r < CS_NCTL) { snprintf(l, ln, "%s", ts_label(r)); ts_value_text(r, v, vn); return; }
     switch (r) {
     case P_DEADZONE: snprintf(l, ln, "Stick deadzone"); snprintf(v, vn, "%d%%", ts_deadzone()); break;
+    case P_MOUSE: snprintf(l, ln, "Mouse moves the stick"); snprintf(v, vn, "%s", mouse_fly ? "On (its place over the picture)" : "Off (buttons only)"); break;
     case P_TEST: snprintf(l, ln, "Test switch"); snprintf(v, vn, "%s (F2)", test_on ? "ON" : "OFF"); break;
     case P_RESET: snprintf(l, ln, "Reset all controls"); snprintf(v, vn, "Enter: every row above back to its defaults"); break;
     default: {
@@ -312,6 +326,7 @@ static void change(int r, int dir)
     }
     switch (r) {
     case P_DEADZONE: { int v = ts_deadzone() + (dir ? dir : 1) * 5; if (!dir && v > 50) v = 0; ts_set_deadzone(v); break; }   /* Enter cycles */
+    case P_MOUSE: mouse_fly = !mouse_fly; eng_cfg_set("mouse_fly", mouse_fly ? "1" : "0"); break;
     case P_TEST: test_on = !test_on; fprintf(stderr, "[INPUT] test switch %s\n", test_on ? "ON" : "OFF"); break;
     case P_RESET: if (dir == 0) for (int c = 0; c < CS_NCTL; c++) ts_change(c, +1); break;
     default: {

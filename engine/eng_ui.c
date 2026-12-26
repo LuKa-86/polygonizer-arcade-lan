@@ -23,6 +23,8 @@
 #include "eng_nk_style.h"
 #include "eng_nk_click.h"
 #include "eng_ui_size.h"
+#include "eng_stick.h"
+#include "eng_more_ways.h"
 #include "eng_cfg.h"
 
 #include "eng_ui.h"
@@ -53,12 +55,16 @@ static void menu_fit(void) { if (menu_size < 0) menu_size = uis_parse(eng_cfg_ge
 /* ---- File ------------------------------------------------------------------ */
 /* SAVE STATES: a game that has them sets both hooks (F5 / F4 call them too); the File page then shows the two rows */
 void (*eng_ui_state_save)(void), (*eng_ui_state_load)(void);
-static int file_row(int r) { return eng_ui_state_save || r == 0 ? r : r + 2; }   /* 0 Resume, 1 Save state, 2 Load state, 3 Restart, 4 Exit */
-static int file_n(void) { return eng_ui_state_save ? 5 : 3; }
+static int file_n(void) { return (eng_ui_state_save ? 5 : 3) + eng_more_ways(); }
+static int file_row(int r)      /* 0 Resume, 1 Save state, 2 Load state, 3 Restart, 4 Exit (always the last row), 5 More ways to play */
+{
+    if (eng_more_ways() && r >= file_n() - 2) return r == file_n() - 1 ? 4 : 5;
+    return eng_ui_state_save || r == 0 ? r : r + 2;
+}
 static bool file_val(int r) { (void)r; return false; }
 static void file_text(int r, char *l, size_t ln, char *v, size_t vn)
 {
-    static const char *const name[5] = { "Resume", "Save state  (F5)", "Load state  (F4)", "Restart", "Exit" };   /* (a File row is a button: its NAME shows) */
+    static const char *const name[6] = { "Resume", "Save state  (F5)", "Load state  (F4)", "Restart", "Exit", "More ways to play" };   /* (a File row is a button: its NAME shows) */
     r = file_row(r);
     snprintf(l, ln, "%s", name[r]);
     *v = 0;
@@ -71,7 +77,7 @@ static void file_change(int r, int dir)
     else if (r == 1) { open_ = false; eng_ui_state_save(); }
     else if (r == 2) { open_ = false; eng_ui_state_load(); }
     else if (r == 3) { restart_req = true; quit_req = true; }     /* power-cycle: the host re-launches the program */
-    else quit_req = true;
+    else { if (r == 5) eng_more_ways_ask(); quit_req = true; }
 }
 static const eng_ui_page page_file = { "File", 220, 0, 0, file_n, file_val, NULL, file_text, file_change, NULL };
 
@@ -237,10 +243,22 @@ bool eng_ui_screen_on(void) { crt_read(); return crt_val[CRT_TYPE] > 0; }
 
 #define PNAME(t) (pages[t]->name ? pages[t]->name : game_name)
 static bool net_page(const eng_ui_page *p) { return p->name && (!strcmp(p->name, "Network") || !strcmp(p->name, "Online")); }
+/* the Controls page of every game ends with the two stick rows of eng_stick.h */
+static const eng_ui_page *ctl_src; static eng_ui_page ctl_page;
+static int  ctl_n(void) { return ctl_src->nrows() + eng_pad_rows(); }
+static bool ctl_val(int r) { return r >= ctl_src->nrows() || !ctl_src->has_value || ctl_src->has_value(r); }
+static bool ctl_on(int r) { return r >= ctl_src->nrows() || !ctl_src->enabled || ctl_src->enabled(r); }
+static void ctl_text(int r, char *l, size_t ln, char *v, size_t vn) { const int n = ctl_src->nrows(); if (r < n) ctl_src->text(r, l, ln, v, vn); else eng_pad_text(r - n, l, ln, v, vn); }
+static void ctl_change(int r, int dir) { const int n = ctl_src->nrows(); if (r < n) ctl_src->change(r, dir); else eng_pad_change(r - n, dir); }
+static eng_pad_nav_t stick_nav;                          /* the left stick as the menu's D-pad */
+
 /* every game's pages in one order: File, Display, Audio, Controls, the game's own page, then Network and Online last */
 void eng_ui_add_page(const eng_ui_page *p)
 {
     if (npages >= MAXPAGES) return;
+    if (p->name && !strcmp(p->name, "Controls") && !ctl_src) {
+        ctl_src = p; ctl_page = *p; ctl_page.nrows = ctl_n; ctl_page.has_value = ctl_val; ctl_page.enabled = ctl_on; ctl_page.text = ctl_text; ctl_page.change = ctl_change; p = &ctl_page;
+    }
     int at = npages;
     if (!net_page(p)) while (at > 0 && net_page(pages[at - 1])) at--;
     memmove(pages + at + 1, pages + at, (size_t)(npages - at) * sizeof *pages);
@@ -364,6 +382,7 @@ bool eng_ui_event(SDL_Event *e)
         if (layers[i]->event && layers[i]->event(e, open_)) return true;
     if (!open_) return false;
     if (input_cap_cb) {
+        eng_pad_nav(&stick_nav, e); eng_pad_nav_wait(&stick_nav);   /* the push that is bound is not the menu's Left as well */
         if (input_cap_cb(e, cap_u)) input_cap_cb = NULL;
         return true;
     }
@@ -413,12 +432,9 @@ bool eng_ui_event(SDL_Event *e)
         if (e->jhat.value & SDL_HAT_UP) k = K_UP; else if (e->jhat.value & SDL_HAT_DOWN) k = K_DOWN;
         else if (e->jhat.value & SDL_HAT_LEFT) k = K_LEFT; else if (e->jhat.value & SDL_HAT_RIGHT) k = K_RIGHT;
     }
-    else if (e->type == SDL_CONTROLLERAXISMOTION && (e->caxis.axis == SDL_CONTROLLER_AXIS_LEFTX || e->caxis.axis == SDL_CONTROLLER_AXIS_LEFTY)) {
-        /* the LEFT STICK navigates as the d-pad does, one step per push (as s23/src/eng/eng_ui.c) */
-        static int held[2]; const int ax = e->caxis.axis == SDL_CONTROLLER_AXIS_LEFTY, v = e->caxis.value;
-        const int dir = v > 20000 ? 1 : v < -20000 ? -1 : 0;
-        if (dir && dir != held[ax]) k = ax ? (dir > 0 ? K_DOWN : K_UP) : (dir > 0 ? K_RIGHT : K_LEFT);
-        if (v > -12000 && v < 12000) held[ax] = 0; else if (dir) held[ax] = dir;
+    else if (e->type == SDL_CONTROLLERAXISMOTION) {      /* the LEFT STICK navigates as the d-pad does, one step per push (eng_stick.h) */
+        static const int way[5] = { -1, K_UP, K_DOWN, K_LEFT, K_RIGHT };
+        k = way[eng_pad_nav(&stick_nav, e)];
     }
     if (k >= 0) { nav(k); return true; }
     if (e->type == SDL_KEYDOWN || e->type == SDL_KEYUP) return true;   /* the game does not see keys while open */

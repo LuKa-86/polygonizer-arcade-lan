@@ -18,6 +18,7 @@
 #include <string.h>
 #include <ctype.h>
 #include <SDL.h>
+#include "../../engine/eng_stick.h"
 #include "rr_mem.h"
 #include "rr_game.h"
 #include "rr_hw.h"

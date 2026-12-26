@@ -242,6 +242,7 @@ void ss22_input_close(void) { eng_ffb_close(); }
 
 /* ---- controller / raw-device discovery ---------------------------------- */
 #include "eng_party.h"
+#include "eng_stick.h"
 typedef struct { SDL_GameController *gc; SDL_JoystickID id; } pad_dev;
 static pad_dev pads[MAX_DEV];
 
@@ -1023,7 +1024,7 @@ static bool raw_wheel_value(int *out)
     SDL_Joystick *js = bind_js(&joy_steer);
     if (!js || joy_steer.axis < 0 || joy_steer.axis >= SDL_JoystickNumAxes(js)) return false;
     if (game->tank && !joy_steer.guid[0] && ts_uses_joystick(js)) return false;   /* the unbound default wheel is no joystick that IS a tank stick */
-    int v = SDL_JoystickGetAxis(js, joy_steer.axis);
+    int v = eng_pad_raw(js, joy_steer.axis, SDL_JoystickGetAxis(js, joy_steer.axis));
     if (joy_steer.invert) v = -v;
     if (v > -WHEEL_DEADZONE && v < WHEEL_DEADZONE) v = 0;
     else {

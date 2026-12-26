@@ -67,6 +67,7 @@
 #define NK_INCLUDE_DEFAULT_FONT
 #define NK_IMPLEMENTATION
 #define NK_SDL_GL2_IMPLEMENTATION
+#include "../../engine/eng_stick.h"
 #include "../../third_party/nuklear.h"
 #include "../../third_party/nuklear_sdl_gl2.h"
 
@@ -404,7 +405,7 @@ static bool file_exists(const char *p)
 #endif
 }
 
-static struct { int auto_game, auto_mode, delay, restart, windowed, tests, link; } S = { -1, 0, 10, 1, 0, 0, 0 };
+static struct { int auto_game, auto_mode, delay, restart, windowed, tests, link; bool play_ways; /* play_opens=ways: --game shows the ways to play first */ } S = { -1, 0, 10, 1, 0, 0, 0 };
 /* LINK PLAY: a game started on its own (Full screen / Window / a TC2 side) is never linked; its "Link: " ways look for the other
  * cabinets. link=on|off is written into the game's link settings just before it starts. The Test / Party ways link by their own
  * command line and are not touched. */
@@ -490,6 +491,7 @@ static void cfg_load(void)
         }
         else if (!strcmp(k, "auto_delay")) S.delay = atoi(v);
         else if (!strcmp(k, "if_closed")) S.restart = strcmp(v, "menu") != 0;
+        else if (!strcmp(k, "play_opens")) S.play_ways = !strcmp(v, "ways");
         else if (!strcmp(k, "screen")) S.windowed = !strcmp(v, "window");
         else if (!strcmp(k, "test_modes")) S.tests = !strcmp(v, "on");
         else if (!strcmp(k, "link_play")) S.link = !strcmp(v, "on");
@@ -514,6 +516,7 @@ static void cfg_save(void)
     fprintf(f, "# if_closed: restart = start the game again when it closes (automatic start), menu = come back to this menu\nif_closed=%s\n",
             S.restart ? "restart" : "menu");
     fprintf(f, "screen=%s\n", S.windowed ? "window" : "fullscreen");
+    fprintf(f, "# play_opens: what Play in RecompLauncher opens: game, or ways = the game's ways to play (party, linked cabinets)\nplay_opens=%s\n", S.play_ways ? "ways" : "game");
     fprintf(f, "# test_modes: show the Test ways (several linked windows on this PC) in the menu\ntest_modes=%s\n", S.tests ? "on" : "off");
     if (*roms_dir) fprintf(f, "# roms: the folder with your MAME zips; the ones a game lacks are copied from there when it starts\nroms=%s\n", roms_dir);
     if (gfx_count()) fprintf(f, "# all_...: graphics settings given to every game started here (Settings > Graphics for all games)\n");
@@ -1106,9 +1109,10 @@ static int screen = SC_MENU, sel_game, sel_mode, focus;     /* focus 0: the game
 static int sel_set; static Uint64 count_until; static char message[160]; static Uint64 message_until;
 static bool auto_session;                                   /* started by Windows (--auto): the watchdog's restart applies */
 static bool want_quit;
-enum { SET_AUTO, SET_DELAY, SET_CLOSED, SET_SCREEN, SET_TESTS, SET_GFX, SET_LIGHTS, SET_RECORD, SET_ROMS, SET_ADDR, SET_N };
+enum { SET_AUTO, SET_DELAY, SET_CLOSED, SET_SCREEN, SET_TESTS, SET_GFX, SET_PADS, SET_LIGHTS, SET_RECORD, SET_ROMS, SET_ADDR, SET_N };
 static bool gfx_page;                             /* Settings > Graphics for all games: its rows are gfx[] and Back */
-#define SET_ROWS (gfx_page ? NGFX + 1 : SET_N)
+static bool pad_page;                             /* Settings > Controllers: the two rows of engine/eng_stick.h, Back, and the sticks as they are now */
+#define SET_ROWS (gfx_page ? NGFX + 1 : pad_page ? 3 : SET_N)
 
 static void say(const char *m) { snprintf(message, sizeof message, "%s", m); message_until = SDL_GetTicks64() + 4000; }
 
@@ -1238,6 +1242,7 @@ static int roms_ready(int *of)                           /* how many games can p
     for (int i = 0; i < NGAMES; i++) { const int l = lacking(&games[i]); if (nlack) { ++*of; n += !l || unpacked(&games[i], &z); } }
     return n;
 }
+static int only_game = -1;                         /* --game: straight into it, and away with it */
 static void put_env(const char *k, const char *v)      /* v UTF-8, or "" for none */
 {
 #ifdef _WIN32
@@ -1246,6 +1251,7 @@ static void put_env(const char *k, const char *v)      /* v UTF-8, or "" for non
     if (*v) setenv(k, v, 1); else unsetenv(k);
 #endif
 }
+#define WAYS_ASKED "more_ways.txt"                    /* in the game's folder: its File > More ways to play was chosen (engine/eng_more_ways.h) */
 #define REPORT "rom_problem.txt"                      /* in the game's folder: the chips it did not find */
 static void report_path(const game_t *g, char *p, size_t n) { snprintf(p, n, "%sgames" PS "%s" PS REPORT, base, g->folder); }
 static bool roms_ok(int gi, int mi)                     /* before a start: false = the screen is up instead */
@@ -1281,6 +1287,7 @@ static void start_mode(int g, int m, bool from_auto)
 {
     if (!roms_ok(g, m)) { screen = SC_ROMS; return; }
     gfx_env();
+    { char p[MAX_PATH]; snprintf(p, sizeof p, "%sgames" PS "%s" PS WAYS_ASKED, base, games[g].folder); remove(p); put_env("N22_MORE_WAYS", only_game >= 0 && games[g].nmodes > 1 ? WAYS_ASKED : ""); }
     if (!launch(g, m)) { char b[160]; snprintf(b, sizeof b, "%s could not start. Check that games" PS "%s" PS "%s is there.", games[g].name, games[g].folder, exe_name(&games[g])); say(b); screen = SC_MENU; return; }
     if (last_game != g) { last_game = g; cfg_save(); }
     auto_session = from_auto;
@@ -1308,7 +1315,11 @@ static int way_step(const game_t *g, int from, int dx, int dy)    /* the button 
     at += dy; first = c ? w.btn[0] : 0;
     return at < 0 || at >= w.btn[c] ? -1 : w.order[first + at];
 }
-static int only_game = -1;                         /* --game: straight into it, and away with it */
+static void show_ways(int g)                      /* the menu, on this game's ways to play: the first party or linked one if it has any */
+{
+    ways_t w; plan_ways(&games[g], &w); screen = SC_MENU; sel_game = g; focus = 1; sel_mode = 0; logm("%s: its ways to play", games[g].name);
+    for (int want = 2; want <= 3 && !sel_mode; want++) for (int i = 0; i < games[g].nmodes; i++) if (w.kind[i] == want) { sel_mode = i; break; }
+}
 static void lack_act(int key)                      /* the missing-ROMs screen: its three buttons */
 {
     if (key == SDLK_LEFT || key == SDLK_UP) lack_btn = (lack_btn + 2) % 3; else if (key == SDLK_RIGHT || key == SDLK_DOWN) lack_btn = (lack_btn + 1) % 3;
@@ -1347,7 +1358,11 @@ static void act(int key, SDL_Window *win)        /* key: SDLK_UP/DOWN/LEFT/RIGHT
         const int d = key == SDLK_LEFT ? -1 : 1;
         if (key == SDLK_UP) sel_set = (sel_set + SET_ROWS - 1) % SET_ROWS;
         else if (key == SDLK_DOWN) { if (sel_set == SET_ROWS - 1) bar = 0; else sel_set++; }
-        else if (key == SDLK_ESCAPE) { if (gfx_page) { gfx_page = false; sel_set = SET_GFX; } else screen = SC_MENU; }
+        else if (key == SDLK_ESCAPE) { if (gfx_page) { gfx_page = false; sel_set = SET_GFX; } else if (pad_page) { pad_page = false; sel_set = SET_PADS; } else screen = SC_MENU; }
+        else if (pad_page) {
+            if (sel_set == 2) { if (key == SDLK_RETURN) { pad_page = false; sel_set = SET_PADS; } }
+            else eng_pad_change(sel_set, key == SDLK_LEFT ? -1 : key == SDLK_RIGHT ? 1 : 0);
+        }
         else if (gfx_page) {
             if (sel_set == NGFX) { if (key == SDLK_RETURN) { gfx_page = false; sel_set = SET_GFX; } }
             else { gfx_t *x = &gfx[sel_set]; x->sel = (x->sel + d + x->n + 1) % (x->n + 1); cfg_save(); }
@@ -1360,6 +1375,7 @@ static void act(int key, SDL_Window *win)        /* key: SDLK_UP/DOWN/LEFT/RIGHT
             case SET_TESTS: S.tests = !S.tests; cfg_save(); if (!way_shown(&games[sel_game].m[sel_mode])) sel_mode = 0; break;
             case SET_SCREEN: S.windowed = !S.windowed; cfg_save(); screen_apply(win); break;
             case SET_GFX: gfx_page = true; sel_set = 0; break;
+            case SET_PADS: pad_page = true; sel_set = 0; break;
             case SET_ROMS: if (key == SDLK_RETURN) roms_choose(); break;
             case SET_LIGHTS: all_set("lights", !all_on("lights", "bottom-left")); break;
             case SET_RECORD: all_set("record", !all_on("record", "off")); break;
@@ -1635,10 +1651,10 @@ static void draw(int W, int H, SDL_Window *win)
     } else if (screen == SC_SETTINGS) {
         if (sel_set >= SET_ROWS) sel_set = 0;
         static const char *names[SET_N] = { "Start a game when Windows starts", "Countdown before the game starts", "When the game closes",
-                                             "Launcher display", "Test modes", "Graphics for all games", "Link status lights (all games)", "Session recordings (all games)", "ROMs folder",
+                                             "Launcher display", "Test modes", "Graphics for all games", "Controllers", "Link status lights (all games)", "Session recordings (all games)", "ROMs folder",
                                              "This PC's network address" };
         static char rom_value[200], rom_hint[300];
-        if (!gfx_page) {
+        if (!gfx_page && !pad_page) {
             int of; const int have = roms_ready(&of); const size_t rl = strlen(roms_dir); size_t cut = rl > 44 ? rl - 41 : 0; while (cut && cut < rl && ((unsigned char)roms_dir[cut] & 0xC0) == 0x80) cut++;
             if (!*roms_dir) snprintf(rom_value, sizeof rom_value, "Choose"); else if (of) snprintf(rom_value, sizeof rom_value, "%s%s  (%d of %d games)", cut ? "..." : "", roms_dir + cut, have, of); else snprintf(rom_value, sizeof rom_value, "%s%s", cut ? "..." : "", roms_dir + cut);
             snprintf(rom_hint, sizeof rom_hint, "Choose the folder with your MAME zips, or drop it on this window. Folders inside it are searched too. The games read the zips from there: nothing is copied or changed.%s",
@@ -1651,25 +1667,29 @@ static void draw(int W, int H, SDL_Window *win)
             "Show this launcher full screen or in a window.",
             "Shows the Test ways to play: several linked windows on this PC, to check the link without a second cabinet.",
             "Resolution, widescreen and more, set once for every game instead of in each one.",
+            "See the sticks move, and centre them if a game steers, flies or aims by itself.",
             "Small lights in a corner of each linked game that show which cabinets it can hear.",
             "Each game keeps its last session's inputs (a few KB) so a problem can be replayed. Off keeps none.",
             rom_hint,
             "The address to type into the other cabinets' Network page when setting the addresses by hand." };
-        text(cb, f_big, pad, top, gfx_page ? "Graphics for all games" : "Settings", C_TEXT);
+        text(cb, f_big, pad, top, gfx_page ? "Graphics for all games" : pad_page ? "Controllers" : "Settings", C_TEXT);
         float y = top + 64 * k; const float rowh = 60 * k;
         const float w = W - 2 * pad < 1200 * k ? W - 2 * pad : 1200 * k;   /* a column, so a name and its value are read together */
         static char addrs[4][48]; static int na; static Uint64 addr_at;      /* this PC's addresses, read every 2 s */
         if (SDL_GetTicks64() >= addr_at) { na = my_addresses(addrs, 4); addr_at = SDL_GetTicks64() + 2000; }
-        const int rows = SET_ROWS; const bool gp = gfx_page;                   /* (a click below may change the page) */
-        for (int i = 0; i < rows && gp == gfx_page; i++) {
+        const int rows = SET_ROWS; const bool gp = gfx_page, pp = pad_page;                   /* (a click below may change the page) */
+        for (int i = 0; i < rows && gp == gfx_page && pp == pad_page; i++) {
             struct nk_rect r = nk_rect(pad, y + i * (rowh + 8 * k), w, rowh);
             if (nk_input_is_mouse_hovering_rect(in, r) && in->mouse.delta.x + in->mouse.delta.y != 0) { sel_set = i; bar = -1; }
             const bool s = i == sel_set && bar < 0;
             nk_fill_rect(cb, r, 8 * k, s ? C_AMBER : C_PANEL);
-            text(cb, f_mid, r.x + 24 * k, r.y + 14 * k, !gp ? names[i] : i < NGFX ? gfx[i].name : "Back", s ? C_DARK : C_SEC);
+            char pl[64] = "Back", pv[96] = ""; if (pp && i < 2) eng_pad_text(i, pl, sizeof pl, pv, sizeof pv);
+            text(cb, f_mid, r.x + 24 * k, r.y + 14 * k, pp ? pl : !gp ? names[i] : i < NGFX ? gfx[i].name : "Back", s ? C_DARK : C_SEC);
             char v[200] = "";
             if (gp) { if (i < NGFX) snprintf(v, sizeof v, "%s", gfx[i].sel ? gfx[i].label[gfx[i].sel - 1] : "Each game's own"); }
+            else if (pp) snprintf(v, sizeof v, "%s", pv);
             else switch (i) {
+            case SET_PADS: { int n = 0; while (n < 8 && eng_pad_nth(n)) n++; snprintf(v, sizeof v, n ? "%d connected" : "None connected", n); break; }
             case SET_GFX: if (gfx_count()) snprintf(v, sizeof v, "%d set here", gfx_count()); else snprintf(v, sizeof v, "Each game's own"); break;
             case SET_ROMS: snprintf(v, sizeof v, "%s", rom_value); break;
             case SET_AUTO: if (S.auto_game < 0) snprintf(v, sizeof v, "Off"); else snprintf(v, sizeof v, "%s: %s", games[S.auto_game].name, games[S.auto_game].m[S.auto_mode].label); break;
@@ -1684,7 +1704,26 @@ static void draw(int W, int H, SDL_Window *win)
             text(cb, f_mid, r.x + w - tw(f_mid, v) - 24 * k, r.y + 14 * k, v, s ? C_DARK : C_DIM);
             if (nk_input_mouse_clicked(in, NK_BUTTON_LEFT, r)) { sel_set = i; bar = -1; act(SDLK_RETURN, win); }
         }
-        const char *hint = !gfx_page ? hints[sel_set] : sel_set < NGFX ? gfx[sel_set].hint : "Settings a game does not have are left alone. A game's own menu can still change them while it runs.";
+        static const char *pad_hint[3] = { "Let go of both sticks, then press this. Every game then takes where they rest as the middle. Left undoes it.",
+            "How far a stick must move before a game notices, on top of each game's own. Raise it if a stick will not stay still.", "" };
+        if (pad_page) {                                                  /* the sticks as the games see them */
+            const float R = 74 * k, by = y + 3 * (rowh + 8 * k) + 190 * k; int n = 0;
+            for (; n < 3; n++) {
+                SDL_GameController *gc = eng_pad_nth(n); if (!gc) break;
+                const float bx = pad + n * 420 * k; char nm[80]; snprintf(nm, sizeof nm, "%s", SDL_GameControllerName(gc) ? SDL_GameControllerName(gc) : "Controller");
+                while (strlen(nm) > 4 && tw(f_small, nm) > 390 * k) { nm[strlen(nm) - 1] = 0; memcpy(nm + strlen(nm) - 3, "...", 3); }
+                text(cb, f_small, bx + 24 * k, by - R - 44 * k, nm, C_TEXT);
+                for (int s = 0; s < 2; s++) {
+                    const float cx = bx + 24 * k + R + s * (2 * R + 28 * k), cy = by, x = eng_pad_axis(gc, (SDL_GameControllerAxis)(s * 2)) / 32768.0f, yy = eng_pad_axis(gc, (SDL_GameControllerAxis)(s * 2 + 1)) / 32768.0f;
+                    nk_fill_circle(cb, nk_rect(cx - R, cy - R, 2 * R, 2 * R), C_PANEL); nk_stroke_circle(cb, nk_rect(cx - R, cy - R, 2 * R, 2 * R), 2 * k, C_DIM);
+                    nk_stroke_line(cb, cx - 8 * k, cy, cx + 8 * k, cy, k, C_DIM); nk_stroke_line(cb, cx, cy - 8 * k, cx, cy + 8 * k, k, C_DIM);
+                    nk_fill_circle(cb, nk_rect(cx + x * (R - 9 * k) - 9 * k, cy + yy * (R - 9 * k) - 9 * k, 18 * k, 18 * k), C_AMBER);
+                    char b[60]; snprintf(b, sizeof b, "%s  %+d%%  %+d%%", s ? "Right" : "Left", (int)(x * 100), (int)(yy * 100)); text_c(cb, f_small, cx, cy + R + 10 * k, b, C_SEC);
+                }
+            }
+            if (!n) text(cb, f_small, pad + 24 * k, by - R, "Connect a controller to see its sticks here.", C_SEC);
+        }
+        const char *hint = pad_page ? pad_hint[sel_set] : !gfx_page ? hints[sel_set] : sel_set < NGFX ? gfx[sel_set].hint : "Settings a game does not have are left alone. A game's own menu can still change them while it runs.";
         if (hint[0]) wrap(cb, f_small, pad + 24 * k, y + SET_ROWS * (rowh + 8 * k) + 12 * k, w - 48 * k, no_stop(hint), C_SEC);   /* under the rows */
     } else if (screen == SC_RUNNING) {                   /* until the game's window is up: the menu does not sit frozen meanwhile */
         static const char *dots[4] = { "", ".", "..", "..." };
@@ -1824,7 +1863,7 @@ int main(int argc, char **argv)
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--shot") && i + 1 < argc) {
             shot = argv[++i];
-            if (i + 1 < argc && argv[i + 1][0] != '-') { i++; shot_screen = !strcmp(argv[i], "settings") || (gfx_page = !strcmp(argv[i], "graphics")) ? SC_SETTINGS : !strcmp(argv[i], "quit") ? SC_QUIT : !strcmp(argv[i], "missing") ? SC_ROMS : SC_MENU; shot_focus = !strcmp(argv[i], "ways"); }
+            if (i + 1 < argc && argv[i + 1][0] != '-') { i++; shot_screen = !strcmp(argv[i], "settings") || (gfx_page = !strcmp(argv[i], "graphics")) || (pad_page = !strcmp(argv[i], "pads")) ? SC_SETTINGS : !strcmp(argv[i], "quit") ? SC_QUIT : !strcmp(argv[i], "missing") ? SC_ROMS : SC_MENU; shot_focus = !strcmp(argv[i], "ways"); }
             if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') shot_game = atoi(argv[++i]);
             S.windowed = 2;
         }
@@ -1851,6 +1890,7 @@ int main(int argc, char **argv)
     }
     { char p[MAX_PATH]; snprintf(p, sizeof p, "%slauncher.log", base); log_file = fopen(p, "a"); }
     const int forced_window = S.windowed == 2;
+    static char pads_cfg[MAX_PATH]; snprintf(pads_cfg, sizeof pads_cfg, "%spads.cfg", base); g_eng_pad.path = pads_cfg;      /* the one file every game reads (engine/eng_stick.h) */
     cfg_load();
     if (roms_given) cfg_save();                                          /* remembered: this launcher opened on its own finds them too */
     if (forced_window) S.windowed = 1;
@@ -1865,9 +1905,10 @@ int main(int argc, char **argv)
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     SDL_DisplayMode dm; SDL_GetDesktopDisplayMode(0, &dm);
     SDL_Window *win = SDL_CreateWindow(APP_NAME, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, shot ? 1600 : dm.w * 3 / 4, shot ? 900 : dm.h * 3 / 4,
-                                       SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE);
+                                       SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | (only_game >= 0 && !S.play_ways && !shot ? SDL_WINDOW_HIDDEN : 0));
+    bool quiet = win && only_game >= 0 && !S.play_ways && !shot;         /* --game: the game is the first window there is; ours only if it is slow to come, or cannot start */
     if (!win) { fail_box(SDL_GetError()); return 1; }
-    if (!shot) { if (!S.windowed) screen_apply(win); screen_log(); }
+    if (!shot && !quiet) { if (!S.windowed) screen_apply(win); screen_log(); }
     SDL_GLContext gl = SDL_GL_CreateContext(win); SDL_GL_MakeCurrent(win, gl); SDL_GL_SetSwapInterval(1);
     ctx = nk_sdl_init(win);
     ctx->style.window.border = 0; ctx->style.window.padding = nk_vec2(0, 0);      /* the screen is drawn by hand: no window frame */
@@ -1875,13 +1916,22 @@ int main(int argc, char **argv)
     int W, H; SDL_GetWindowSize(win, &W, &H); int fonts_h = H;
     fonts((float)H);
     load_pictures();
+#if SDL_VERSION_ATLEAST(2, 24, 0)
+    if (shot && getenv("LAUNCHER_PAD")) {                                /* LAUNCHER_PAD=lx,ly,rx,ry: TEST, a virtual controller with its sticks there */
+        int v[4] = { 0 }; sscanf(getenv("LAUNCHER_PAD"), "%d,%d,%d,%d", &v[0], &v[1], &v[2], &v[3]);
+        SDL_VirtualJoystickDesc q; SDL_zero(q); q.version = SDL_VIRTUAL_JOYSTICK_DESC_VERSION; q.type = SDL_JOYSTICK_TYPE_GAMECONTROLLER;
+        q.naxes = SDL_CONTROLLER_AXIS_MAX; q.nbuttons = SDL_CONTROLLER_BUTTON_MAX; q.vendor_id = 0x045E; q.product_id = 0x028E; q.name = "Test controller";
+        SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+        SDL_Joystick *j = SDL_JoystickOpen(SDL_JoystickAttachVirtualEx(&q)); for (int a = 0; a < 4 && j; a++) SDL_JoystickSetVirtualAxis(j, a, (Sint16)v[a]);
+    }
+#endif
     for (int i = 0; i < SDL_NumJoysticks(); i++) if (SDL_IsGameController(i)) SDL_GameControllerOpen(i);
-    if (!shot) take_focus(win);           /* in front from the start: Windows keeps the taskbar over a full-screen window without the focus */
+    if (!shot && !quiet) take_focus(win);           /* in front from the start: Windows keeps the taskbar over a full-screen window without the focus */
 
     order_make(); sel_game = last_game >= 0 ? last_game : order[0];
     if (want_auto && S.auto_game >= 0) { screen = SC_COUNTDOWN; count_until = SDL_GetTicks64() + (Uint64)S.delay * 1000; sel_game = S.auto_game; }
     else if (want_auto) logm("--auto, but no automatic start is set: the menu");
-    if (only_game >= 0 && !shot) { sel_game = only_game; logm("--game=%s", games[only_game].id); start_mode(only_game, 0, false); }
+    if (only_game >= 0 && !shot) { sel_game = only_game; logm("--game=%s", games[only_game].id); if (S.play_ways) { const int g = only_game; only_game = -1; show_ways(g); } else start_mode(only_game, 0, false); }
     if (shot) { still = true; { const char *v = getenv("LAUNCHER_FADE"); if (v && sscanf(v, "%d:%f", &fade_from, &fade_at) != 2) fade_from = -1; }      /* LAUNCHER_FADE=<game>:<0..1>: TEST, that far into the change from it */
         screen = shot_screen; sel_game = shot_game % NGAMES; if (screen == SC_ROMS && !roms_reported(sel_game, 0)) { lacking(&games[sel_game]); lack_game = sel_game; } focus = shot_focus;
         { const char *v = getenv("LAUNCHER_KEYS"); for (; v && *v; v++) act(*v == 'U' ? SDLK_UP : *v == 'D' ? SDLK_DOWN : *v == 'L' ? SDLK_LEFT : *v == 'R' ? SDLK_RIGHT : *v == 'F' ? SDLK_f : SDLK_ESCAPE, win); }   /* LAUNCHER_KEYS=RDDL: TEST, these arrows first */
@@ -1920,6 +1970,8 @@ int main(int argc, char **argv)
             } else if (e.type == SDL_CONTROLLERAXISMOTION && (e.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY || e.caxis.axis == SDL_CONTROLLER_AXIS_LEFTX)) {
                 static int held[2];                                      /* the stick as a D-pad: once per push */
                 const int a = e.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY, v = e.caxis.value;
+                SDL_GameController *sc = SDL_GameControllerFromInstanceID(e.caxis.which);
+                if (sc && abs(v) > 20000 && abs(SDL_GameControllerGetAxis(sc, a ? SDL_CONTROLLER_AXIS_LEFTX : SDL_CONTROLLER_AXIS_LEFTY)) > abs(v)) continue;      /* the stick's main direction only */
                 const int d = v > 20000 ? 1 : v < -20000 ? -1 : 0;
                 const int was = held[a] ? (a ? (held[a] > 0 ? SDLK_DOWN : SDLK_UP) : (held[a] > 0 ? SDLK_RIGHT : SDLK_LEFT)) : 0;
                 if (d && d != held[a]) { key = a ? (d > 0 ? SDLK_DOWN : SDLK_UP) : (d > 0 ? SDLK_RIGHT : SDLK_LEFT); pad_dir = key; pad_next = SDL_GetTicks64() + 400; }
@@ -1936,6 +1988,14 @@ int main(int argc, char **argv)
         if (pad_dir && now >= pad_next) {                                /* held 0.4 s: then about 11 steps a second */
             if (screen == SC_MENU || screen == SC_SETTINGS) act(pad_dir, win); else pad_dir = 0;
             pad_next = now + 90;
+        }
+        if (quiet) {
+            bool show = screen != SC_RUNNING;
+#ifdef _WIN32
+            HWND gw = show ? NULL : game_window();
+            if (gw) { SetForegroundWindow(gw); quiet = false; } else if (!show) show = now - run_since > 2500;      /* (its first start unpacks the ROMs: "Starting ...") */
+#endif
+            if (show) { quiet = false; SDL_ShowWindow(win); if (!S.windowed) screen_apply(win); screen_log(); take_focus(win); }
         }
         if ((screen == SC_COUNTDOWN || screen == SC_RESTART) && now >= count_until) {
             logm("countdown over: starting %s - %s", games[S.auto_game].name, games[S.auto_game].m[S.auto_mode].label);
@@ -1957,6 +2017,8 @@ int main(int argc, char **argv)
                     forget_procs(); gone_since = 0;
                     logm("%s has closed", games[run_game].name);
                     if (roms_reported(run_game, run_mode)) { SDL_ShowWindow(win); take_focus(win); screen = SC_ROMS; continue; }
+                    { char p[MAX_PATH]; snprintf(p, sizeof p, "%sgames" PS "%s" PS WAYS_ASKED, base, games[run_game].folder);
+                      if (file_exists(p)) { remove(p); only_game = -1; show_ways(run_game); SDL_ShowWindow(win); if (!S.windowed) screen_apply(win); take_focus(win); continue; } }
                     if (only_game >= 0 && run_game == only_game) { want_quit = true; break; }
                     take_focus(win);
                     if (auto_session && S.restart && S.auto_game >= 0) { screen = SC_RESTART; count_until = now + 5000; }
