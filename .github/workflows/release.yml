@@ -90,7 +90,7 @@ jobs:
 
       - name: Libraries
         run: |
-          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update && sudo apt-get install -y libsdl2-2.0-0 libgl1 xvfb; else brew install sdl2; fi
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update && sudo apt-get install -y libsdl2-2.0-0 libgl1 libopengl0 xvfb; else brew install sdl2; fi
 
       - uses: actions/download-artifact@v4
         with:
