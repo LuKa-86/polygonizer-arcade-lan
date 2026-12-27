@@ -552,6 +552,9 @@ of `gunwars.cfg`); the game's **Network** page in its Esc menu edits them. The l
 <details>
 <summary><b>Show the version history</b></summary>
 
+- **0.19.0** (December 2026): black screens and very low frame rates in full screen fixed (Windows). Light guns reach the whole
+  widescreen picture. Photo mode, side artwork, cabinet lights, a no-time-limit practice setting, one volume for every game, 5.1 sound,
+  sound for every player in party modes, wheel set-up and a first-time setup page. Achievements in more games.
 - **0.18.0** (December 2026): screen effects in every game (arcade monitors, projection screens and mirror cabinets; off by default).
   Favourites in the launcher. Centre the sticks and set one deadzone for all games. RecompLauncher opens the games directly, with party
   and linked play under File > More ways to play. Air Combat no longer keeps turning when the stick is let go, and stick directions are
