@@ -18,6 +18,7 @@
 #include <windows.h>
 #include <SDL.h>
 #include "rr_game.h"
+#include "win_power.h"
 
 void rr_win_startup(const char *logname)
 {
@@ -33,6 +34,7 @@ void rr_win_startup(const char *logname)
     if (t) fclose(t);
     if (freopen(logname, "a", stdout)) setvbuf(stdout, NULL, _IONBF, 0);
     if (freopen(logname, "a", stderr)) setvbuf(stderr, NULL, _IONBF, 0);
+    eng_win_full_power();
 #ifdef SDL_HINT_WINDOWS_DPI_AWARENESS                  /* (SDL 2.24 and later; Ubuntu 22.04 has 2.0.20) */
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");
 #endif

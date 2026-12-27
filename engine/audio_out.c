@@ -34,6 +34,7 @@ static atomic_uint ur_total, reset_total;      /* the audio thread's counts, rea
 #define FADE 240                               /* samples (5 ms): the soft landing when the card is starved, and the fade back in */
 static int16_t last_out[2], hold[2];          /* the last sample handed to the card / the one a starvation fades out from */
 static int fade_phase, fade_step;              /* 0 data flowing, 1 fading the held sample out, 2 silent / fading the data back in */
+static atomic_int idle;                       /* 1 while the game is paused (its menu): that silence is meant, it is no fault */
 static atomic_int primed;                     /* 0 until the ring first reaches TARGET: start-up silence is not an underrun */
 
 static inline double soft_limit(double v)
@@ -62,7 +63,7 @@ static void audio_cb(void *u, Uint8 *stream, int len)
         }
         atomic_store(&primed, 1);
     }
-    unsigned ur_now = 0;
+    unsigned ur_now = 0; const int quiet = atomic_load(&idle);
     /* A starved card would be handed zeros: a step from the last sample to silence is a click. Instead the last sample is HELD and faded to zero over
      * FADE samples, always to the end (even if the data comes back sooner: it waits in the ring), and only then is the data faded back in -- so every step
      * of the output stays small whatever the length of the gap. */
@@ -71,9 +72,10 @@ static void audio_cb(void *u, Uint8 *stream, int len)
         if (fade_phase == 0 && t == h) {
             hold[0] = last_out[0]; hold[1] = last_out[1]; fade_phase = 1; fade_step = 0;
             const int tg = TARGET;                                    /* ran dry: a bigger cushion, refilled before the sound comes back */
-            if (tg < target_max) { atomic_store(&g_target, tg + TARGET_STEP > target_max ? target_max : tg + TARGET_STEP); atomic_store(&primed, 0); }
+            if (quiet) atomic_store(&primed, 0);                       /* paused: the same cushion again, not a bigger one (each menu visit added 20 ms of delay) */
+            else if (tg < target_max) { atomic_store(&g_target, tg + TARGET_STEP > target_max ? target_max : tg + TARGET_STEP); atomic_store(&primed, 0); }
         }
-        if (t == h) { underruns++; per_sec_ur++; ur_now++; }
+        if (t == h && !quiet) { underruns++; per_sec_ur++; ur_now++; }
         if (fade_phase == 1) {
             const float k = 1.0f - (float)(fade_step + 1) / FADE;
             l = (int16_t)(hold[0] * k); r = (int16_t)(hold[1] * k);
@@ -124,9 +126,12 @@ void eng_audio_set_gain(double gain) { if (gain > 0) g_out_gain = gain; }
 void eng_audio_set_mix(const float m[2][4]) { memcpy(g_mix, m, sizeof g_mix); }
 void eng_audio_set_volume(int percent) { g_volume = (percent < 0 ? 0 : percent > 100 ? 100 : percent) / 100.0f; }
 
+void eng_audio_idle(void) { atomic_store(&idle, 1); }
+
 void eng_audio_push(const int16_t *in4, int n)
 {
     if (!dev || n <= 0) return;
+    atomic_store(&idle, 0);
     {   /* a starved sound card is heard as pops: say so in the log, at most every 3 s */
         static uint32_t last_ms, seen_ur, seen_rs;
         const uint32_t now = SDL_GetTicks();

@@ -55,7 +55,7 @@ static inline double soft_limit(double v)
     return v < 0 ? -a : a;
 }
 static uint32_t underruns;
-static atomic_int primed;
+static atomic_int primed, idle;               /* idle: 1 while the game is paused (its menu): that silence is meant, it is no underrun */
 static uint32_t per_sec_ur, cb_samples, latency_resets;           /* RR_AUDIOLOG: underruns per second of output */                     /* 0 until the ring first reaches TARGET: start-up silence is not an underrun */
 
 static void audio_cb(void *u, Uint8 *stream, int len)
@@ -70,8 +70,10 @@ static void audio_cb(void *u, Uint8 *stream, int len)
         if ((int)(h - t) < TARGET) { memset(stream, 0, (size_t)len); return; }
         atomic_store(&primed, 1);
     }
+    const int quiet = atomic_load(&idle);
+    if (quiet && t == h) atomic_store(&primed, 0);       /* paused and empty: the cushion fills again before the sound comes back */
     for (int i = 0; i < n; i++) {
-        if (t == h) { memset(o + i * spk_ch, 0, (size_t)spk_ch * 2); underruns++; per_sec_ur++; continue; }
+        if (t == h) { memset(o + i * spk_ch, 0, (size_t)spk_ch * 2); if (!quiet) { underruns++; per_sec_ur++; } continue; }
         const unsigned q = (t & (RING - 1)) * 2; spk_put(o, i, ring[q], ring[q + 1], ring_rear[q], ring_rear[q + 1]);
         t++;
     }
@@ -104,6 +106,7 @@ void rr_audio_set_volume(int percent) { g_volume = (percent < 0 ? 0 : percent > 
 static void push_out(const int16_t *in4, int n)        /* in: n frames of the chip's 4 outputs, 85333 Hz */
 {
     if (!dev) return;
+    atomic_store(&idle, 0);
     unsigned h = atomic_load_explicit(&r_head, memory_order_relaxed);
     unsigned t = atomic_load_explicit(&r_tail, memory_order_acquire);
     int fill = (int)(h - t);
@@ -200,6 +203,8 @@ void rr_audio_slice(void)
         n -= k;
     }
 }
+
+void rr_audio_idle(void) { atomic_store(&idle, 1); }
 
 void rr_audio_close(void)
 {

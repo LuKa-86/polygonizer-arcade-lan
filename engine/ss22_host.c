@@ -451,7 +451,7 @@ bool ss22_host_frame(void)
     if (eng_ui_is_open()) fprintf(stderr, "[HOST] menu open\n");
     while (!link_host_on() && (paused || eng_ui_is_open())) {   /* the game stops (P, or the menu); the window keeps answering. Not a
                                                      * linked one: a stopped cabinet goes silent and the others drop it until they restart */
-        eng_pace_reset(&pl);
+        eng_pace_reset(&pl); eng_audio_idle();
         if (game->paused_tick) game->paused_tick();
         if (!pump()) return false;
         if (paused || eng_ui_is_open()) {

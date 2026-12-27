@@ -28,6 +28,7 @@ double g_perf_game, g_perf_render;
 #include <signal.h>
 #ifdef _WIN32
 #include <windows.h>
+#include "win_power.h"
 #include <process.h>
 #include <io.h>
 #else
@@ -538,6 +539,7 @@ int main(int argc, char* argv[]) {
         _dup2(_fileno(stdout), _fileno(stderr));
         setvbuf(stderr, NULL, _IONBF, 0);
     }
+    eng_win_full_power();
     /* Report real pixel sizes; without this Windows stretches the window by
      * the display scaling (150% turns 1280x960 into 1920x1440). */
 #ifdef SDL_HINT_WINDOWS_DPI_AWARENESS                  /* (SDL 2.24 and later; Ubuntu 22.04 has 2.0.20) */

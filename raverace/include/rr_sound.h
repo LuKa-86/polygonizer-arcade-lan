@@ -23,6 +23,7 @@ bool rr_audio_init(const char *rom_dir);
 void rr_audio_c352_write(unsigned word, uint16_t v);
 uint16_t rr_audio_c352_read(unsigned word);
 void rr_audio_slice(void);                    /* mix this slice's samples */
+void rr_audio_idle(void);                    /* the game is paused: silence until the next slice is meant */
 void rr_audio_close(void);
 bool rr_audio_output_open(void);               /* windowed runs: SDL audio at 48 kHz */
 void rr_audio_set_volume(int percent);

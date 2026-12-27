@@ -307,14 +307,14 @@ static void debug_boundary(void)
 /* SAVE STATES (engine/eng_savestate.c): after a load the picture's caches were built from the old state */
 static void rr_after_load(void)
 {
+    { void eng_ghost_loaded(void); eng_ghost_loaded(); }
     void tex_bake_drop_all(void);
     if (gl_ok) tex_bake_drop_all();
     if (ach_on) rl_ach_save_loaded();              /* Recomp Achievements: unlocks right after a load count as Casual, not Ranked */
-    { void eng_ghost_loaded(void); eng_ghost_loaded(); }
 }
 void rr_tick(void)
 {
-    { void eng_ss_tick_point(void); eng_ss_tick_point(); }   /* save states: saved / loaded here */
+    { void eng_ss_tick_point(void); extern int rd_depth; if (!rd_depth) eng_ss_tick_point(); }   /* save states: saved / loaded here, never inside a readable function (src/rd) */
     rd_budget_out();
     rr_budget = polls_per_frame / SLICES;
     if (rr_in_irq) { rr_budget = 1000; return; }      /* finish the handler first */
@@ -427,7 +427,7 @@ void rr_tick(void)
              * START) must keep running while it is open, or "Host a LAN game" never gets its own HELLO.
              * In a race session too, as a keepalive (pings, and the built-in host keeps relaying for the
              * others): without it the server dropped a player whose menu was open for 5 s */
-            if (rr_host_paused()) rr_net_poll_paused();
+            if (rr_host_paused()) { rr_audio_idle(); rr_net_poll_paused(); }
         } while (rr_host_paused());
         for (int c = 0; c < n_test_coins; c++)         /* the scripted --coin / --gas in a window too (the window's own inputs replace them above) */
             if (frame >= (uint32_t)test_coins[c] && frame < (uint32_t)test_coins[c] + 6) g_hw.inputs &= (uint16_t)~0x1000;

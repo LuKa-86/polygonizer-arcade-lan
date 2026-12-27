@@ -150,6 +150,10 @@ static void census(uint32_t ep)
     cen_ep[h] = ep; cen_calls[h]++;
 }
 
+/* > 0 while a readable function runs: part of the machine is then in its C variables and rr_cur_pc is stale, so there is no save state
+ * to be made here (src/rr_main.c rr_tick waits for 0; the count is 0 in every state, which also resets it on a load) */
+int rd_depth;
+
 /* the lifted epilogue of a replaced function: rts */
 static void do_rts(uint32_t ep)
 {
@@ -157,7 +161,7 @@ static void do_rts(uint32_t ep)
     set_a(7, sp + 4);
     RS4(0x50, t);
     if (rr_return(t)) return;
-    RR_POLL();
+    rd_depth++; RR_POLL(); rd_depth--;
     rr_jump(t, ep);
 }
 
@@ -632,9 +636,11 @@ int rd_hook(uint32_t ep)
         return r;
     }
     rd_jmp_poll = 0;
+    rd_depth++;
     uint32_t tj = e->fn();
     rr_budget -= e->cost;
     if (rd_jmp_poll) { rd_jmp_poll = 0; RR_POLL(); }
+    rd_depth--;
     if (tj == RD_UNWIND) return 1;                     /* a callee unwound past us: nothing to do */
     if (tj) rr_jump(tj, ep); else do_rts(ep);
     return 1;

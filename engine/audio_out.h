@@ -21,5 +21,6 @@ void eng_audio_push(const int16_t *in4, int n);     /* n frames of the chip's fo
 void eng_audio_set_mix(const float m[2][4]);
 void eng_audio_set_volume(int percent);             /* 0..100 */
 void eng_audio_set_gain(double gain);               /* this game's speaker gain (before eng_audio_open); <= 0 keeps the default; ENG_OUTPUT_GAIN wins */
+void eng_audio_idle(void);                          /* the game is paused: silence until the next push is meant */
 void eng_audio_close(void);
 #endif
