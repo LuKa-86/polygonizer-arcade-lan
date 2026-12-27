@@ -58,6 +58,15 @@ static const struct rr_ee_init vl_ee_init[2] = {
  *   0x10001901  the class     0x10001907  the course     0x10001842  the speed, km/h */
 #include "rr_achieve.h"
 #include "../../engine/eng_practice.h"
+/* THE GHOST CAR (engine/eng_ghost.h). Found 2026-12-27 with frame-by-frame memory against the display list: 0x10004014 / 1C / 18 the car's x, y, z,
+ * 0x1000B02E its heading, 0x10000250 / 270 / 290 the camera's (the display list has z the other way round). Ace Driver keeps them in the same places. The models: the player's own car's */
+#include "../../engine/eng_ghost.h"
+static const eng_ghost_part vl_parts[] = {
+    { 631, EG_FLAT, 0, 0, -262, 0 }, { 618, EG_BODY, 0, 0, 0, 0 }, { 619, EG_BODY, 0, 0, 0, 0 }, { 546, EG_BODY, 150, 1359, 110, 0 }, { 547, EG_BODY, 150, 1359, -90, -6 },
+    { 548, EG_BODY, 150, 1359, 160, -23 }, { 572, EG_REAR, 716, 1359, 12, 0 }, { 543, EG_BODY, -150, 1359, 110, 0 }, { 544, EG_BODY, -150, 1359, -90, 6 }, { 545, EG_BODY, -150, 1359, 160, 23 },
+    { 569, EG_REAR, -716, 1359, 12, 0 }, { 552, EG_BODY, 200, -1441, 200, 0 }, { 553, EG_BODY, 200, -1441, -80, -8 }, { 554, EG_BODY, 200, -1441, 200, -35 }, { 578, EG_REAR, 655, -1441, 75, 0 },
+    { 549, EG_BODY, -200, -1441, 200, 0 }, { 550, EG_BODY, -200, -1441, -80, 8 }, { 551, EG_BODY, -200, -1441, 200, 35 }, { 575, EG_REAR, -655, -1441, 75, 0 } };
+static const eng_ghost_car vl_car = { vl_parts, 19, 0, 3000, 900, 270 };
 static void vl_achieve(void)
 {
     static const char *const course[3] = { "High Speed", "Semi-Technical", "Technical" }, *const win_c[3] = { "win_highspeed", "win_semitech", "win_technical" };
@@ -72,6 +81,9 @@ static void vl_achieve(void)
     }
     if (ev & RR_ACH_RACING) eng_hold(0, 0x10001C00, 2, 1, rr_read, rr_write);   /* practice: the clock stands still. In the race only: the same count runs the start lights */
     eng_leader(ev & RR_ACH_RACING, (int)rr_read(0x10003715, 1));
+    const eng_ghost_pose p = { (int32_t)rr_read(0x10004014, 4), (int32_t)rr_read(0x1000401C, 4), -(int32_t)rr_read(0x10004018, 4), (uint16_t)rr_read(0x1000B02E, 2), 0 };
+    const int32_t cam[3] = { (int32_t)rr_read(0x10000250, 4), (int32_t)rr_read(0x10000270, 4), -(int32_t)rr_read(0x10000290, 4) };
+    eng_ghost_frame(&vl_car, ev & (RR_ACH_START | RR_ACH_RACING), ev & RR_ACH_FINISH, (int)(c * 3 + k), r.lap, p, cam);
     if (r.select) rl_ach_presence("Choosing a course");
     else if (ev & RR_ACH_OVER) rl_ach_presence("Between races");
     if (ev & RR_ACH_RACING) rr_ach_speed((int16_t)rr_read(0x10001842, 2), 250, "speed_250");
@@ -104,7 +116,7 @@ static const rr_game_t vl = {
     .link_ee_init = vl_ee_init, .nlink_ee_init = 2,
     .link_max_cabinets = 4,                           /* the game numbers 8, but 8 linked windows were all over the place in the user's test (2026-11-16): 4 for now */
     .ram_code_at = 0x10010000, .ram_code_rom = 0x50000, .ram_code_size = 0x8000,   /* its program 0x50000.. copied to work RAM and run there (measured: 0x10010000..0x10017DF0 = ROM) */
-    .ach_id = "victlap", .achieve = vl_achieve,
+    .ghost = true, .ach_id = "victlap", .achieve = vl_achieve,
 };
 const rr_game_t *g_rr_game = &vl;
 

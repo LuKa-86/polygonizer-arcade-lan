@@ -20,6 +20,7 @@
 #include <string.h>
 #include <stdint.h>
 #include <setjmp.h>
+#include "eng/eng_build_id.h"
 #ifdef _WIN32
 #include <windows.h>
 #define S23_IMAGE_BASE ((uintptr_t)GetModuleHandleA(NULL))   /* (S23_SSLOG: an address as an offset in the .exe) */
@@ -37,7 +38,7 @@ void *s23_ss_jb[5];                  /* __builtin_setjmp / __builtin_longjmp: Wi
 int s23_ss_jb_set;
 uint32_t s23_ss_resume_pc;
 
-#define MAGIC "S23SAVE4"
+#define MAGIC "S23SAVE5"
 static uint8_t *const sec_lo[2] = { (uint8_t *)s23_ss_data_begin, (uint8_t *)s23_ss_bss_begin };
 static uint8_t *const sec_hi[2] = { (uint8_t *)s23_ss_data_end, (uint8_t *)s23_ss_bss_end };
 
@@ -118,7 +119,8 @@ static void save(const char *path)
     uint32_t hdr[4] = { (uint32_t)nr, (uint32_t)nenv, rr_frame, cont };
     uint64_t sbase[4] = { (uint64_t)(uintptr_t)sec_lo[0], (uint64_t)(uintptr_t)sec_lo[1], 0, 0 };   /* (a load moves pointers into the state */
     image_range(&sbase[2], &sbase[3]);                                                                /*  and into the program image) */
-    int ok = wr(f, MAGIC, 8) && wr(f, len, sizeof len) && wr(f, hdr, sizeof hdr) && wr(f, sbase, sizeof sbase) && wr(f, r, (size_t)nr * sizeof *r);
+    const uint64_t id = eng_build_id();
+    int ok = wr(f, MAGIC, 8) && wr(f, &id, 8) && wr(f, len, sizeof len) && wr(f, hdr, sizeof hdr) && wr(f, sbase, sizeof sbase) && wr(f, r, (size_t)nr * sizeof *r);
     for (int i = 0; i < nenv && ok; i++) ok = wr(f, &envs[i], 3 * sizeof(uint32_t)) && wr(f, envs[i].first, envs[i].n);
     for (int s = 0; s < 2 && ok; s++) ok = wr(f, sec_lo[s], (size_t)len[s]);
     fclose(f); free(r);
@@ -129,8 +131,9 @@ static int load(const char *path)
 {
     FILE *f = fopen(path, "rb");
     if (!f) { fprintf(stderr, "[LOAD] cannot read %s\n", path); return 0; }
-    char m[8]; uint64_t len[2], sbase[4]; uint32_t hdr[4];
-    if (!rd(f, m, 8) || memcmp(m, MAGIC, 8) || !rd(f, len, sizeof len) || !rd(f, hdr, sizeof hdr) || !rd(f, sbase, sizeof sbase)) { fprintf(stderr, "[LOAD] %s: not a save state\n", path); fclose(f); return 0; }
+    char m[8]; uint64_t id, len[2], sbase[4]; uint32_t hdr[4];
+    if (!rd(f, m, 8) || memcmp(m, MAGIC, 8) || !rd(f, &id, 8) || !rd(f, len, sizeof len) || !rd(f, hdr, sizeof hdr) || !rd(f, sbase, sizeof sbase)) { fprintf(stderr, "[LOAD] %s: not a save state\n", path); fclose(f); return 0; }
+    if (id != eng_build_id()) { fprintf(stderr, "[LOAD] %s was saved by another build: not loaded\n", path); fclose(f); return 0; }
     for (int s = 0; s < 2; s++) if (len[s] != (uint64_t)(sec_hi[s] - sec_lo[s])) {
         fprintf(stderr, "[LOAD] %s was saved by another build (its state is %llu bytes, this one's %llu): not loaded\n", path, (unsigned long long)len[s], (unsigned long long)(sec_hi[s] - sec_lo[s]));
         fclose(f); return 0; }

@@ -412,6 +412,15 @@ static void gw_notice_skip(void)
     const uint32_t o = GW_RAM(0x333A7A); const unsigned v = (unsigned)s23_ram[o] << 8 | s23_ram[o + 1];
     if (v >= 30 && v < 1400) { s23_ram[o] = 1470 >> 8; s23_ram[o + 1] = 1470 & 0xFF; done = 1; fprintf(stderr, "[GMEN] boot notice skipped\n"); }
 }
+/* THE GAME'S LANGUAGE: the program carries seven countries' versions and asks 0x800085F0 which one it is; this ROM set always answers 0 =
+ * Japan. gen/'s copy of that question is patched to ask here (tools/patch_gen.py). Read once: a change counts from the next start.
+ * English by default; 0 = Japanese, as the ROM set. */
+static int region = -1, region_want = -1;
+int gw_region(void)
+{
+    if (region < 0) { const char *e = getenv("GW_REGION"); region = e ? atoi(e) : eng_cfg_int("language", 1); if (region < 0 || region > 6) region = 0; }
+    return region;
+}
 /* ---- the menu's Options page: the NamCam source, the boot notice ---- */
 static int fps_cross = -1;                                        /* Options "Crosshair (FPS)": 0 hidden (default), 1 shown */
 static int gw_fps_cross(void) { if (fps_cross < 0) fps_cross = eng_cfg_int("fps_crosshair", 0) != 0; return fps_cross; }
@@ -434,11 +443,14 @@ static void gw_imm_adjust(const void *iv, float *v_add, int *boost, int *uv_pal)
 }
 static int wide_pillar = -1;                                      /* Options "Widescreen outside matches": 1 = 4:3 with black bars (default) */
 static int gw_wide_pillar(void) { if (wide_pillar < 0) wide_pillar = eng_cfg_int("wide_pillar", 1) != 0; return wide_pillar; }
-static int nc_rows(void) { return 6; }
+static const char *const regions[7] = { "Japanese (as the arcade)", "English", "German", "French", "Spanish", "Portuguese", "Italian" };
+static int region_set(void) { if (region_want < 0) region_want = gw_region(); return region_want; }
+static int nc_rows(void) { return 7; }
 static void nc_text(int r, char *l, size_t ln, char *v, size_t vn)
 {
     static const char *names[4] = { "Auto", "Webcam", "Photo file", "Off" };
     if (r == 0) { snprintf(l, ln, "NamCam photo"); snprintf(v, vn, "%s", names[src_now()]); return; }
+    if (r == 6) { snprintf(l, ln, "Language"); snprintf(v, vn, "%s%s", regions[region_set()], region_set() != gw_region() ? "  (from the next start)" : ""); return; }
     if (r == 5) { snprintf(l, ln, "Widescreen outside matches"); snprintf(v, vn, "%s", gw_wide_pillar() ? "4:3 with black bars (the demo's sets end at the 4:3 edges)" : "full width"); return; }
     if (r == 4) { snprintf(l, ln, "Crosshair (FPS)"); snprintf(v, vn, "%s", gw_fps_cross() ? "shown" : "hidden (the mouse turns; nothing to point at)"); return; }
     if (r == 3) { snprintf(l, ln, "Mouse sensitivity"); snprintf(v, vn, "%d  (FPS layout; 1 slow - 10 fast)", gw_fps_sens()); return; }
@@ -449,6 +461,7 @@ static void nc_text(int r, char *l, size_t ln, char *v, size_t vn)
 static void nc_change(int r, int dir)
 {
     if (r == 0) { namcam_src = (src_now() + (dir < 0 ? 3 : 1)) & 3; eng_cfg_set_int("namcam_source", namcam_src); photo_apply(); return; }
+    if (r == 6) { region_want = (region_set() + (dir < 0 ? 6 : 1)) % 7; eng_cfg_set_int("language", region_want); return; }
     if (r == 5) { wide_pillar = !gw_wide_pillar(); eng_cfg_set_int("wide_pillar", wide_pillar); return; }
     if (r == 4) { fps_cross = !gw_fps_cross(); eng_cfg_set_int("fps_crosshair", fps_cross); return; }
     if (r == 3) { fps_sens = gw_fps_sens() + (dir < 0 ? -1 : 1); if (fps_sens < 1) fps_sens = 1; if (fps_sens > 10) fps_sens = 10; eng_cfg_set_int("fps_sensitivity", fps_sens); return; }
@@ -460,7 +473,7 @@ static void nc_notes(void (*line)(const char *, ...))
     line("NamCam: your picture, taken before team select.");
     line("Auto = photo.jpg/.png/.bmp beside the .exe, else webcam.");
     line("Photo file: %s   Webcam: %s", photo_name[0] ? photo_name : "none", gw_cam_failed() ? "none found" : "ready");
-    line("Boot notice: takes effect at the next start.");
+    line("Boot notice, Language: take effect at the next start.");
 }
 static const eng_ui_page namcam_page = { NULL, 540, 150, 26, nc_rows, NULL, NULL, nc_text, nc_change, nc_notes };
 extern const eng_ui_page gw_link_page;   /* src/gw_link.c */

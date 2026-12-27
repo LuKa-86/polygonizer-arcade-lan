@@ -149,6 +149,8 @@ typedef struct {
     bool (*cam_allowed)(void);
     /* RECOMP ACHIEVEMENTS (RecompLauncher): once each emulated frame, read the game's RAM and fire its events (rl_ach_event, rl_ach_presence;
      * third_party/rl_achievements). The id is the game's id in recomplauncher.json. NULL = this game has no achievements. */
+    /* ghost: the game has a ghost car (engine/eng_ghost.h): its achieve calls eng_ghost_frame, and the Controls page has the row */
+    bool ghost;
     const char *ach_id; void (*achieve)(void);
     bool (*selecting)(void);                /* on a selection screen now? (instead of select_addr, when one word does not tell) */
     /* A TAP IS ONE CHOICE ALONG on the selection screens (`selecting`): how many choices the screen that is up has, each 0x100 of the wheel's

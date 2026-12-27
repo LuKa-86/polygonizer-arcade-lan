@@ -310,6 +310,7 @@ static void rr_after_load(void)
     void tex_bake_drop_all(void);
     if (gl_ok) tex_bake_drop_all();
     if (ach_on) rl_ach_save_loaded();              /* Recomp Achievements: unlocks right after a load count as Casual, not Ranked */
+    { void eng_ghost_loaded(void); eng_ghost_loaded(); }
 }
 void rr_tick(void)
 {

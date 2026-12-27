@@ -9,6 +9,7 @@ set(NAMCO22_ENGINE_GL_SRC
     ${NAMCO22_ENGINE_DIR}/eng.c
     ${NAMCO22_ENGINE_DIR}/geo_hw.c
     ${NAMCO22_ENGINE_DIR}/slave_list.c
+    ${NAMCO22_ENGINE_DIR}/eng_ghost.c
     ${NAMCO22_ENGINE_DIR}/tex_bake.c
     ${NAMCO22_ENGINE_DIR}/render_target.c
     ${NAMCO22_ENGINE_DIR}/quad_gl.c

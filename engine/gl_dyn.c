@@ -63,6 +63,7 @@
     GLF(glPixelMapfv) \
     GLF(glPixelStorei) \
     GLF(glPixelTransferi) \
+    GLF(glPolygonStipple) \
     GLF(glPopAttrib) \
     GLF(glPopMatrix) \
     GLF(glPushAttrib) \

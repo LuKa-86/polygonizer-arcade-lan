@@ -18,6 +18,7 @@
 #include <string.h>
 #include <stdint.h>
 #include <setjmp.h>
+#include "eng_build_id.h"
 #ifdef _WIN32
 #include <windows.h>
 #endif
@@ -33,17 +34,19 @@ void *eng_ss_jb[5];                               /* __builtin_setjmp / __builti
                                                    * (Windows' longjmp walks them with RtlVirtualUnwind, which crashed on them now and then) */
 int eng_ss_jb_set;
 
-#define MAGIC "E22SAVE3"
+#define MAGIC "E22SAVE4"
 static uint8_t *const sec_lo[2] = { (uint8_t *)eng_ss_data_begin, (uint8_t *)eng_ss_bss_begin };
 static uint8_t *const sec_hi[2] = { (uint8_t *)eng_ss_data_end, (uint8_t *)eng_ss_bss_end };
 
 /* ---- THIS PROCESS'S OWN values inside the saved range: a load leaves them as they are ---- */
 typedef struct { uint8_t *p; size_t n; uint8_t *tmp; } keep_var;
-static keep_var keeps[32]; static int nkeep;
+#define MAXKEEP 64
+static keep_var keeps[MAXKEEP]; static int nkeep;
 void eng_ss_keep(void *p, size_t n)
 {
     for (int i = 0; i < nkeep; i++) if (keeps[i].p == p) return;
-    if (nkeep < 32) { keeps[nkeep].p = p; keeps[nkeep].n = n; keeps[nkeep].tmp = malloc(n); nkeep++; }
+    if (nkeep >= MAXKEEP) { fprintf(stderr, "[SAVE] eng_ss_keep: more than %d values, raise MAXKEEP\n", MAXKEEP); exit(1); }   /* one left out would come back wrong after a load */
+    keeps[nkeep].p = p; keeps[nkeep].n = n; keeps[nkeep].tmp = malloc(n); nkeep++;
 }
 
 /* ---- the memory this process has (a word pointing into it was a pointer) ---- */
@@ -113,7 +116,8 @@ static int save(const char *path)
     uint32_t hdr[4] = { (uint32_t)nr, 0, ss_frame, ss_pc };
     uint64_t base[4] = { (uint64_t)(uintptr_t)sec_lo[0], (uint64_t)(uintptr_t)sec_lo[1], 0, 0 };   /* (a load moves pointers into the state */
     image_range(&base[2], &base[3]);                                                                 /*  and into the program image) */
-    int ok = wr(f, MAGIC, 8) && wr(f, len, sizeof len) && wr(f, hdr, sizeof hdr) && wr(f, base, sizeof base) && wr(f, r, (size_t)nr * sizeof *r);
+    const uint64_t id = eng_build_id();
+    int ok = wr(f, MAGIC, 8) && wr(f, &id, 8) && wr(f, len, sizeof len) && wr(f, hdr, sizeof hdr) && wr(f, base, sizeof base) && wr(f, r, (size_t)nr * sizeof *r);
     for (int s = 0; s < 2 && ok; s++) ok = wr(f, sec_lo[s], (size_t)len[s]);
     fclose(f); free(r);
     fprintf(stderr, "[SAVE] frame %u at %06X saved to %s (%llu + %llu bytes)%s\n", ss_frame, ss_pc, path,
@@ -126,8 +130,9 @@ static int load(const char *path)
 {
     FILE *f = fopen(path, "rb");
     if (!f) { fprintf(stderr, "[LOAD] cannot read %s\n", path); return 0; }
-    char m[8]; uint64_t len[2], base[4]; uint32_t hdr[4];
-    if (!rd(f, m, 8) || memcmp(m, MAGIC, 8) || !rd(f, len, sizeof len) || !rd(f, hdr, sizeof hdr) || !rd(f, base, sizeof base)) { fprintf(stderr, "[LOAD] %s: not a save state\n", path); fclose(f); return 0; }
+    char m[8]; uint64_t id, len[2], base[4]; uint32_t hdr[4];
+    if (!rd(f, m, 8) || memcmp(m, MAGIC, 8) || !rd(f, &id, 8) || !rd(f, len, sizeof len) || !rd(f, hdr, sizeof hdr) || !rd(f, base, sizeof base)) { fprintf(stderr, "[LOAD] %s: not a save state\n", path); fclose(f); return 0; }
+    if (id != eng_build_id()) { fprintf(stderr, "[LOAD] %s was saved by another build: not loaded\n", path); fclose(f); return 0; }
     for (int s = 0; s < 2; s++) if (len[s] != (uint64_t)(sec_hi[s] - sec_lo[s])) {
         fprintf(stderr, "[LOAD] %s was saved by another build (its state is %llu bytes, this one's %llu): not loaded\n", path, (unsigned long long)len[s], (unsigned long long)(sec_hi[s] - sec_lo[s]));
         fclose(f); return 0; }

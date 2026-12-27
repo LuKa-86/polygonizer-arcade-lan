@@ -1,5 +1,7 @@
 /* tc2_game.c -- TIME CRISIS II's table for the System 23 host (include/s23_game.h): MAME's timecrs2 set (US, TSS3 Ver. B), System 23. */
 #include <stdio.h>
+#include "eng_ui.h"
+#include "eng_cfg.h"
 #include <stdlib.h>
 #include <string.h>
 #include "s23_game.h"
@@ -47,6 +49,7 @@ static int rom_io(const char *dir, uint8_t *dst, size_t n)
     return ok;
 }
 
+static void menu_pages(void), story_frame(void);
 const s23_game_t s23_game = {
     .normal_signed = 1,                           /* the light on rounded surfaces (s23_game.h) */
     .title = "Time Crisis 2", .tag = "tc2", .window_title = "Time Crisis II", .mame_set = "timecrs2",
@@ -65,19 +68,41 @@ const s23_game_t s23_game = {
     .data_rom = { { "tss1mtah.2j", "tss1mtal.2h" }, { "tss1mtbh.2m", "tss1mtbl.2f" } },
     .npt = 3, .pt_rom = { { "tss1pt0h.7a", "tss1pt0l.7c" }, { "tss1pt1h.5a", "tss1pt1l.5c" }, { "tss1pt2h.4a", "tss1pt2l.4c" } },
     .ccrl = "tss1ccrl.7f", .ccrh = "tss1ccrh.7e", .cg = { "tss1cgll.4m", "tss1cglm.4k", "tss1cgum.4j", "tss1cguu.4f" },
-    .wave = { "tss1wavel.2c", "tss1waveh.2a" },
+    .wave = { "tss1wavel.2c", "tss1waveh.2a" }, .menu_pages = menu_pages, .vblank_inputs = story_frame,
 };
 
 /* RECOMP ACHIEVEMENTS (docs/achievements-checklist.md; the list: packaging/achievements/timecrs2.json) */
 #include "s23_ach.h"
-static void ach_frame(void)   /* 0x2F43DA 0 in play (2 title and continue), 0x2F43E8 the score, 0x2CEEAC the area of the stage, from 0 (0xFF choosing the mode) */
+/* A SOLO GAME'S FIRST STAGE (Esc menu > Stages; practice): a game begins at the scene its player's entry in the table at 0x2F3FEC points to: 0x5100 and
+ * 0x5101 (left and right seat) for a solo game, 0x0100 and 0x0101 for a linked one, stage and area in bits 10-11 and 8-9. The scenes of stages 2 and 3
+ * go in there; a linked game's stay as they are, or the two machines could start apart. 0 = stage 1, as the arcade. */
+static int story = -1;
+static int story_stage(void) { if (story < 0) { const char *e = getenv("TC2_STORY"); story = e ? atoi(e) : eng_cfg_int("story_stage", 0); if (story < 0 || story > 2) story = 0; } return story; }
+static void story_frame(void)
+{
+    static const uint32_t scene[3][2] = { { 0x801399CC, 0x80139A28 }, { 0x8013EF80, 0x8013EFDC }, { 0x8014598C, 0x801459E8 } };
+    for (int seat = 0; seat < 2; seat++) {
+        const uint32_t at = 0x2F3FEC + 4 * (uint32_t)seat, now = s23_a32(at), want = scene[story_stage()][seat];
+        if (now != want && (now == scene[0][seat] || now == scene[1][seat] || now == scene[2][seat])) { s23_wr16(at, 2, want >> 16); s23_wr16(at + 2, 2, want & 0xFFFF); }
+    }
+}
+static int st_rows(void) { return 1; }
+static void st_text(int r, char *l, size_t ln, char *v, size_t vn) { (void)r; snprintf(l, ln, "Solo game starts at"); snprintf(v, vn, story_stage() ? "stage %d (practice)" : "stage %d (as the arcade)", story_stage() + 1); }
+static void st_change(int r, int dir) { (void)r; story = (story_stage() + (dir < 0 ? 2 : 1)) % 3; eng_cfg_set_int("story_stage", story); }
+static void st_notes(void (*line)(const char *, ...)) { line("Counts from the next solo game. No achievements from stage 2 or 3."); line("Linked games always start at stage 1."); }
+static const eng_ui_page st_page = { NULL, 420, 140, 0, st_rows, NULL, NULL, st_text, st_change, st_notes };
+static void menu_pages(void) { eng_ui_add_page(&st_page); }
+
+/* 0x2CED8C the screen (0x0B the demo, 0x0F choosing the mode, 5 a game set up, 6 played), 0x2F43E8 the score, 0x2F3FDC the stage and 0x2F3FE0 the area, both from 1 */
+static void ach_frame(void)
 {
     s23_hold(0, 0x2F4402, 1);   /* practice: the clock stands still */
-    static int chosen, in, area, score[3]; const int play = s23_a16(0x2F43DA) == 0, a = (int)s23_a8(0x2CEEAC), sc = (int)s23_a32(0x2F43E8);
-    if (a == 0xFF) { chosen = 1; if (in) rl_ach_presence("Between games"); in = 0; }
-    if (chosen && play && a != 0xFF) { chosen = 0; in = 1; area = a; rl_ach_event("game_start"); rl_ach_presence("On the mission"); }
-    if (!in || !play) return;
-    eng_ach_mark(&area, a, 1, "area_clear");
+    static int in, place, score[3];
+    const int mode = (int)s23_a32(0x2CED8C), now = (int)(s23_a32(0x2F3FDC) * 3 + s23_a32(0x2F3FE0) - 3), sc = (int)s23_a32(0x2F43E8);
+    if (mode == 0x0B || mode == 0x0F) { if (in) rl_ach_presence("Between games"); in = 0; }
+    if (mode != 6) return;
+    if (!in) { if (now != 1 || story_stage()) return; in = 1; place = now; score[0] = score[1] = score[2] = sc; rl_ach_event("game_start"); rl_ach_presence("On the mission"); }
+    eng_ach_mark(&place, now, 2, "area_clear");
     eng_ach_mark(&score[0], sc, 3000, "score_3000"); eng_ach_mark(&score[1], sc, 10000, "score_10000"); eng_ach_mark(&score[2], sc, 30000, "score_30000");
 }
 const s23_ach_t s23_ach = { "timecrs2", ach_frame };

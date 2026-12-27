@@ -14,6 +14,8 @@
 #include "ss22_game.h"
 #include "lift_cpu.h"
 #include "tc_lifted.h"
+#include "eng_ui.h"
+#include "eng_cfg.h"
 
 bool tc_c25_exec(c71_t *d, int pc);          /* gen/tc_c25.c */
 
@@ -218,11 +220,24 @@ static const eng_hud_mark hud_marks_none[] = { { 0, 0, 0 } };
  * menu's "Effects" option smooths exactly these. */
 static const int fx_tiles[][2] = { { 6976, 11600 } };
 
+/* THE STORY'S FIRST STAGE (Esc menu > Stages; practice): the game sets the stage number 0xE03B1A to 0 as the Story begins (0x19010; its own Timed Game
+ * sets 0, 1 or 2 there and goes on the same way). gen/'s copy of that line asks here (tools/patch_gen.py). 0 = stage 1, as the arcade. */
+static int story = -1;
+static int story_stage(void) { if (story < 0) { const char *e = getenv("TC_STORY"); story = e ? atoi(e) : eng_cfg_int("story_stage", 0); if (story < 0 || story > 2) story = 0; } return story; }
+uint32_t tc_story_stage(void) { return (uint32_t)story_stage(); }
+static int st_rows(void) { return 1; }
+static void st_text(int r, char *l, size_t ln, char *v, size_t vn) { (void)r; snprintf(l, ln, "Story starts at"); snprintf(v, vn, story_stage() ? "stage %d (practice)" : "stage %d (as the arcade)", story_stage() + 1); }
+static void st_change(int r, int dir) { (void)r; story = (story_stage() + (dir < 0 ? 2 : 1)) % 3; eng_cfg_set_int("story_stage", story); }
+static void st_notes(void (*line)(const char *, ...)) { line("Counts from the next Story game. No achievements from stage 2 or 3."); line("The game's own Timed Game also lets you pick a stage."); }
+static const eng_ui_page st_page = { NULL, 420, 140, 0, st_rows, NULL, NULL, st_text, st_change, st_notes };
+static const eng_ui_page *st_menu_page(void) { return &st_page; }
+
 /* RECOMP ACHIEVEMENTS (found 2026-12-26; docs/achievements-checklist.md): 0xE03B1D is the area of the stage (0 the first; "AREA 1 CLEAR" as it goes to 1),
  * 0xE03B17 the sections cleared in the stage, 0xE03B1F 0 in the demo and 1 from a game's first section */
 #include "eng_achieve.h"
 static void tc_achieve(void)
 {
+    if (story_stage()) return;
     static int in, area, sect; const int s = (int)rr_read(0xE03B17, 1), a = (int)rr_read(0xE03B1D, 1);
     if (!in && !s && !a && rr_read(0xE03B1F, 1) == 1 && rr_read(0xE00733, 1) == 3) { in = 1; area = sect = 0; rl_ach_event("game_start"); rl_ach_presence("On the mission"); }
     if (!in) return;
@@ -257,7 +272,7 @@ static const ss22_game game = {
     .polls_per_frame = 67000,               /* measured on MAME's register trace at T3 */
     .presses = presses, .n_presses = (int)(sizeof presses / sizeof *presses),
     .autoplay = autoplay,
-    .start = start, .start_names = "1, 2, 3",
+    .start = start, .start_names = "1, 2, 3", .menu_page = st_menu_page,
     .frame = tc_frame,
 };
 

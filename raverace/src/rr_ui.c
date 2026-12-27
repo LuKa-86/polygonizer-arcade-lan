@@ -94,7 +94,7 @@ static bool kb_moved;                  /* keep the selected row in view after a 
 
 /* ---- the rows ------------------------------------------------------------- */
 enum { D_WIDE, D_DRAW, D_MODE, D_SIZE, D_RES, D_ASPECT, D_SCALING, D_HUD, D_FPS, D_TIMING, D_TEXF, D_ANISO, D_MENU, D_STYLE, D_FX, D_N };   /* D_FX last: only a game with fx_tex shows it */
-enum { C_FREEPLAY, C_FFB, C_FFB_DIR, C_FFB_KEEP, C_FFB_LOG, C_STICK, C_STICKTURN, C_CENTRE, C_PADZONE, C_CAR, C_FIXED = C_CAR };   /* the Controls page's rows before the bindings */
+enum { C_FREEPLAY, C_GHOST, C_FFB, C_FFB_DIR, C_FFB_KEEP, C_FFB_LOG, C_STICK, C_STICKTURN, C_CENTRE, C_PADZONE, C_CAR, C_FIXED = C_CAR };   /* the Controls page's rows before the bindings */
 #define C_RAW (C_FIXED + (g_rr_game->ncars > 0))               /* + Car, for a game that lists its cars (rr_game_t.cars) */
 /* the rows this game shows: no FFB rows and no Stick steering for twin sticks (Cyber Commando: no wheel); "FFB log" never (a developer's) */
 static int c_vis[C_CAR + 1], c_nvis = -1;
@@ -103,7 +103,7 @@ static int c_count(void)
     if (c_nvis >= 0) return c_nvis;
     c_nvis = 0;
     for (int r = 0; r < C_RAW; r++) {
-        if (r == C_FFB_LOG) continue;
+        if (r == C_FFB_LOG || (r == C_GHOST && !g_rr_game->ghost)) continue;
         if (g_rr_game->twin_stick && (r == C_FFB || r == C_FFB_DIR || r == C_FFB_KEEP || r == C_STICK || r == C_STICKTURN)) continue;
         c_vis[c_nvis++] = r;
     }
@@ -219,6 +219,7 @@ static void row_text(int t, int r, char *label, size_t ln, char *value, size_t v
             if (g_cfg_ffb_strength) snprintf(value, vn, "%d%%%s", g_cfg_ffb_strength, rr_host_ffb_wheel() ? "" : "  (controller rumble)");
             else snprintf(value, vn, "OFF");
         }
+        else if (r == C_GHOST) { snprintf(label, ln, "Ghost car"); snprintf(value, vn, "%s", g_cfg_ghost ? "ON (your best race)" : "OFF"); }
         else if (r == C_FFB_DIR) { snprintf(label, ln, "FFB direction"); snprintf(value, vn, "%s", g_cfg_ffb_invert ? "reversed" : "normal"); }
         else if (r == C_FFB_KEEP) { snprintf(label, ln, "FFB keep-alive restart"); snprintf(value, vn, "%s", eng_ffb_restart() ? "ON (every second)" : "OFF (only when stopped)"); }   /* GitHub #73 */
         else if (r == C_FFB_LOG) { snprintf(label, ln, "FFB log"); snprintf(value, vn, "%s", eng_ffb_log() ? "ON (once a second, to the log)" : "OFF"); }
@@ -367,6 +368,7 @@ static void row_change(int t, int r, int dir)
         r = c_raw(r);
         if (r == C_CENTRE || r == C_PADZONE) eng_pad_change(r - C_CENTRE, dir);
         else if (r == C_FREEPLAY) rr_host_set_freeplay(!rr_hw_freeplay());
+        else if (r == C_GHOST) rr_host_set_ghost(!g_cfg_ghost);
         else if (r == C_FFB) rr_host_set_ffb_strength(dir ? g_cfg_ffb_strength + 10 * dir : (g_cfg_ffb_strength + 10) % 110);   /* Enter cycles */
         else if (r == C_FFB_DIR) rr_host_set_ffb_invert(!g_cfg_ffb_invert);
         else if (r == C_FFB_KEEP) rr_host_set_ffb_restart(!eng_ffb_restart());

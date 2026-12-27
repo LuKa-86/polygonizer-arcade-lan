@@ -78,11 +78,19 @@ static const eng_rom_t rg_roms[] = {
  * Each event fires once a race; the list (packaging/achievements/ridgerac.json) maps them to achievements. */
 #include "rr_achieve.h"
 #include "../../engine/eng_practice.h"
+/* THE GHOST CAR (engine/eng_ghost.h). Found 2026-12-27 as Rave Racer's (raverace/src/rr_game.c): 0x100008BE / C2 / C6 the car's x, y, z (the view is always
+ * its cockpit's; the display list has y and z the other way round), 0x100008BC its heading. The models: the rival cars' on the grid */
+#include "../../engine/eng_ghost.h"
+static const eng_ghost_part rg_parts[] = { { 304, EG_FLAT, 0, 0 }, { 303, EG_BODY, 0, 0 }, { 305, EG_REAR, 0, 2800 }, { 305, EG_REAR, 0, 0 } };
+static const eng_ghost_car rg_car = { rg_parts, 4, 560, 4200, 1100, 300 };
 static void rg_achieve(void)
 {
     eng_hold(0, 0x100099A9, 1, 7, rr_read, rr_write);   /* practice: the clock (BCD seconds: 60 to 59 is 7) stands still */
-    static const rr_ach_ridge_t at = { .course = 0x100008F5, .position = 0x100099A3, .checkpoints = 0x100099A8, .countdown = 0x100099A9, .laps = 0x100099DA, .speed = 0x10009000 };
-    rr_ach_ridge(&at);
+    static const rr_ach_ridge_t at = { .course = 0x100008F5, .position = 0x100099A3, .checkpoints = 0x100099A8, .countdown = 0x100099A9, .laps = 0x100099DA, .speed = 0x10009000, .go = 3 };
+    int laps; const int ev = rr_ach_ridge(&at, &laps);
+    const eng_ghost_pose p = { (int32_t)rr_read(0x100008BE, 4), -(int32_t)rr_read(0x100008C2, 4), -(int32_t)rr_read(0x100008C6, 4), (uint16_t)rr_read(0x100008BC, 2), 0 };
+    const int32_t cam[3] = { p.x, p.y, p.z };
+    eng_ghost_frame(&rg_car, ev & (RR_ACH_START | RR_ACH_RACING), ev & RR_ACH_FINISH, (int)rr_read(at.course, 1) & 3, laps, p, cam);
 }
 
 /* THE SELECT SCREENS (found 2026-12-22): 0x10000807 is 2 and the word 0x1000080A says which, 1 the courses, 4 the gearbox. The wheel's place picks:
@@ -114,7 +122,7 @@ static const rr_game_t rg = {
     .log_file = "ridgeracer.log",
     .ffb_synth = rg_ffb,                              /* a force-feedback wheel / pad rumble, from the game's speed (above) */
     .selecting = rg_selecting, .select_steps = rg_select_steps,
-    .ach_id = "ridgerac", .achieve = rg_achieve,      /* Recomp Achievements (above) */
+    .ghost = true, .ach_id = "ridgerac", .achieve = rg_achieve,      /* Recomp Achievements (above) */
 };
 const rr_game_t *g_rr_game = &rg;
 

@@ -24594,7 +24594,7 @@ A_1900C: RR_INS(0x1900CU); /* clr.b (-0x7865,A6) */
   A_END_1900C: ;
 A_19010: RR_INS(0x19010U); /* clr.w (-0x44e6,A6) */
   P_19010_0: ua500 = (RG4(0x38) + 0xFFFFBB1AULL) & 0xFFFFFFFFULL;
-  P_19010_1: ua600 = (0x0ULL) & 0xFFFFULL;
+  P_19010_1: { uint32_t tc_story_stage(void); ua600 = tc_story_stage(); }   /* tools/patch_gen.py */
   P_19010_2: MWR2((uint32_t)(ua500 & 0xFFFFFFFFULL), (ua600 & 0xFFFFULL));
   P_19010_3: RS1(0x44, 0x0ULL);
   P_19010_4: RS1(0x45, 0x1ULL);

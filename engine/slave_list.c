@@ -22,6 +22,7 @@
 #include "eng.h"
 #include "geo_hw.h"
 #include "slave_list.h"
+#include "eng_ghost.h"
 
 extern int g_objlog_on, g_objlog_gate;                          /* ENG_OBJLOG: geo_hw.c prints the quads while it is set (defined in geo_hw.c) */
 static int32_t sext_n(uint32_t v, int bits)
@@ -69,9 +70,11 @@ int eng_walk_list(eng_word_fn pw, const eng_list_cfg *cfg, geo_quad_cb cb, void 
     int objectflags = 0;
 
     int guard = 0, prims = 0;
+    eng_list_item own[24]; int nown = 0, iown = 0; bool ghosted = false;   /* records of our own (eng_ghost.h), walked right after a viewport's first view transform */
     while (guard++ < 4096) {
-        uint32_t code = pw(src) & 0xFFFF;
-        uint32_t len  = pw(src + 1) & 0xFFFF;
+        const eng_list_item *const mine = iown < nown ? &own[iown++] : NULL;
+        uint32_t code = mine ? (uint32_t)mine->code : pw(src) & 0xFFFF;
+        uint32_t len  = mine ? 0x0d : pw(src + 1) & 0xFFFF;
         if (code == 0xFFF8 && cfg->pdp_in_list) {      /* MAME: pdp_handle_commands(index - 2); src += 0x56; continue */
             cfg->pdp_in_list(src);
             src += 2 + 0x56;
@@ -80,6 +83,7 @@ int eng_walk_list(eng_word_fn pw, const eng_list_cfg *cfg, geo_quad_cb cb, void 
         const int p = src + 2;                        /* payload base */
 
         if (len == 0x15) {                            /* bb0003: viewport */
+            ghosted = false;
             absolute_priority = (int32_t)((pw(p + 3) >> 16) & 0xffff);
             vx = sext_n((pw(p + 5) >> 16) & 0xffff, 12);
             vy = sext_n( pw(p + 5)        & 0xffff, 12);
@@ -140,6 +144,7 @@ int eng_walk_list(eng_word_fn pw, const eng_list_cfg *cfg, geo_quad_cb cb, void 
               if (vl && n++ < 400) fprintf(stderr, "[VIEW] vx %d vy %d zoom %d>>%d clip l %.0f r %.0f u %.0f d %.0f refl %X m0 %d %d %d\n", (int)vx, (int)vy,
                                          (int)zoom_mant, zoom_shift, cl, cr, cu, cd, reflection, (int)viewq[0][0], (int)viewq[0][1], (int)viewq[0][2]); }
             have_view = 1;
+            if (!ghosted) { nown = eng_ghost_items(own, 24, viewq[0][0] > 32700 && viewq[1][1] > 32700 && viewq[2][2] > 32700); iown = 0; ghosted = nown >= 0; }
         } else if (len == 0x0d) {                     /* 200002: primitive */
             if ((code == 0x5 || code >= 0x45) && have_view) {
                 int32_t m[3][3], t[3];
@@ -148,6 +153,7 @@ int eng_walk_list(eng_word_fn pw, const eng_list_cfg *cfg, geo_quad_cb cb, void 
                         m[row][col] = q15v(pw(p + 1 + col * 3 + row));
                 for (int k = 0; k < 3; k++)
                     t[k] = sext_n(pw(p + 0x0a + k), 24);
+                if (mine) { memcpy(m, mine->m, sizeof m); memcpy(t, mine->t, sizeof t); }
 
                 geo_view gv;
                 memset(&gv, 0, sizeof gv);
@@ -180,9 +186,9 @@ int eng_walk_list(eng_word_fn pw, const eng_list_cfg *cfg, geo_quad_cb cb, void 
                 gv.light[0] = light_fx[0]; gv.light[1] = light_fx[1];
                 gv.light[2] = light_fx[2];
                 gv.ambient = amb_fx; gv.power = pow_fx;
-                gv.objectflags = objectflags;
+                gv.objectflags = mine ? 0 : objectflags;
                 geo_hw_set_view(&gv);
-                g_bbox_cur = (int)code;
+                g_bbox_cur = (int)code | (mine ? ENG_GHOST_CODE : 0);
                 { static int olog = -2; if (olog == -2) { const char *e = getenv("ENG_OBJLOG"); olog = e ? (int)strtol(e, NULL, 0) : -1; }
                   if (g_objlog_gate && (olog == (int)code || olog == 0)) {     /* ENG_OBJLOG=<code>: that model's record and every quad it gives; 0 = every model */
                       fprintf(stderr, "[OBJ] code %d t %d %d %d  ap %d objshift %06X cz %06X\n", (int)code, gv.t[0], gv.t[1], gv.t[2],
@@ -196,13 +202,14 @@ int eng_walk_list(eng_word_fn pw, const eng_list_cfg *cfg, geo_quad_cb cb, void 
                 geo_hw_object((int32_t)code, cb, user);
                 g_objlog_on = 0;
                 g_bbox_cur = -1;
-                objectflags &= ~2;             /* blit_polyobject: per object */
+                if (!mine) objectflags &= ~2;             /* blit_polyobject: per object */
                 prims++;
             }
         } else {
             break;                                    /* unknown length */
         }
 
+        if (mine) continue;
         /* The next record must follow IMMEDIATELY; anything else ends the
          * list (oracle: `if nxt != index + length + 2: break`). */
         int nxt = (int)(pw(src + len + 3) & 0x7FFF);

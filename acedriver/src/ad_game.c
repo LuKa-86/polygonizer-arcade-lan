@@ -65,6 +65,15 @@ static const uint16_t ad_hud_marks[][3] = { { 2, 2, 0x10D4 }, { 2, 28, 0x10CC },
  *   0x10001901  the class     0x10001842  the speed, km/h */
 #include "rr_achieve.h"
 #include "../../engine/eng_practice.h"
+/* THE GHOST CAR (engine/eng_ghost.h). Found 2026-12-27 with frame-by-frame memory against the display list: 0x10004014 / 1C / 18 the car's x, y, z,
+ * 0x1000B02E its heading, 0x10000250 / 270 / 290 the camera's (the display list has z the other way round). Victory Lap keeps them in the same places. The models: the player's own car's */
+#include "../../engine/eng_ghost.h"
+static const eng_ghost_part ad_parts[] = {
+    { 524, EG_FLAT, 0, 0, -262, 0 }, { 590, EG_BODY, 0, 0, 0, 0 }, { 591, EG_BODY, 0, 0, 0, 0 }, { 539, EG_BODY, 150, 1359, 110, 0 }, { 540, EG_BODY, 150, 1359, -90, -6 },
+    { 541, EG_BODY, 150, 1359, 160, -23 }, { 565, EG_REAR, 716, 1359, 12, 0 }, { 536, EG_BODY, -150, 1359, 110, 0 }, { 537, EG_BODY, -150, 1359, -90, 6 }, { 538, EG_BODY, -150, 1359, 160, 23 },
+    { 562, EG_REAR, -716, 1359, 12, 0 }, { 545, EG_BODY, 200, -1441, 200, 0 }, { 546, EG_BODY, 200, -1441, -80, -8 }, { 547, EG_BODY, 200, -1441, 200, -35 }, { 571, EG_REAR, 655, -1441, 75, 0 },
+    { 542, EG_BODY, -200, -1441, 200, 0 }, { 543, EG_BODY, -200, -1441, -80, 8 }, { 544, EG_BODY, -200, -1441, 200, 35 }, { 568, EG_REAR, -655, -1441, 75, 0 } };
+static const eng_ghost_car ad_car = { ad_parts, 19, 0, 3000, 900, 270 };
 static void ad_achieve(void)
 {
     const int expert = rr_read(0x10001901, 1) == 1;
@@ -77,6 +86,9 @@ static void ad_achieve(void)
     }
     if (ev & RR_ACH_RACING) eng_hold(0, 0x10001C00, 2, 1, rr_read, rr_write);   /* practice: the clock stands still. In the race only: the same count runs the start lights */
     eng_leader(ev & RR_ACH_RACING, (int)rr_read(0x10003715, 1));
+    const eng_ghost_pose p = { (int32_t)rr_read(0x10004014, 4), (int32_t)rr_read(0x1000401C, 4), -(int32_t)rr_read(0x10004018, 4), (uint16_t)rr_read(0x1000B02E, 2), 0 };
+    const int32_t cam[3] = { (int32_t)rr_read(0x10000250, 4), (int32_t)rr_read(0x10000270, 4), -(int32_t)rr_read(0x10000290, 4) };
+    eng_ghost_frame(&ad_car, ev & (RR_ACH_START | RR_ACH_RACING), ev & RR_ACH_FINISH, expert, r.lap, p, cam);
     if (r.select) rl_ach_presence("Choosing a class");
     else if (ev & RR_ACH_OVER) rl_ach_presence("Between races");
     if (ev & RR_ACH_RACING) rr_ach_speed((int16_t)rr_read(0x10001842, 2), 250, "speed_250");
@@ -112,6 +124,6 @@ static const rr_game_t ace = {
     .link_cab_addr = 0x10000C04, .link_ee_block = { 0x100, -1 }, .link_ee_byte = 0x11, .link_ee_sum8 = 1, .link_ee_init = ad_ee_init, .nlink_ee_init = 2,
     .ram_code_at = 0x10010000, .ram_code_rom = 0x60000, .ram_code_size = 0x10000,   /* its program 0x60000.. copied to work RAM (the linked race runs the other cars from it) */
     .supp_jump = ads_supp_jump,                       /* gen_supp/: the code gen/rr_lifted.c lacks (tools/supplement.sh) */
-    .ach_id = "acedrive", .achieve = ad_achieve,
+    .ghost = true, .ach_id = "acedrive", .achieve = ad_achieve,
 };
 const rr_game_t *g_rr_game = &ace;

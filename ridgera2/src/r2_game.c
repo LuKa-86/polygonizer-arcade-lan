@@ -153,11 +153,19 @@ static const char *const r2_act_label[RR_ACT_N] = { [RR_VIEW] = "Camera (extra v
  * Racer's instruction for instruction (0x18A96, 0x18C22), the factory records the same (0x19226); found 2026-12-22 */
 #include "rr_achieve.h"
 #include "../../engine/eng_practice.h"
+/* THE GHOST CAR (engine/eng_ghost.h). Found 2026-12-27 as Rave Racer's (raverace/src/rr_game.c): 0x100008D8 / DC / E0 the camera's x, y, z (the display list
+ * has y and z the other way round), 0x100008D6 its heading. The models: the rival cars' on the grid */
+#include "../../engine/eng_ghost.h"
+static const eng_ghost_part r2_parts[] = { { 305, EG_FLAT, 0, 0 }, { 307, EG_BODY, 0, 0 }, { 324, EG_REAR, 600, 2660 }, { 324, EG_FRONT, -600, 2660 }, { 306, EG_REAR, 0, 0 } };
+static const eng_ghost_car r2_car = { r2_parts, 5, 560, 4200, 1100, 300 };
 static void r2_achieve(void)
 {
     eng_hold(0, 0x10009FC5, 1, 7, rr_read, rr_write);   /* practice: the clock (BCD seconds: 60 to 59 is 7) stands still */
-    static const rr_ach_ridge_t at = { .course = 0x100008FB, .position = 0x10009FBD, .checkpoints = 0x10009FC4, .countdown = 0x10009FC5, .laps = 0x1000A000, .speed = 0x10009E9C };
-    rr_ach_ridge(&at);
+    static const rr_ach_ridge_t at = { .course = 0x100008FB, .position = 0x10009FBD, .checkpoints = 0x10009FC4, .countdown = 0x10009FC5, .laps = 0x1000A000, .speed = 0x10009E9C, .go = 5 };
+    int laps; const int ev = rr_ach_ridge(&at, &laps);
+    const eng_ghost_pose p = { (int32_t)rr_read(0x100008D8, 4), -(int32_t)rr_read(0x100008DC, 4), -(int32_t)rr_read(0x100008E0, 4), (uint16_t)rr_read(0x100008D6, 2), 0 };
+    const int32_t cam[3] = { p.x, p.y, p.z };
+    eng_ghost_frame(&r2_car, ev & (RR_ACH_START | RR_ACH_RACING), ev & RR_ACH_FINISH, (int)rr_read(at.course, 1) & 3, laps, p, cam);
 }
 
 /* THE SELECT SCREENS (found 2026-12-22): 0x10000807 is 2 and the word 0x1000080C says which, 9 the courses, 4 the gearbox. The wheel's place picks:
@@ -200,6 +208,6 @@ static const rr_game_t r2 = {
     .cams = r2_cams, .ncams = 2, .cam_restore = r2_cam_restore, .ncam_restore = 3, .cam_allowed = r2_racing,
     .act_label = r2_act_label,
     .selecting = r2_selecting, .select_steps = r2_select_steps,
-    .ach_id = "ridgera2", .achieve = r2_achieve,
+    .ghost = true, .ach_id = "ridgera2", .achieve = r2_achieve,
 };
 const rr_game_t *g_rr_game = &r2;

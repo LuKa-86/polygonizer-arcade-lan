@@ -129,6 +129,7 @@ static void load_kv(const char *path, char *k, char *v)
     if (!strcmp(k, "pad_deadzone")) { g_pad_deadzone = atoi(v); return; }
     if (!strcmp(k, "stick_steering")) { int x = atoi(v); g_cfg_stick_steer = x < 0 || x >= RR_STICK_N ? 0 : x; return; }
     if (!strcmp(k, "stick_turn")) { int x = atoi(v); g_cfg_stick_turn = x < 0 || x >= RR_STICK_TURN_N ? 1 : x; return; }
+    if (!strcmp(k, "ghost_car")) { extern int g_cfg_ghost; g_cfg_ghost = atoi(v) != 0; return; }     /* engine/eng_ghost.h */
     if (!strcmp(k, "free_play")) { g_cfg_freeplay = atoi(v) ? 1 : 0; return; }
     if (!strcmp(k, "car")) { g_cfg_car = atoi(v); return; }
     if (!strcmp(k, "camera")) { extern int g_cfg_camera; g_cfg_camera = atoi(v) < 0 ? 0 : atoi(v); return; }   /* rr_game_t.cams: the extra view chosen */

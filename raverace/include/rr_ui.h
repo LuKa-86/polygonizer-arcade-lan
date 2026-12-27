@@ -39,6 +39,8 @@ void rr_host_set_scaling(int s);         /* 0 smooth, 1 sharp, 2 integer */
 void rr_host_set_volume(int percent);
 void rr_host_screenshot(const char *dir);   /* the next drawn frame to DIR (--shots in a window) */
 void rr_host_set_freeplay(bool on);
+void rr_host_set_ghost(int on);          /* engine/eng_ghost.h */
+extern int g_cfg_ghost;
 void rr_host_set_car(int i);                /* the game's car option (rr_game_t.cars), saved as `car` */
 void rr_host_set_ffb_strength(int pct);    /* 0-100, 0 = off; also the game's STEERING MOTOR option */
 void rr_host_set_ffb_invert(bool on);

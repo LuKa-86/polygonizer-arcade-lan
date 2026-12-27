@@ -394,6 +394,7 @@ static void dump_state(void)
 /* a loaded save state (engine/eng_savestate.c): the picture's caches were built from the old one -- palettes, fog */
 static void ss22_after_load(void)
 {
+    { void eng_ghost_loaded(void); eng_ghost_loaded(); }
     void tex_bake_drop_all(void); void fog_invalidate(void);
     if (video_on) tex_bake_drop_all();
     fog_invalidate();

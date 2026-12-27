@@ -284,6 +284,7 @@ void rr_host_set_freeplay(bool on)
     save_opt("free_play", on ? "1" : "0");
     fprintf(stderr, "[HOST] %s (saved to rr_controls.cfg)\n", on ? "free play" : "coins required");
 }
+void rr_host_set_ghost(int on) { g_cfg_ghost = on != 0; save_opt("ghost_car", on ? "1" : "0"); }
 void rr_host_set_ffb_strength(int pct)
 {
     g_cfg_ffb_strength = pct < 0 ? 0 : pct > 100 ? 100 : pct;
