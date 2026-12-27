@@ -398,3 +398,19 @@ const s23_game_t s23_game = {
 };
 /* no picture: every photo grey (Gunmen Wars' no-camera look) */
 __attribute__((constructor)) static void ro_photo_init(void) { for (int i = 0; i < S23_PHOTO_W * 256; i++) s23_photo_tex[i] = 0x808080; s23_photo_gen++; }
+
+/* RECOMP ACHIEVEMENTS (docs/achievements-checklist.md; the list: packaging/achievements/raceon.json) */
+#include "s23_ach.h"
+#include "../../engine/eng_lamps.h"
+static void ach_frame(void)   /* 0x2B2A82 the phase (0 before, 1 the race, 2 over the line, 4 time up, 5 results), 0x2B2A4B the position, 0x2B2A52 the lap; all still in the demo */
+{
+    s23_hold(0, 0x2B2A5A, 1);   /* practice: the clock stands still */
+    static int was, lap; const int ph = (int)s23_a16(0x2B2A82), pos = (int)s23_a8(0x2B2A4B), l = (int)s23_a16(0x2B2A52);
+    if (ph == 1 && was != 1) { rl_ach_event("race_start"); rl_ach_presence("Racing"); }
+    if (ph != 1 && was == 1) rl_ach_presence("Between races");
+    if (ph == 1 && was == 1) eng_ach_mark(&lap, l, 2, "lap"); else lap = l;
+    eng_leader(ph == 1, pos);
+    if (ph == 2 && was == 1) { rl_ach_event("finish"); if (pos >= 1 && pos <= 3) rl_ach_event("top3"); if (pos == 1) rl_ach_event("win"); }
+    was = ph;
+}
+const s23_ach_t s23_ach = { "raceon", ach_frame };

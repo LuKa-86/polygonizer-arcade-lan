@@ -289,9 +289,9 @@ void s23_on_vblank(uint32_t frame)
       if (rt < 0) { const char *e = getenv("S23_REALTIME"); rt = e != NULL; hz = 59.906 * (e && atof(e) > 0.5 ? atof(e) : 1.0); t0 = SDL_GetPerformanceCounter(); }
       if (rt) { const uint64_t f = SDL_GetPerformanceFrequency(), due = t0 + (uint64_t)((double)frame * (double)f / hz);
                 for (uint64_t now; (now = SDL_GetPerformanceCounter()) < due; ) if (due - now > f / 500) SDL_Delay(1); } }
-    { static int pk = -2; static unsigned pa, pv, pf, pt;   /* $S23_POKE=addr:value@from-to (tests): a 32-bit word of main RAM set every frame in the range */
-      if (pk == -2) { S23_SS_ENV(pk); pk = -1; const char *e = getenv("S23_POKE"); if (e && sscanf(e, "%x:%x@%u-%u", &pa, &pv, &pf, &pt) == 4) pk = 1; }
-      if (pk > 0 && frame >= pf && frame <= pt) { const unsigned o = pa & 0xFFFFFC; s23_ram[o] = (uint8_t)(pv >> 24); s23_ram[o + 1] = (uint8_t)(pv >> 16); s23_ram[o + 2] = (uint8_t)(pv >> 8); s23_ram[o + 3] = (uint8_t)pv; } }
+    { static int pk = -2; static unsigned pv[4][4];   /* $S23_POKE=addr:value@from-to,... (tests; up to four): a 32-bit word of main RAM set every frame in the range */
+      if (pk == -2) { S23_SS_ENV(pk); pk = 0; for (const char *e = getenv("S23_POKE"); e && pk < 4 && sscanf(e, "%x:%x@%u-%u", &pv[pk][0], &pv[pk][1], &pv[pk][2], &pv[pk][3]) == 4; e = strchr(e, ','), e = e ? e + 1 : e) pk++; }
+      for (int k = 0; k < pk; k++) if (frame >= pv[k][2] && frame <= pv[k][3]) { const unsigned o = pv[k][0] & 0xFFFFFC, v = pv[k][1]; s23_ram[o] = (uint8_t)(v >> 24); s23_ram[o + 1] = (uint8_t)(v >> 16); s23_ram[o + 2] = (uint8_t)(v >> 8); s23_ram[o + 3] = (uint8_t)v; } }
     { static int rf = -2, rt, re; static char rd[512];        /* $S23_RAMDUMP=dir:from-to:every (tests, our fork): the first 4 MB of RAM, r<frame>.bin */
       if (rf == -2) { S23_SS_ENV(rf); rf = -1; const char *e = getenv("S23_RAMDUMP"); if (e) { snprintf(rd, sizeof rd, "%s", e); char *c = strrchr(rd, ':'); char *c2 = c ? (*c = 0, strrchr(rd, ':')) : NULL;
                       if (c && c2) { *c2 = 0; re = atoi(c + 1); if (sscanf(c2 + 1, "%d-%d", &rf, &rt) != 2) rf = -1; } } }
@@ -307,6 +307,7 @@ void s23_on_vblank(uint32_t frame)
     { void s23_window_frame(void); s23_window_frame(); }
     if (rr_frame % 300 == 0) { void s23_backup_save(int); s23_backup_save(0); }   /* the backup RAM to its file when it changed */
     if (s23_game.vblank_inputs) s23_game.vblank_inputs();   /* (s23_game.h) */
+    { void s23_ach_frame(void); s23_ach_frame(); }          /* achievements (src/s23_ach.c) */
     session_rec(frame);                                     /* after the window set this frame's inputs: record them, or replay */
     gpu_gate(frame);
     static const char *shot; static unsigned long at; static int init;

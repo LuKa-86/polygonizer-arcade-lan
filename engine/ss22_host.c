@@ -357,17 +357,21 @@ static bool pump(void)
 
 static void pace(void) { eng_vsync_after_frame(&vs, win); }
 
+/* widescreen: how far past the 4:3 part's sides the light gun may aim (a fraction of its width; 0 in 4:3) */
+float ss22_host_side(void) { return gun_r.w > 0 && pic_r.w > gun_r.w ? (pic_r.w - gun_r.w) / 2.0f / gun_r.w : 0; }
 bool ss22_host_pointer(float *nx, float *ny, bool *inside)
 {
     if (!win || gun_r.w <= 0 || gun_r.h <= 0) return false;
     int mx, my, ww, wh, dw, dh;
     SDL_GetMouseState(&mx, &my); SDL_GetWindowSize(win, &ww, &wh); SDL_GL_GetDrawableSize(win, &dw, &dh);
+    static const char *tm; static int ti; float tx, ty; if (!ti) { ti = 1; tm = getenv("SS22_MOUSE"); }   /* TEST: SS22_MOUSE=x:y = the pointer at that part (0..1) of the window */
+    const bool test = tm && sscanf(tm, "%f:%f", &tx, &ty) == 2; if (test) { mx = (int)(tx * (float)ww); my = (int)(ty * (float)wh); }
     const float px = (float)mx * dw / (ww ? ww : 1), py = (float)my * dh / (wh ? wh : 1);
     *nx = (px - gun_r.x) / gun_r.w; *ny = (py - gun_r.y) / gun_r.h;
     /* an absolute-mouse gun (Sinden, Gun4IR, OpenFIRE, Reaper, AimTrak) aimed OFF the screen reports the pointer clamped at the screen edge
      * (or a corner): the window's outermost pixel row/column is "off-screen", which is how those guns reload */
     const bool edge = mx <= 0 || my <= 0 || mx >= ww - 1 || my >= wh - 1;
-    *inside = !edge && *nx >= 0 && *nx <= 1 && *ny >= 0 && *ny <= 1 && (SDL_GetWindowFlags(win) & SDL_WINDOW_MOUSE_FOCUS);
+    *inside = !edge && *nx >= -ss22_host_side() && *nx <= 1 + ss22_host_side() && *ny >= 0 && *ny <= 1 && (test || (SDL_GetWindowFlags(win) & SDL_WINDOW_MOUSE_FOCUS));
     return true;
 }
 

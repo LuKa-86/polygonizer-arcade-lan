@@ -85,6 +85,7 @@ static bool  g_music_disabled; /* PROPCYCL_NO_MUSIC -- see audio_hle_init */
  * chip and the one-shot voices are summed and before the clamp, so it
  * attenuates everything the cabinet would emit and cannot change the
  * relative balance the sound driver decided on. */
+#include "eng_level.h"
 static float g_volume = 1.0f;
 
 static bool  g_gameplay_rec;   /* PROPCYCL_GAMEPLAY_REC -- A/B the old loop */
@@ -392,7 +393,8 @@ static void mix_frames(int16_t *dst, int frames, int rate, bool live)
     chip_mix(acc, frames, rate, live);
 
     {
-        float g = g_volume;
+        static float lv; if (!lv) lv = (float)eng_level();
+        float g = g_volume * lv;
         for (int i = 0; i < frames * 2; i++) {
             int32_t v = (int32_t)(acc[i] * g);
             if (v > 32767) v = 32767; else if (v < -32768) v = -32768;

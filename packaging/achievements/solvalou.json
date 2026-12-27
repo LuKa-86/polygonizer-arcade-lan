@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "game": "solvalou",
+  "source": "events",
+  "versions": ">=0.19.0",
+  "achievements": [
+    {"id": 1, "title": "Solvalou, Launch!", "description": "Start a mission", "points": 5, "type": "progression", "event": "game_start"},
+    {"id": 2, "title": "Blaster Pilot", "description": "Score 20,000", "points": 10, "event": "score_20000"},
+    {"id": 3, "title": "Zapper Ace", "description": "Score 50,000", "points": 25, "event": "score_50000"},
+    {"id": 4, "title": "Xevious Resistance Hero", "description": "Score 100,000", "points": 50, "event": "score_100000"},
+    {"id": 5, "title": "One Ship Is Enough", "description": "Score 75,000 without a continue", "points": 50, "event": "one_credit_75000"}
+  ]
+}

@@ -361,8 +361,15 @@ static bool ffb_device(void)
             const bool capable = eng_ffb_capable(raws[i].js);
             if (pass == 0 ? i == first : pass == 1 ? i != first && capable : i != first && !capable) cand[n++] = raws[i].js;
         }
+    if (first < 0) n = eng_ffb_wheels(cand, MAX_DEV);
     return eng_ffb_device_from(cand, n);
 }
+
+/* THE CENTRING SPRING (FFB on games whose board sends no motor force: Cyber Cycles, Aqua Jet, Race On!...): the wheel is pulled back to the middle, harder the
+ * further it is turned. OFF until the player gives it a strength on the Controls page: not tried on a real wheel. The sign is eng_ffb_force_f's: positive pushes toward
+ * the lower side, as Ridge Racer's own (ridgerac/src/rg_game.c). A wheel only, never a pad's rumble. */
+static bool steers(void);
+static bool spring(void) { return game && !game->wheel_motor && !game->kick_wheel && !game->light_gun && steers(); }
 
 static void ffb_apply(void)
 {
@@ -521,7 +528,9 @@ static void axis_label(int kind, char *v, size_t vn)
 }
 
 static int nsw(void) { return (game->test_bit ? 1 : 0) + (game->service_bit ? 1 : 0); }
-static int nffb0(void) { return game->wheel_motor ? (game->torque.addr ? 4 : 2) : game->kick_wheel ? 1 : 0; }   /* motor: Force feedback, FFB direction[, FFB centering, FFB road effects]; kick only: Force feedback */
+/* the shared wheel steers this game (a Bank / Handlebar / Steer action is a wheel axis) */
+static bool steers(void) { for (int a = 0; a < game->n; a++) if (game->actions[a].axis == SS22_AX_WHEEL_LEFT || game->actions[a].axis == SS22_AX_WHEEL_RIGHT) return true; return false; }
+static int nffb0(void) { return game->wheel_motor ? (game->torque.addr ? 4 : 2) : game->kick_wheel ? 1 : spring() ? 2 : 0; }   /* motor: Force feedback, FFB direction[, FFB centering, FFB road effects]; kick only: Force feedback */
 static int nffb(void) { return nffb0() + (game->wheel_motor ? 1 : 0); }   /* + FFB keep-alive restart (GitHub #73); "FFB log" (a developer's) not shown: ffb_log=1 in the cfg still works */
 static int gun_flash_on = 1;                                     /* light-gun games: draw the shot flash (gun_flash in the cfg; ss22_gl.c hides it when 0) */
 static int ngun(void) { return game->trackball ? 13 : game->light_gun ? 5 : game->kick_wheel ? 1 : 0; }   /* Gun shot flash, Gun border, Pad aim speed, Pad aim deadzone, Pad rumble on recoil -- or (kick_wheel: Pad rumble on recoil) -- or Trackball sensitivity, orientation, keys/pad steering, keys/pad smoothing, pad+keys invert x/y, mouse invert x/y, swap stick axes, stick layout, stick deadzone, stick curve */
@@ -603,7 +612,7 @@ static void pg_text(int r, char *l, size_t ln, char *v, size_t vn)
     r -= nsw();
     if (r == 0 && nffb()) {
         snprintf(l, ln, "Force feedback");
-        if (ffb_strength) snprintf(v, vn, "%d%%%s", ffb_strength, ffb_device() ? "" : "  (controller rumble)");
+        if (ffb_strength) snprintf(v, vn, "%d%%%s", ffb_strength, ffb_device() ? "" : spring() ? "  (needs a force-feedback wheel)" : "  (controller rumble)");
         else snprintf(v, vn, "OFF");
         return;
     }
@@ -794,6 +803,7 @@ static void pg_notes(void (*line)(const char *fmt, ...))
     line("Select an action, then press a key/button or move its control.");
     line("Esc cancels. Wheel left/right share one axis binding.");
     line("Pedal direction is learned automatically and saved.");
+    if (spring()) line("Force feedback: a pull back to the middle, on a force-feedback wheel.");
     if (game->wheel_motor) line("Force feedback: the cabinet's wheel motor, on the bound steering wheel.");
     if (game->kick_wheel) line("Force feedback: the cannon's kick in the handle, on the bound wheel (and pad rumble).");
     if (game->tank) line("Two sticks (the rows at the bottom): both forward / back drive, one against the other turns. Two joysticks of one model are told apart (#2).");
@@ -840,8 +850,8 @@ void ss22_input_init(const ss22_input_game *g)
     pad_rumble = eng_cfg_int("out_rumble", 1) != 0;              /* Pad rumble on recoil (SS22_RUMBLE=0 in ss22_out.c still forces it off) */
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER);
-    if (g->wheel_motor || g->kick_wheel) {
-        ffb_strength = eng_cfg_int("ffb_strength", 100);
+    if (g->wheel_motor || g->kick_wheel || spring()) {
+        ffb_strength = eng_cfg_int("ffb_strength", spring() ? 0 : 100);
         if (ffb_strength < 0) ffb_strength = 0;
         if (ffb_strength > 100) ffb_strength = 100;
         ffb_invert = eng_cfg_int("ffb_invert", 0) != 0;
@@ -1076,6 +1086,8 @@ static bool raw_pedal_value(raw_axis_bind *b, pedal_cal *cal, int *out)
 /* ---- the light gun: where it points, from the mouse, the right stick or the arrow keys ------------------------------------------ */
 #include "ss22_board.h"
 #include "ss22_host.h"
+float ss22_host_side(void);                                  /* light guns: the widescreen sides too (engine/ss22_host.c) */
+static float clamp_side(float v) { const float s = ss22_host_side(); return v < -s ? -s : v > 1 + s ? 1 + s : v; }
 static float aim_x = 0.5f, aim_y = 0.5f;
 static bool  aim_on;                                    /* the crosshair is on the picture */
 static int   aim_src;                                   /* 0 none yet, 1 mouse, 2 stick / keys */
@@ -1109,16 +1121,16 @@ static void aim_update(const uint8_t *k)
     if (k[SDL_SCANCODE_UP])    dy -= 1; if (k[SDL_SCANCODE_DOWN])  dy += 1;
     if (dx > 1) dx = 1; if (dx < -1) dx = -1; if (dy > 1) dy = 1; if (dy < -1) dy = -1;   /* two sticks (or a stick and a key) do not aim twice as fast */
     if (dx != 0 || dy != 0) {
-        if (aim_src == 1 && have) { aim_x = clamp01(px); aim_y = clamp01(py); }   /* start from where the mouse was */
+        if (aim_src == 1 && have) { aim_x = clamp_side(px); aim_y = clamp01(py); }   /* start from where the mouse was */
         aim_src = 2; aim_on = true;
-        aim_x = clamp01(aim_x + dx * 0.018f * aim_speed / 100.0f); aim_y = clamp01(aim_y + dy * 0.024f * aim_speed / 100.0f);
+        aim_x = clamp_side(aim_x + dx * 0.018f * aim_speed / 100.0f); aim_y = clamp01(aim_y + dy * 0.024f * aim_speed / 100.0f);
     } else if (aim_src == 1) {
         aim_on = have && inside;                        /* the pointer left the picture: the gun is off-screen (a reload shot) */
-        if (have) { aim_x = clamp01(px); aim_y = clamp01(py); }
+        if (have) { aim_x = clamp_side(px); aim_y = clamp01(py); }
     } else if (aim_src == 0) aim_on = false;
     if ((mb_now & SDL_BUTTON_X1MASK) || k[SDL_SCANCODE_R]) aim_on = false;     /* an "aim off-screen" button / key (a reload without moving the gun) */
     g_ss22_gun_off = !aim_on;
-    g_ss22_gun_x = (uint16_t)(68 + aim_x * 626);        /* the cabinet's port ranges (engine/ss22_board.h) */
+    g_ss22_gun_x = (uint16_t)(int)(68 + aim_x * 626);        /* the cabinet's port ranges (engine/ss22_board.h) */
     g_ss22_gun_y = (uint16_t)(43 + aim_y * 241);
     { static int dbg = -1, n; if (dbg < 0) dbg = getenv("SS22_AIMDBG") != NULL;       /* SS22_AIMDBG=1: the aim, once a second */
       if (dbg && ++n % 60 == 0) fprintf(stderr, "[AIM] src %d on %d  norm %.3f,%.3f  port %u,%u  buttons 0x%X\n", aim_src, aim_on, aim_x, aim_y, g_ss22_gun_x, g_ss22_gun_y, SDL_GetMouseState(NULL, NULL)); } 
@@ -1215,6 +1227,13 @@ static void tb_update(const uint8_t *k)
 static uint16_t swallow;                 /* buttons held since the menu closed: masked until released */
 static bool swallow_arm;
 
+static void spring_frame(void)
+{
+    static bool pulling; const int c = (game->wheel_min + game->wheel_max) / 2, half = game->wheel_max - c;
+    if (!spring() || half <= 0 || (!ffb_strength && !pulling) || !ffb_device()) return;
+    pulling = ffb_strength > 0;
+    eng_ffb_force_f(0.7 * ((int)wheel - c) / half, ffb_strength, joy_steer.invert != ffb_invert);
+}
 void ss22_input_update(void)
 {
     const uint8_t *k = SDL_GetKeyboardState(NULL);
@@ -1358,6 +1377,7 @@ void ss22_input_update(void)
           fprintf(stderr, "[INPUT] buttons %04X wheel %03X pedal %03X %03X\n", p, wheel, pedal[0], pedal[1]);
           lp = p; lw = wheel; l0 = pedal[0]; l1 = pedal[1];
       } }
+    spring_frame();
     game->send(p, wheel, pedal[0], pedal[1]);
 }
 
@@ -1368,6 +1388,7 @@ void ss22_input_neutral(void)
     const unsigned centre = (unsigned)((game->wheel_min + game->wheel_max) / 2);
     wheel = centre; pedal[0] = pedal[1] = 0;
     tank_lev[0] = tank_lev[1] = 0; tank_keyed[0] = tank_keyed[1] = false;
+    if (spring() && ffb_strength && ffb_device()) eng_ffb_force_f(0.0, ffb_strength, false);
     force = 0; ffb_apply();                                  /* the next byte from the game restores the force */
     if (kick_left > 0) {                                     /* a kick cut short: the frames that would end it do not run while paused or in the menu */
         kick_left = 0;

@@ -77,8 +77,10 @@ static const eng_rom_t rg_roms[] = {
  * machine holds now (the EEPROM's, which players lower).
  * Each event fires once a race; the list (packaging/achievements/ridgerac.json) maps them to achievements. */
 #include "rr_achieve.h"
+#include "../../engine/eng_practice.h"
 static void rg_achieve(void)
 {
+    eng_hold(0, 0x100099A9, 1, 7, rr_read, rr_write);   /* practice: the clock (BCD seconds: 60 to 59 is 7) stands still */
     static const rr_ach_ridge_t at = { .course = 0x100008F5, .position = 0x100099A3, .checkpoints = 0x100099A8, .countdown = 0x100099A9, .laps = 0x100099DA, .speed = 0x10009000 };
     rr_ach_ridge(&at);
 }

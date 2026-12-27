@@ -865,6 +865,24 @@ void tex_bake_set_sharp_shader(int on)
     g_sharp_shader = on;
     if (atlas_on() && (g_bake_filtered == 2 || g_bake_filtered == 4) && ap_n) { atlas_drop_all(); if (ap_n < atlas_maxp) atlas_page_init(ap_n++); }
 }
+/* REDRAWN TEXTURES (launcher, Picture and sound for all games: $POLY_TEX2X=1; off = the board's own texels): a quad baked one-to-one is drawn at twice
+ * its size by the Scale2x rule: a corner of a texel takes its two neighbours' colour where those two are alike, so stairs become slopes. */
+static int tex_2x(void) { static int on = -1; if (on < 0) { const char *e = getenv("POLY_TEX2X"); on = e && *e == '1'; } return on; }
+static void scale2x(uint8_t *org, long st, int w, int h)      /* w x h texels at org, in place, to 2w x 2h */
+{
+    static uint32_t in[257 * 257];
+    for (int y = 0; y < h; y++) memcpy(in + (size_t)y * w, org + (size_t)y * st, (size_t)w * 4);
+    for (int y = 0; y < h; y++) {
+        const uint32_t *s = in + (size_t)y * w, *a = y ? s - w : s, *d = y < h - 1 ? s + w : s;
+        uint8_t *o0 = org + (size_t)(2 * y) * st, *o1 = o0 + st;
+        for (int x = 0; x < w; x++) {
+            const uint32_t p = s[x], A = a[x], D = d[x], C = s[x ? x - 1 : x], B = s[x < w - 1 ? x + 1 : x];
+            const uint32_t q0[2] = { C == A && C != D && A != B ? A : p, A == B && A != C && B != D ? B : p };
+            const uint32_t q1[2] = { D == C && D != B && C != A ? C : p, B == D && B != A && D != C ? D : p };
+            memcpy(o0 + x * 8, q0, 8); memcpy(o1 + x * 8, q1, 8);
+        }
+    }
+}
 static int tier_max(void) { return g_bake_filtered >= 3 && atlas_on() ? 2048 : 1024; }
 static int tier_of(int req) { return req > 1024 && tier_max() >= 2048 ? 2048 : req > 512 ? 1024 : req > 256 ? 512 : 256; }
 void tex_bake_set_filtered(int on)
@@ -1204,14 +1222,14 @@ static GLuint bake_impl(int min_u, int min_v, int range_u, int range_v,
      *  - SHARP BILINEAR, a quad baked one-to-one (step 1, up to 257 x 257 texels or a strip as long as 1025): every texel is baked as a 2 x 2 block. The bilinear
      *    filter then mixes two texels only across HALF a texel at their border: texels stay solid, their edges smooth. */
     int up = 1, ng = 0;
-    if (g_bake_filtered && atlas_on() && !atlas_mips()) {
-        if (step_u > 1 || step_v > 1) { ng = 1; moff = 1; aw = bw + 1; ah = bh + 1; }
-        else if (g_bake_filtered == 2 && !g_sharp_shader && bw <= 1025 && bh <= 1025 && bw * bh <= 257 * 257) { up = 2; aw = 2 * bw; ah = 2 * bh; }   /* (a long strip too: the road) */
+    if ((g_bake_filtered || tex_2x()) && atlas_on() && !atlas_mips()) {
+        if (step_u > 1 || step_v > 1) { if (g_bake_filtered) { ng = 1; moff = 1; aw = bw + 1; ah = bh + 1; } }
+        else if (((g_bake_filtered == 2 && !g_sharp_shader) || tex_2x()) && bw <= 1025 && bh <= 1025 && bw * bh <= 257 * 257) { up = 2; aw = 2 * bw; ah = 2 * bh; }   /* (a long strip too: the road) */
     }
     /* SHARP TRILINEAR (mode 4, the mip layout): a quad baked one-to-one (up to 257 x 257 texels, or a strip as long as 1025) is baked as 2 x 2 blocks, the block in the middle
      * of its margin as ever. Level 0 is then the sharp magnification (two texels mix only across half a texel), and level 1 is exactly
      * the texture at its own size: where a texel is one pixel or smaller the GPU's level choice lands on the plain trilinear mips. */
-    if (g_bake_filtered == 4 && !g_sharp_shader && atlas_mips() && step_u == 1 && step_v == 1 && bw <= 1025 && bh <= 1025 && bw * bh <= 257 * 257) {   /* (a long strip too: the road) */
+    if (((g_bake_filtered == 4 && !g_sharp_shader) || tex_2x()) && atlas_mips() && step_u == 1 && step_v == 1 && bw <= 1025 && bh <= 1025 && bw * bh <= 257 * 257) {   /* (a long strip too: the road) */
         up = 2;
         aw = (2 * bw + 2 * moff + TEX_MIPM - 1) & ~(TEX_MIPM - 1);
         ah = (2 * bh + 2 * moff + TEX_MIPM - 1) & ~(TEX_MIPM - 1);
@@ -1366,7 +1384,8 @@ static GLuint bake_impl(int min_u, int min_v, int range_u, int range_v,
             org = apages[slot_page].shadow + ((size_t)slot_y * ATLAS_DIM + slot_x) * 4;   /* (the guard is the slot's own first row / column) */                                   /* the near guard: column 0 <- column 1, then row 0 <- row 1 (corner included) */
             for (int py = 1; py < ah; py++) memcpy(org + (size_t)py * st, org + (size_t)py * st + 4, 4);
             memcpy(org, org + st, (size_t)aw * 4);
-        } else {                                    /* 2 x 2 blocks, backwards: a block is never written over a texel still to be read */
+        } else if (tex_2x()) scale2x(org, st, bw, bh);
+        else {                                    /* 2 x 2 blocks, backwards: a block is never written over a texel still to be read */
             for (int py = bh - 1; py >= 0; py--) {
                 const uint8_t *srow = org + (size_t)py * st;
                 uint8_t *d0 = org + (size_t)(2 * py) * st, *d1 = d0 + st;

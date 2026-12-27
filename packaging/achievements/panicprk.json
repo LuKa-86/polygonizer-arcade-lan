@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "game": "panicprk",
+  "source": "events",
+  "versions": ">=0.19.0",
+  "achievements": [
+    {"id": 1, "title": "Enter the Park", "description": "Start a game", "points": 5, "type": "progression", "event": "game_start"},
+    {"id": 2, "title": "Don't Panic", "description": "Clear a stage", "points": 10, "type": "progression", "event": "stage_clear"},
+    {"id": 3, "title": "Level Clear", "description": "Clear the last stage of a game", "points": 25, "type": "progression", "event": "last_stage"},
+    {"id": 4, "title": "Keeping Calm", "description": "Clear three stages in one game", "points": 25, "event": "three_clear"},
+    {"id": 5, "title": "Panic King", "description": "Clear all five stages in one game", "points": 50, "event": "all_clear"}
+  ]
+}

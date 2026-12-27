@@ -630,6 +630,7 @@ static void wheel_motor(bool hold)
             const bool bound = rr_input_axis_device(&g_joy_steer, js), capable = eng_ffb_capable(js);
             if (pass == 0 ? bound : pass == 1 ? !bound && capable : !bound && !capable) cand[n++] = js;
         }
+    if (g_cfg_ffb_strength > 0 && g_joy_steer.axis < 0) n = eng_ffb_wheels(cand, MAX_DEV);
     ffb_wheel = eng_ffb_device_from(cand, n);
     if (ffb_wheel && g_rr_game->ffb_synth)            /* no motor on this cabinet: the game table builds the force (rr_game.h) */
         eng_ffb_force_f(hold ? 0.0 : g_rr_game->ffb_synth(), g_cfg_ffb_strength, g_joy_steer.invert != (g_cfg_ffb_invert != 0));

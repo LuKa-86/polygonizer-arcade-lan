@@ -34,6 +34,7 @@
 #include "../engine/eng_modeguard.h"
 #include "../third_party/nuklear.h"
 #include "../third_party/nuklear_sdl_gl2.h"
+#include "../engine/eng_nk_click.h"                    /* quick clicks and touchscreen taps */
 #include "../engine/eng_ui_size.h"
 static int menu_new = 1;                                /* Display > Menu style (src/ui_menu_new.h) */
 static int menu_size;                                   /* Display > Menu size (engine/eng_ui_size.h): 0 automatic */
@@ -488,7 +489,7 @@ void ui_toggle(void) {
     SDL_SetRelativeMouseMode(SDL_FALSE);
 }
 
-void ui_input_begin(void) { mode_guard(); if (ctx) nk_input_begin(ctx); }
+void ui_input_begin(void) { mode_guard(); if (ctx) { nk_input_begin(ctx); nkc_begin(); } }
 void ui_input_end(void)   { if (ctx) nk_input_end(ctx); }
 
 bool ui_handle_event(SDL_Event *e) {
@@ -502,7 +503,7 @@ bool ui_handle_event(SDL_Event *e) {
     }
     if (!menu_open) return false;
     if (pc_new() && pc_event(e)) return true;
-    nk_sdl_handle_event(e);
+    nkc_event(e);
     return true;                 /* menu open: the game does not see input */
 }
 
@@ -536,7 +537,7 @@ bool ui_restart_requested(void) { return restart_req; }
 static char hint_text[96]; static int hint_left;
 void ui_set_hint(const char *text, int frames) { snprintf(hint_text, sizeof hint_text, "%s", text ? text : ""); hint_left = frames; }
 /* save states' hint line and their after-load (the picture's caches were built from the old state): engine/eng_savestate.c's hooks */
-static void pc_after_load(void) { void tex_bake_drop_all(void), fog_invalidate(void); tex_bake_drop_all(); fog_invalidate(); }
+static void pc_after_load(void) { void tex_bake_drop_all(void), fog_invalidate(void), pc_ach_loaded(void); tex_bake_drop_all(); fog_invalidate(); pc_ach_loaded(); }
 static void __attribute__((constructor)) pc_ss_hooks(void)
 {
     extern void (*eng_ss_hint)(const char *, int), (*eng_ss_after_load)(void);

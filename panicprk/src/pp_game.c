@@ -320,3 +320,17 @@ const s23_game_t s23_game = {
     .ccrl = "pnp1ccrl.7f", .ccrh = "pnp1ccrh.7e", .ccrl_half = 1, .cg = { "pnp1cgll.4m", "pnp1cglm.5k", "pnp1cgum.4j", "pnp1cguu.5f" },
     .wave = { "pnp1wavel.2c", "pnp1waveh.2a" },
 };
+
+/* RECOMP ACHIEVEMENTS (docs/achievements-checklist.md; the list: packaging/achievements/panicprk.json) */
+#include "s23_ach.h"
+static void ach_frame(void)   /* a game of five stages: 0x26D97A the stage (0 none, 1..5), 0x26D9AA how many are cleared */
+{
+    static int was, done; const int st = (int)s23_a16(0x26D97A), n = (int)s23_a16(0x26D9AA);
+    if (st == 1 && was != 1) { done = 0; rl_ach_event("game_start"); rl_ach_presence("In the park"); }
+    if (st == 0 && was) rl_ach_presence("At the gate");
+    if (st >= 1 && st <= 5 && n > done && n <= 5) {
+        rl_ach_event("stage_clear"); if (st == 5) rl_ach_event("last_stage"); if (n >= 3 && done < 3) rl_ach_event("three_clear"); if (n == 5) rl_ach_event("all_clear");
+    }
+    done = n; was = st;
+}
+const s23_ach_t s23_ach = { "panicprk", ach_frame };

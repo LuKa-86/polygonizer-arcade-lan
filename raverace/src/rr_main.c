@@ -72,6 +72,7 @@ static bool gl_ok;                             /* a GL context and the video ROM
 #include "win_gpu.h"          /* Windows: run on the discrete GPU of a two-GPU laptop (Optimus / PowerXpress) */
 #include "rl_achievements.h"  /* Recomp Achievements (third_party/rl_achievements): a game with rr_game_t.achieve reports to RecompLauncher */
 #include "../../engine/eng_poke.h"
+#include "../../engine/eng_practice.h"
 static bool ach_on;           /* started by RecompLauncher (RL_SESSION, or RL_ACH_TEST), this game has achievements, not a replay, not a second cabinet */
 static FILE *perflog;                         /* RR_PERFLOG=<file>: one line per frame -- see the perf block */
 static double perflog_texels;
@@ -335,7 +336,8 @@ void rr_tick(void)
     if (serial_acc >= 60 * SLICES) { serial_acc -= 60 * SLICES; rr_dsp_serial(); }
     if (++slice % SLICES) return;
     frame++;
-    if (ach_on) { g_rr_game->achieve(); rl_ach_frame(); }
+    if (g_rr_game->achieve) g_rr_game->achieve();                         /* (its events go nowhere while ach_on is off; it lights the leader lamp too) */
+    if (ach_on) rl_ach_frame();
     link_host_frame(frame, !windowed);
     { extern uint32_t rr_idle_addr, rr_idle_reads; static int on = -1;   /* RR_IDLE=<addr>: the vblank-flag reads of each frame (how much spare time) */
       if (on < 0) { const char *e = getenv("RR_IDLE"); on = e != NULL; if (e) rr_idle_addr = (uint32_t)strtoul(e, NULL, 0); }
@@ -685,7 +687,7 @@ int main(int argc, char **argv)
         char prev[64]; snprintf(last_rec, sizeof last_rec, "%s_last.rec", pre); snprintf(prev, sizeof prev, "%s_prev.rec", pre);   /* our fork: a linked copy its own (rr_cab2_last.rec) */
         remove(prev); rename(last_rec, prev); rec_path = last_rec;
     }
-    if (g_rr_game->achieve && (!rep_path || getenv("RL_ACH_TEST")) && cab <= 1) {   /* a replay would unlock again what a player already earned (the library's Test Mode may); linked, the first cabinet reports */
+    if (g_rr_game->achieve && !eng_practice_on() && (!rep_path || getenv("RL_ACH_TEST")) && cab <= 1) {   /* a replay would unlock again what a player already earned (the library's Test Mode may); linked, the first cabinet reports */
         rl_ach_set_info(g_rr_game->ach_id, POLYGONIZER_VERSION_STR);
         ach_on = rl_ach_init("", NULL, NULL) != 0 || getenv("RL_ACH_TEST");   /* "": events only, no console memory */
     }

@@ -225,7 +225,19 @@ static void al_entry(void)
  * the HUD's letters and digits). */
 static const int fx_tiles[][2] = { { 2800, 2847 } };
 
+/* RECOMP ACHIEVEMENTS (found 2026-12-26; docs/achievements-checklist.md): 0xE000A6 is 1 on the slope (0 in the demo), 0xE00410 1 from the finish line on, 0xE00140 1 when
+ * the time is up, 0xE076DC the position on the screen (0 before a race) */
+#include "eng_achieve.h"
+#include "../../engine/eng_practice.h"
+static void al_achieve(void)
+{
+    eng_hold(0, 0xE0013C, 2, 1, rr_read, rr_write);   /* practice: the clock stands still */
+    const int pos = (int)rr_read(0xE076DC, 2);
+    eng_ach_race(rr_read(0xE000A6, 1) == 1 && pos ? ENG_ACH_RACING : (rr_read(0xE00410, 2) & 0xFF) == 1 ? ENG_ACH_FINISHED : ENG_ACH_NONE, pos, "On the slopes");
+}
+/* end of achievements */
 static ss22_game game = {
+    .ach_id = "alpiner", .achieve = al_achieve,
     .name = "Alpine Racer", .tag = "AL", .lname = "al", .logname = "alpiner.log", .zip = "alpinerd.zip",
     .board = &al_board,
     .dsp = { { {"ar1ptrl0.18k", "ar1ptrl1.16k", "ar1ptrl2.15k", "ar1ptrl3.14k"},

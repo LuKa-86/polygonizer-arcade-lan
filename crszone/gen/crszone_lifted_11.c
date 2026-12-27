@@ -33671,11 +33671,11 @@ A_800AED04: RR_INS(0x800AED04U); /* lbu a2,0xb(v0) */
   P_800AED04_4: RS8(0x30, (u6400 & 0xFFULL));
   A_END_800AED04: ;
 A_800AED08: RR_INS(0x800AED08U); /* andi a1,v1,0x3ff */
-  P_800AED08_0: RS8(0x28, RG8(0x18) & 0x3FFULL);
+  P_800AED08_0: RS8(0x28, RG8(0x18) & 0x3FFULL); if (RG8(0x28) > 952) RS8(0x28, RG8(0x28) - 1024); /* OUR FORK, by hand: the widescreen left side gives a gun X below 0 (down to -63; the right side stops at 944), cut to 10 bits it was off the right edge: no hit */
   A_END_800AED08: ;
 A_800AED0C: RR_INS(0x800AED0CU); /* slti v0,a1,0x2 */
   P_800AED0C_0: ub600 = ((SX8(RG8(0x28)) < SX8(0x2ULL))) & 0xFFULL;
-  P_800AED0C_1: RS8(0x10, (ub600 & 0xFFULL));
+  P_800AED0C_1: RS8(0x10, 0ULL); (void)ub600; /* OUR FORK, by hand: X 0 and 1 are on the picture in widescreen; a shot off the screen has Y 0 too, tested next */
   A_END_800AED0C: ;
 A_800AED10: RR_INS(0x800AED10U); /* sw a1,0x10(sp) */
   P_800AED10_0: u200 = (RG8(0xE8) + 0x10ULL) & 0xFFFFFFFFFFFFFFFFULL;
@@ -47081,11 +47081,11 @@ A_800B11B0: RR_INS(0x800B11B0U); /* lbu a1,0xb(v0) */
   P_800B11B0_4: RS8(0x28, (u6400 & 0xFFULL));
   A_END_800B11B0: ;
 A_800B11B4: RR_INS(0x800B11B4U); /* andi a0,v1,0x3ff */
-  P_800B11B4_0: RS8(0x20, RG8(0x18) & 0x3FFULL);
+  P_800B11B4_0: RS8(0x20, RG8(0x18) & 0x3FFULL); if (RG8(0x20) > 952) RS8(0x20, RG8(0x20) - 1024); /* OUR FORK, by hand: the widescreen left side gives a gun X below 0 (down to -63; the right side stops at 944), cut to 10 bits it was off the right edge: no hit */
   A_END_800B11B4: ;
 A_800B11B8: RR_INS(0x800B11B8U); /* slti v0,a0,0x2 */
   P_800B11B8_0: ub600 = ((SX8(RG8(0x20)) < SX8(0x2ULL))) & 0xFFULL;
-  P_800B11B8_1: RS8(0x10, (ub600 & 0xFFULL));
+  P_800B11B8_1: RS8(0x10, 0ULL); (void)ub600; /* OUR FORK, by hand: X 0 and 1 are on the picture in widescreen; a shot off the screen has Y 0 too, tested next */
   A_END_800B11B8: ;
 A_800B11BC: RR_INS(0x800B11BCU); /* sw a0,0x10(sp) */
   P_800B11BC_0: u200 = (RG8(0xE8) + 0x10ULL) & 0xFFFFFFFFFFFFFFFFULL;

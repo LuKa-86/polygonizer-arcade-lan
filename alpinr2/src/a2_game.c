@@ -180,8 +180,10 @@ static const int fx_tiles[][2] = { { 1, 1 }, { 8, 303 } };
  * up; 0xE18952 the position on the screen (0xE188F4, the same number until someone is overtaken, is how many skiers there are). The demo skis with
  * 2 as well, so a race counts only after the select screens (0xE188F0 = 4 the skier, 6 the mode, 8 the course; the demo goes straight to 10) */
 #include "eng_achieve.h"
+#include "../../engine/eng_practice.h"
 static void a2_achieve(void)
 {
+    eng_hold(0, 0xE18900, 2, 1, rr_read, rr_write);   /* practice: the clock stands still */
     static bool player;
     const uint32_t s = rr_read(0xE188F2, 2), scr = rr_read(0xE188F0, 2);
     if (scr == 4 || scr == 6 || scr == 8) player = true;

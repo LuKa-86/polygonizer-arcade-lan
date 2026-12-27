@@ -421,3 +421,8 @@ const s23_game_t s23_game = {
     .ccrl = "5gp1ccrl.7f", .ccrh = "5gp1ccrh.7e", .cg = { "5gp1cgll.4m", "5gp1cglm.4k", "5gp1cgum.4j", "5gp1cguu.4f" },
     .wave = { "5gp1wavel.2c", "5gp1waveh.2a" },
 };
+
+/* RECOMP ACHIEVEMENTS (docs/achievements-checklist.md; the list: packaging/achievements/500gp.json) */
+#include "s23_ach.h"
+static void ach_frame(void) { s23_hold(0, 0x14845A, 1); }   /* practice: the clock stands still */
+const s23_ach_t s23_ach = { "500gp", ach_frame };

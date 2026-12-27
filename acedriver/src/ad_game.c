@@ -64,6 +64,7 @@ static const uint16_t ad_hud_marks[][3] = { { 2, 2, 0x10D4 }, { 2, 28, 0x10CC },
  *   0x10001954  the race's time, frames     0x10001941  laps completed (-1 on the grid)     0x10003715  the position, 1 = first
  *   0x10001901  the class     0x10001842  the speed, km/h */
 #include "rr_achieve.h"
+#include "../../engine/eng_practice.h"
 static void ad_achieve(void)
 {
     const int expert = rr_read(0x10001901, 1) == 1;
@@ -74,6 +75,8 @@ static void ad_achieve(void)
         rl_ach_event("finish");
         if (rr_read(0x10003715, 1) == 1) { rl_ach_event("win"); rl_ach_event(expert ? "win_expert" : "win_beginner"); }
     }
+    if (ev & RR_ACH_RACING) eng_hold(0, 0x10001C00, 2, 1, rr_read, rr_write);   /* practice: the clock stands still. In the race only: the same count runs the start lights */
+    eng_leader(ev & RR_ACH_RACING, (int)rr_read(0x10003715, 1));
     if (r.select) rl_ach_presence("Choosing a class");
     else if (ev & RR_ACH_OVER) rl_ach_presence("Between races");
     if (ev & RR_ACH_RACING) rr_ach_speed((int16_t)rr_read(0x10001842, 2), 250, "speed_250");

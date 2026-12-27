@@ -99605,7 +99605,7 @@ A_93D2: RR_INS(0x93D2U); /* move.w #0x27f,D1w */
 A_93D6: RR_INS(0x93D6U); /* move.w D1w,(-0x45f2,A6) */
   P_93D6_0: u49b00 = (RG2(0x6)) & 0xFFFFULL;
   P_93D6_1: u10400 = (RG4(0x38) + 0xFFFFBA0EULL) & 0xFFFFFFFFULL;
-  P_93D6_2: u10500 = ((u49b00 & 0xFFFFULL)) & 0xFFFFULL;
+  P_93D6_2: { uint32_t tc_gun_side(uint32_t, uint32_t); u10500 = tc_gun_side((uint32_t)(u49b00 & 0xFFFFU), (uint32_t)(RG2(0x2) & 0xFFFFU)); }   /* OUR ONE CHANGE to this file (src/tc_game.c): widescreen's sides can be shot at */
   P_93D6_3: MWR2((uint32_t)(u10400 & 0xFFFFFFFFULL), (u10500 & 0xFFFFULL));
   P_93D6_4: RS1(0x44, (SX2((u49b00 & 0xFFFFULL)) < SX2(0x0ULL)));
   P_93D6_5: RS1(0x45, ((u49b00 & 0xFFFFULL) == 0x0ULL));

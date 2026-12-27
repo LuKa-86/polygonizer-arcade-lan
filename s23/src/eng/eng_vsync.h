@@ -35,6 +35,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <SDL2/SDL.h>
+#include "eng_full.h"                               /* full screen the graphics driver cannot take over */
 #include "eng_gl.h"                                 /* <GL/gl.h>, with <windows.h> first on Windows */
 
 #define ENG_FRAME_NS 16693000ull                    /* 1 / 59.906 Hz, 25.6 MHz / 814 / 525 */
@@ -132,6 +133,7 @@ static inline void eng_vsync_set_lock(eng_vsync *v, int fps)
 static inline void eng_vsync_init(eng_vsync *v, SDL_Window *win, const char *force)
 {
     memset(v, 0, sizeof *v);
+    eng_full_keep(win);
     SDL_DisplayMode dm;
     v->hz = SDL_GetCurrentDisplayMode(SDL_GetWindowDisplayIndex(win), &dm) == 0 ? dm.refresh_rate : 0;
     if (getenv("ENG_DISPLAY_HZ")) v->hz = atoi(getenv("ENG_DISPLAY_HZ"));   /* tests: what Auto would do on another display */
@@ -264,6 +266,7 @@ static inline void eng_vsync_log(eng_vsync *v)
 
 static inline void eng_vsync_after_frame(eng_vsync *v, SDL_Window *win)
 {
+    eng_full_keep(win);
     if (!v->lock) {                                  /* AUTO */
         if (v->shown) v->log_pics++;
         if (v->vsync) {

@@ -110,9 +110,24 @@ const s23_game_t s23_game = {
     .irq_prompt = 1,                              /* ~550 C450 DMA interrupts a frame: take each at once, as MAME */
     .ip = { [S23_SRC_RS232] = S23_IP(0), [S23_SRC_SUB] = S23_IP(1), [S23_SRC_C422] = S23_IP(1), [S23_SRC_VBLANK] = S23_IP(2),
             [S23_SRC_C361] = S23_IP(3), [S23_SRC_C451] = S23_IP(3), [S23_SRC_C450] = S23_IP(4), [S23_SRC_TIMER] = S23_IP(5) },
-    .boot_size = 0x800000, .rom_boot = rom_boot, .rom_sub = rom_sub, .rom_io = rom_io, .io_rom_size = 0x4000, .c417_status = 0x0000, .direct_off_bit = 1, .depth_default = 0, .gun_x0 = 0x040, .gun_xw = 0x33F - 0x040, .gun_y0 = 0x020, .gun_yh = 0x0FF - 0x020, .sub_p7 = 0x80, .io_6001_held = 0x08,
+    .boot_size = 0x800000, .rom_boot = rom_boot, .rom_sub = rom_sub, .rom_io = rom_io, .io_rom_size = 0x4000, .c417_status = 0x0000, .direct_off_bit = 1, .depth_default = 0, .no_hud_shift = 1 /* the only flat models out at the sides are the gun's red dot and its flash: moved, they left the shot (measured 2026-12-27; score, ammo and time are not models) */, .gun_x0 = 0x040, .gun_xw = 0x33F - 0x040, .gun_y0 = 0x020, .gun_yh = 0x0FF - 0x020, .sub_p7 = 0x80, .io_6001_held = 0x08,
     .data_rom = { { "csz1mtah.2j", "csz1mtal.2h" }, { "csz1mtbh.2m", "csz1mtbl.2f" } },
     .npt = 4, .pt_rom = { { "csz1pt0h.7a", "csz1pt0l.7c" }, { "csz1pt1h.5a", "csz1pt1l.5c" }, { "csz1pt2h.4a", "csz1pt2l.4c" }, { "csz1pt3h.3a", "csz1pt3l.3c" } },
     .ccrl = "csz1ccrl.7f", .ccrh = "csz1ccrh.7e", .cg = { "csz1cgll.4m", "csz1cglm.4k", "csz1cgum.4j", "csz1cguu.5f" },
     .wave = { "csz1wavel.2c", "csz1waveh.2a" },
 };
+
+/* RECOMP ACHIEVEMENTS (docs/achievements-checklist.md; the list: packaging/achievements/crszone.json) */
+#include "s23_ach.h"
+static void ach_frame(void)   /* 0x3BAB62 1 in a player's game (0 in the demo and after a game over; 0x3B8B40 is NOT cleared by one), 0x3BAB46 the section (1, 2 the opening, 3 on = play), 0x928854 the score */
+{
+    static int was, score[3]; const int on = s23_a16(0x3BAB62) == 1, sec = on ? (int)s23_a16(0x3BAB46) : 0, sc = (int)s23_a32(0x928854);
+    if (sec >= 3 && was < 3) { score[0] = score[1] = score[2] = 0; rl_ach_event("game_start"); rl_ach_presence("On the mission"); }
+    if (sec >= 3) {
+        if (was >= 3 && sec == was + 1) rl_ach_event("section_clear");
+        eng_ach_mark(&score[0], sc, 10000, "score_10000"); eng_ach_mark(&score[1], sc, 25000, "score_25000"); eng_ach_mark(&score[2], sc, 50000, "score_50000");
+    }
+    if (!on && was >= 3) rl_ach_presence("Between games");
+    was = sec;
+}
+const s23_ach_t s23_ach = { "crszone", ach_frame };

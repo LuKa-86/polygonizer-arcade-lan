@@ -37,6 +37,11 @@ int eng_hud_dx(double cx)
     return off < -ENG_HUD_DEADZONE ? -g_eng_hud_e : off > ENG_HUD_DEADZONE ? g_eng_hud_e : 0;
 }
 
+#define MAXWIN 16
+static struct { int32_t r[4]; int dx; } win[MAXWIN];
+static int nwin, hud_band = -1;
+static bool hud_zero_depth;
+
 /* ------------------------------------------------------------------------------------------------ text layer */
 #define CELL 4
 #define GW (ENG_SCREEN_W / CELL)
@@ -133,6 +138,9 @@ void eng_hud_text_scan(const uint8_t *occ)
         const int r = uf_find(parent, a);
         const int x0 = minx[r] * CELL, x1 = (maxx[r] + 1) * CELL;
         cell_cx[a] = (x1 - x0 > 400) ? ENG_SCREEN_W / 2 : (int16_t)((x0 + x1) / 2);      /* a banner across the screen stays */
+        for (int k = 0; k < nwin; k++)                                                    /* written on a window (Rave Racer's "namco" on its rear view mirror): it goes where that goes */
+            if (x0 >= win[k].r[0] - CELL && x1 <= win[k].r[1] + CELL && ylo[r] * CELL >= win[k].r[2] - CELL && (yhi[r] + 1) * CELL <= win[k].r[3] + CELL) {
+                cell_cx[a] = (int16_t)((win[k].r[0] + win[k].r[1]) / 2); break; }
         if (n_zones && cell_cx[a] != ENG_SCREEN_W / 2) {                                  /* the game's zones: outside all of them, it stays */
             const int y0 = ylo[r] * CELL, y1 = (yhi[r] + 1) * CELL;
             bool in = false;
@@ -181,10 +189,6 @@ void eng_hud_text_draw(void)
 }
 
 /* ------------------------------------------------------------------------------------------------ polygons */
-#define MAXWIN 16
-static struct { int32_t r[4]; int dx; } win[MAXWIN];
-static int nwin, hud_band = -1;
-static bool hud_zero_depth;
 
 void eng_hud_quads_scan(const geo_quad *buf, int n, int band, bool zero_depth)
 {

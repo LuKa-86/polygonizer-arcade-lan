@@ -151,3 +151,8 @@ const s23_game_t s23_game = {
                                                    * there, it took 300 frames longer */
     .analog_init = { 0x8000, 0x8000, 0x8000, 0x8000, 0x0200 },   /* MAME motoxgo: analog_input<4> = 0x200 (FREEZE/RELAY; below = BANK ERR) */
 };
+
+/* RECOMP ACHIEVEMENTS (docs/achievements-checklist.md; the list: packaging/achievements/motoxgo.json) */
+#include "s23_ach.h"
+static void ach_frame(void) { }
+const s23_ach_t s23_ach = { "motoxgo", ach_frame };

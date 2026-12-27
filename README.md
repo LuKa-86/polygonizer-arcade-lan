@@ -514,8 +514,20 @@ Each game's link settings are in `link.cfg` in its folder (Time Crisis II: `tc2_
 of `gunwars.cfg`); the game's **Network** page in its Esc menu edits them. The launcher's are in `launcher.cfg` beside it
 (`auto_start`, `auto_delay`, `if_closed`, `screen`, `test_modes`, `roms`, `all_...`).
 
-- **Graphics for all games** (launcher Settings): resolution, widescreen, frame rate, texture filter, effects filter and the size of
-  the menus, set once for every game. Each row starts as *Each game's own*, and the games' own settings files are never changed.
+- **Picture and sound for all games** (launcher Settings): resolution, widescreen, frame rate, texture filter, redrawn textures, effects
+  filter, screen type, side artwork, cabinet lights, the size of the menus, volume, the same loudness in every game, 5.1 speakers and the
+  time limit, set once for every game. Each row starts as *Each game's own*, and the games' own settings files are never changed.
+- **Side artwork**: your own picture goes in a `bezels` folder beside the launcher, as `all.png` or named as the game's folder
+  (`bezels/Rave Racer.png`), with a see-through middle. It is in each game's Screen page too, with **Photo mode**: the game stops, the
+  arrows move and zoom the picture, and Enter saves it in the game's `photos` folder.
+- **Light guns in widescreen**: in Time Crisis, Time Crisis II and Crisis Zone the wider sides of the picture can be aimed at and shot
+  like the rest of it (mouse, light gun or stick).
+- **Time limit off** (practice): the clock stands still in Rave Racer, the Ridge Racers, Ace Driver, Victory Lap, Cyber Cycles, Armadillo
+  Racing, Alpine Racer 1 and 2, Dirt Dash, Race On!, Downhill Bikers, Rapid River, 500 GP and Time Crisis II. Never in linked races.
+- **Controllers** (launcher Settings): set up a steering wheel step by step, test every button and axis, and forget a wheel again.
+- **Launcher look** (launcher Settings): colour themes, and your own box art in a `covers` folder (`covers/Rave Racer.png`).
+- **Tell me about new versions** (launcher Settings, off by default): asks GitHub once at start and shows a line when one is out. Nothing
+  is downloaded.
 - **ROMs folder** (launcher Settings, or drop a folder on the launcher): the folder with your MAME zips. The folders inside it are
   searched too. The games read the zips from there: nothing is copied or changed. They have to be `.zip`, not `.7z`. If a game
   lacks something, the launcher shows exactly which files are missing.

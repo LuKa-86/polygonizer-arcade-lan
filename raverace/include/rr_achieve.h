@@ -5,6 +5,7 @@
  * achievements are in packaging/achievements/<id>.json, how each address was found in docs/achievements-checklist.md. */
 #include <stdio.h>
 #include "rr_mem.h"
+#include "../../engine/eng_lamps.h"
 #include "rl_achievements.h"
 
 typedef struct {
@@ -54,6 +55,7 @@ static inline void rr_ach_ridge(const rr_ach_ridge_t *a)
     const uint8_t screen = (uint8_t)rr_read(0x10000807, 1), cp = (uint8_t)rr_read(a->checkpoints, 1), course = (uint8_t)rr_read(a->course, 1) & 3;   /* 1 the demo, 2 choosing, 3 playing */
     const int speed = (int16_t)rr_read(a->speed, 2);
     uint32_t total = 0; for (uint32_t k = 0; k < 3; k++) total += rr_ach_bcd_ms(rr_read(a->laps + 4 * k, 4));
+    eng_leader(screen == 3 && !done && course < 3, (int)rr_read(a->position, 1));
     if (screen != was_screen) {
         char line[64];
         if (screen == 3) { rl_ach_event("race_start"); snprintf(line, sizeof line, "Racing on %s", course_name[course]); }

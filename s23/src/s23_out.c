@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdint.h>
+#include "../../engine/eng_lamps.h"
 #include <pthread.h>
 #ifdef _WIN32
 #include <winsock2.h>
@@ -212,6 +213,7 @@ void s23_out_poll(uint16_t outs)
      * (GitHub #59: the recoil went off on the pedal alone) -- so its recoil is bit 0 AND the trigger held */
     static int prev_rec;
     extern uint16_t s23_inputs;
+    g_eng_lamps[ENG_LAMP_TOP] = !s23_game.controls && !s23_game.mounted_gun && (outs & 1) && (!s23_game.recoil_hold || (s23_inputs & 0x0010)) ? 0.55f : 0.0f;   /* Cabinet lights (engine/eng_frame.h): the gun going off */
     const int rec = (outs & 1) && (!s23_game.recoil_hold || (s23_inputs & 0x0010));
     if (!have_prev || rec != prev_rec) {
         pub("gun_recoil", rec);

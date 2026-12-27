@@ -405,3 +405,24 @@ const s23_game_t s23_game = {
     .ccrl = "dh1ccrl.7f", .ccrh = "dh1ccrh.7e", .cg = { "dh1cgll.4m", "dh1cglm.4k", "dh1cgum.4j", "dh1cguu.5f" },
     .wave = { "dh1wavel.2c", "dh1waveh.2a" },
 };
+
+/* RECOMP ACHIEVEMENTS (docs/achievements-checklist.md; the list: packaging/achievements/downhill.json) */
+#include "s23_ach.h"
+#include "../../engine/eng_lamps.h"
+static void ach_frame(void)   /* 0x34D87A the banner (1 the start, 4 time up, 5 over the line), 0x34D8BC the sections passed, 0x34D8E0 the four riders in race order (0 = the player) */
+{
+    if (eng_practice_on()) {                                 /* practice: the time left (0x34D8BA) is the limit (32 bits at 0x34D8D8) less the time ridden, so the limit moves on */
+        static uint32_t left; const uint32_t l = s23_a16(0x34D8BA), lim = s23_a32(0x34D8D8) + 1;
+        if (l && l + 1 == left) { s23_wr16(0x34D8D8, 2, lim >> 16); s23_wr16(0x34D8DA, 2, lim & 0xFFFF); } else left = l;
+    }
+    s23_hold(0, 0x34D8BA, 0);                                /* (step 0: holds nothing, shows it in a test) */
+    static int was, sec; const int b = (int)s23_a16(0x34D87A), s = (int)s23_a16(0x34D8BC); int pos = 1;
+    while (pos < 4 && s23_a16(0x34D8E0 + 2 * (pos - 1))) pos++;
+    if (b == 1 && was != 1) { sec = 0; rl_ach_event("race_start"); rl_ach_presence("Racing down the mountain"); }
+    eng_leader(b == 1, pos);
+    eng_ach_mark(&sec, s, 1, "checkpoint");
+    if (b == 5 && was != 5) { rl_ach_event("finish"); if (pos == 1) rl_ach_event("win"); }
+    if ((b == 4 || b == 5) && b != was) rl_ach_presence("Between races");
+    was = b;
+}
+const s23_ach_t s23_ach = { "downhill", ach_frame };

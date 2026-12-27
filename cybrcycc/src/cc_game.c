@@ -185,10 +185,13 @@ static const int fx_tiles[][2] = { { 333, 819 } };
 /* RECOMP ACHIEVEMENTS (found 2026-12-22; docs/achievements-checklist.md): 0xE11E50 is -1 in the countdown and 0 from the start; 0xE11E9E the race's
  * laps; 0xE11E74 how it ended, 1 the time, 2 the finish; 0xE11E42 the speedometer. The position is not known yet: no win */
 #include "eng_achieve.h"
+#include "../../engine/eng_practice.h"
 static void cc_achieve(void)
 {
+    eng_hold(0, 0xE11EB2, 4, -64, rr_read, rr_write);   /* practice: the clock stands still (it counts up to the limit) */
     const uint32_t end = rr_read(0xE11E74, 2); const bool on = rr_read(0xE11E9E, 2) && !rr_read(0xE11E50, 2);
     eng_ach_race(end == 2 ? ENG_ACH_FINISHED : end ? ENG_ACH_OVER : on ? ENG_ACH_RACING : ENG_ACH_NONE, 0, "Racing");
+    { const unsigned o = ss22_snd_outputs(); g_eng_lamps[ENG_LAMP_START] = (float)(o >> 1 & 1); g_eng_lamps[ENG_LAMP_TOP] = (float)(o >> 5 & 1) * 0.6f; }   /* its lamps blink in groups: outputs 1-4 and 5-8 */
     eng_ach_speed(on && !end ? (int)rr_read(0xE11E42, 2) : 0, 200, "speed_200");
 }
 static const ss22_game game = {

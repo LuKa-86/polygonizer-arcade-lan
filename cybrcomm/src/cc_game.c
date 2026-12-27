@@ -48,6 +48,20 @@ static const eng_rom_t cc_roms[] = {
     { "c74.bin", 0x4000, NULL, NULL },        /* the sound MCU BIOS: namcoc74.zip */
 };
 
+/* RECOMP ACHIEVEMENTS (docs/achievements-checklist.md; the list: packaging/achievements/cybrcomm.json). Work RAM, found 2026-12-26 by scripted games:
+ * 0x100001A8 what is on (1 a player's game, 6 choosing, 7 the demo's fights, 8 titles), 0x10001690 enemies destroyed (0xFFFF while choosing); three clear the first area. */
+#include "rl_achievements.h"
+#include "eng_achieve.h"
+#include "rr_mem.h"
+static void cc_achieve(void)
+{
+    static int playing, kills[2]; const int on = rr_read(0x100001A8, 2) == 1, k = (int16_t)rr_read(0x10001690, 2);
+    if (on && !playing) { rl_ach_event("game_start"); rl_ach_presence("In a fight"); }
+    if (on) { eng_ach_mark(&kills[0], k, 1, "destroy_1"); eng_ach_mark(&kills[1], k, 3, "destroy_3"); }
+    if (!on && playing) rl_ach_presence("Between games");
+    playing = on;
+}
+
 /* the Controls page in this game's words: the driving actions are the tank controls (rr_game_t.twin_stick), the shift buttons hit
  * INPUTS bits 0x0001 / 0x0002 = the gun trigger and the missile button (on both sticks of the cabinet) */
 static const char *const cc_labels[RR_ACT_N] = {
@@ -82,6 +96,7 @@ static const rr_game_t cc = {
     .keycus_off = 1, .keycus_val = 0x0185,            /* namcos22_keycus_r: NAMCOS22_CYBER_COMMANDO, offset 1 */
     .wide_screen_quads = 1,                           /* widescreen: the hit flash covers the whole picture (rr_gl.c) */
     .fx_tex = cc_fx_tex, .n_fx_tex = 1,               /* Display > Effects: the explosions (rr_gl.c fx_quad) */
+    .ach_id = "cybrcomm", .achieve = cc_achieve,
     .twin_stick = 1, .act_label = cc_labels, .bind_defaults = cc_binds, .nbind_defaults = (int)(sizeof cc_binds / sizeof cc_binds[0]),          /* handle_cybrcomm_io: four 8-bit stick ADCs x 0x10 at shared RAM 0x32..0x38 */
     .steer_add = 0, .gas_add = 0, .brake_add = 0,
     .inputs_idle = 0xFFFF,                            /* INPUT_PORTS_START(cybrcomm): every bit active-low, nothing pressed */

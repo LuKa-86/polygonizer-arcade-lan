@@ -32,6 +32,7 @@
 #include <tlhelp32.h>
 #include <shlobj.h>
 #include <iphlpapi.h>
+#include <winhttp.h>
 #define PS "\\"                           /* the path separator */
 #define EXE_SUFFIX ""
 #else                                     /* Linux and macOS: the same launcher, the games' programs without ".exe" */
@@ -68,6 +69,7 @@
 #define NK_IMPLEMENTATION
 #define NK_SDL_GL2_IMPLEMENTATION
 #include "../../engine/eng_stick.h"
+#include "../../engine/eng_png.h"
 #include "../../third_party/nuklear.h"
 #include "../../third_party/nuklear_sdl_gl2.h"
 
@@ -318,7 +320,7 @@ static game_t games[] = {                 /* (add_link_ways adds to it at start-
             { { "--window --fullscreen", "TC2_SIDE=right" } } },
         { "Both sides on one PC, 2 monitors and 2 guns", "One PC runs the whole twin cabinet. The first gun to fire becomes the left player.", true, 2, {
             { "--window", "TC2_OWN_GUN=1;TC2_LINK=L:23021:127.0.0.1:23022;TC2_CABINET_DIR=screen-left;TC2_MONITOR=1" },
-            { "--window", "TC2_OWN_GUN=1;TC2_LINK=R:23022:127.0.0.1:23021;TC2_CABINET_DIR=screen-right;TC2_MONITOR=2" } } },
+            { "--window", "TC2_OWN_GUN=1;TC2_LINK=R:23022:127.0.0.1:23021;TC2_CABINET_DIR=screen-right;TC2_MONITOR=2;S23_MUTE=1" } } },
         { "Left side (red player), window", "The left side, in a window.", false, 1, { { "--window", "TC2_SIDE=left" } } },
         { "Right side (blue player), window", "The right side, in a window.", false, 1, { { "--window", "TC2_SIDE=right" } } },
         { "Test: both sides", "Opens the left and right sides in 2 linked windows.", false, 2, {
@@ -405,7 +407,7 @@ static bool file_exists(const char *p)
 #endif
 }
 
-static struct { int auto_game, auto_mode, delay, restart, windowed, tests, link; bool play_ways; /* play_opens=ways: --game shows the ways to play first */ } S = { -1, 0, 10, 1, 0, 0, 0 };
+static struct { int auto_game, auto_mode, delay, restart, windowed, tests, link, tell_new, theme, covers; bool play_ways; bool all_sound; /* linked_sound=all */ } S = { -1, 0, 10, 1, 0, 0, 0 };
 /* LINK PLAY: a game started on its own (Full screen / Window / a TC2 side) is never linked; its "Link: " ways look for the other
  * cabinets. link=on|off is written into the game's link settings just before it starts. The Test / Party ways link by their own
  * command line and are not touched. */
@@ -433,9 +435,10 @@ static void add_link_ways(void)
 static bool way_shown(const way_t *m) { return S.tests || strncmp(m->label, "Test: ", 6) != 0; }
 static const int delays[] = { 5, 10, 20, 30, 60 };
 
-/* GRAPHICS FOR ALL GAMES (Settings): each row "Each game's own" (0), or one value given to every game this launcher starts, for that run only
+/* PICTURE AND SOUND FOR ALL GAMES (Settings): each row "Each game's own" (0), or one value given to every game this launcher starts, for that run only
  * (ENG_SET, engine/eng_args.h): the games' own settings files are not touched, so 0 brings back what each had */
-typedef struct { const char *key, *name, *hint; int n; const char *val[12], *label[12]; int sel; } gfx_t;
+/* (the launcher's own colours: themes[] below) */
+typedef struct { const char *key, *name, *hint; int n; const char *val[12], *label[12]; int sel; const char *none; } gfx_t;   /* none: what 0 is called, when not "Each game's own" */
 static gfx_t gfx[] = {
     { "resolution", "Resolution", "How finely the 3D picture is drawn. This screen's own size is the sharpest; lower it if a game is slow.", 5,
       { "native", "640x480", "1280x960", "1920x1440", "2560x1920" }, { "This screen's own size", "640 x 480 (the arcade's)", "1280 x 960", "1920 x 1440", "2560 x 1920" }, 0 },
@@ -444,6 +447,7 @@ static gfx_t gfx[] = {
       { "0", "60", "75", "90", "120", "144", "240" }, { "The screen's own", "60", "75", "90", "120", "144", "240" }, 0 },
     { "texture_filter", "3D texture filter", "Smooths the textures. Off is the arcade's sharp, blocky look.", 5,
       { "off", "bilinear", "sharp", "trilinear", "sharp-trilinear" }, { "Off (arcade)", "Bilinear", "Sharp", "Trilinear", "Sharp trilinear" }, 0 },
+    { "tex2x", "Redrawn textures", "Draws the textures at twice their size with their stair-steps rounded off. In the System 23 games with the 3D texture filter off.", 1, { "1" }, { "On" }, 0, "Off (arcade)" },
     { "effects_filter", "Effects filter", "Smooths explosions, smoke and dust, in the games that have the choice.", 2, { "on", "off" }, { "Smooth", "Off (arcade)" }, 0 },
     { "screen_type", "Screen type", "Shows the picture as an arcade monitor or a projection cabinet did. Finer choices are on each game's Screen page.", 10,
       { "off", "arcade29", "arcade33", "arcade25", "flat", "worn", "rear", "rear_old", "front", "mirror" },
@@ -451,17 +455,41 @@ static gfx_t gfx[] = {
         "Worn projection", "Big-screen projector", "Mirror cabinet" }, 0 },
     { "menu_size", "Size of the menus in the games", "Automatic keeps the menus as large on a 4K screen as on a smaller one.", 6,
       { "auto", "100", "150", "200", "250", "300" }, { "Automatic", "100%", "150%", "200%", "250%", "300%" }, 0 },
+    { "side_artwork", "Side artwork", "What fills the bars beside a 4:3 picture. Your own picture: a PNG with a see-through middle, bezels\\all.png beside this launcher, or one named as the game's folder.", 3, { "off", "pattern", "own" }, { "Off", "Pattern", "Your own picture" }, 0, NULL },
+    { "cabinet_lights", "Cabinet lights", "The cabinet's own lamps as light round the picture, such as the leader lamp in the racing games.", 2, { "on", "off" }, { "On", "Off" }, 0, NULL },
+    { "volume", "Volume", "One volume for every game. The buttons in a game's own menu still change it while you play.", 11,
+      { "100", "90", "80", "70", "60", "50", "40", "30", "20", "10", "0" }, { "100%", "90%", "80%", "70%", "60%", "50%", "40%", "30%", "20%", "10%", "Mute" }, 0 },
+    { "speakers", "Speakers", "5.1 puts the cabinet's front and rear speakers on their own, with a subwoofer channel. It needs a 5.1 sound output set up in the system.", 1, { "5.1" }, { "5.1: front, rear and subwoofer" }, 0, "Stereo" },
+    { "level", "Same loudness in every game", "Some boards were much louder than others. On evens them out. Off leaves each game as its board had it.", 1, { "1" }, { "On" }, 0, "Off" },
+    { "practice", "Time limit", "Off stops the clock in the games that race against one, to practise a course for as long as you like. Never in linked races, and no achievements while it is off.", 1, { "1" }, { "Off (practice)" }, 0, "On (as the arcade)" },
+};
+/* each game's level in percent with "Same loudness in every game" on, by its id (measured over 90 s of play; a game not listed: 100) */
+static const struct { const char *id; int pct; } levels[] = {
+    { "tokyowar", 115 }, { "raverace", 80 }, { "acedrive", 65 }, { "victlap", 25 }, { "timecrs2", 190 }, { "cybrcycc", 30 }, { "cybrcomm", 30 },
+    { "adillor", 60 }, { "alpiner", 55 }, { "alpinr2", 55 }, { "alpines", 40 }, { "airco22", 25 }, { "aquajet", 35 }, { "cybsled", 75 },
+    { "gunwars", 200 }, { "rapidrvr", 200 }, { "finfurl", 65 }, { "finfurl2", 175 }, { "aking", 200 }, { "motoxgo", 105 }, { "500gp", 200 },
+    { "ridgerac", 70 }, { "ridgera2", 105 }, { "panicprk", 60 }, { "downhill", 200 }, { "raceon", 130 }, { "starblad", 65 }, { "solvalou", 145 },
+    { "aircomb", 80 }, { "driveyes", 60 }, { "winrun", 65 }, { "winrungp", 65 }, { "winrun91", 40 }, { "crszone", 45 }, { "dirtdash", 105 },
+    { "propcycl", 200 }, { "timecris", 100 },
 };
 #define NGFX ((int)(sizeof gfx / sizeof *gfx))
 static int gfx_count(void) { int n = 0; for (int i = 0; i < NGFX; i++) n += gfx[i].sel != 0; return n; }
-static void gfx_env(void)                          /* just before a game starts */
+static void put_env(const char *k, const char *v);
+static void tell_new(void);
+static void gfx_env(int g, const way_t *way)                         /* just before game g starts */
 {
-    char b[512] = ""; for (int i = 0; i < NGFX; i++) if (gfx[i].sel) snprintf(b + strlen(b), sizeof b - strlen(b), "%s%s=%s", *b ? "\n" : "", gfx[i].key, gfx[i].val[gfx[i].sel - 1]);
+    char b[512] = "", lv[16] = "", spk[8] = "", x2[2] = "", pr[2] = ""; for (int i = 0; i < NGFX; i++) if (gfx[i].sel && !strcmp(gfx[i].key, "level")) {
+        for (int k = 0; k < (int)(sizeof levels / sizeof *levels); k++) if (!strcmp(levels[k].id, games[g].id)) snprintf(lv, sizeof lv, "%d", levels[k].pct);
+    } else if (gfx[i].sel && !strcmp(gfx[i].key, "speakers")) snprintf(spk, sizeof spk, "5.1");
+    else if (gfx[i].sel && !strcmp(gfx[i].key, "tex2x")) strcpy(x2, "1");
+    else if (gfx[i].sel && !strcmp(gfx[i].key, "practice")) { if (!way->link && strncmp(way->label, "Test: ", 6) && !strstr(way->label, "Party") && !strstr(way->label, "party")) strcpy(pr, "1"); }
+    else if (gfx[i].sel) snprintf(b + strlen(b), sizeof b - strlen(b), "%s%s=%s", *b ? "\n" : "", gfx[i].key, gfx[i].val[gfx[i].sel - 1]);
 #ifdef _WIN32
     SetEnvironmentVariableA("ENG_SET", *b ? b : NULL);
 #else
     if (*b) setenv("ENG_SET", b, 1); else unsetenv("ENG_SET");
 #endif
+    put_env("POLY_LEVEL", lv); put_env("POLY_SPEAKERS", spk); put_env("POLY_TEX2X", x2); put_env("POLY_PRACTICE", pr);
 }
 static char roms_dir[1024];                        /* the player's ROMs folder, UTF-8 ("" none): Settings > ROMs folder, or --roms */
 
@@ -469,10 +497,11 @@ static char roms_dir[1024];                        /* the player's ROMs folder, 
 static bool fav[NGAMES]; static int order[NGAMES], nfav, last_game = -1;      /* order: the list's rows, as games */
 static void order_make(void) { int n = 0; for (int p = 0; p < 2; p++) { for (int i = 0; i < NGAMES; i++) if (fav[i] == !p) order[n++] = i; if (!p) nfav = n; } }
 static int place(int g) { for (int i = 0; i < NGAMES; i++) if (order[i] == g) return i; return 0; }
+static bool first_run;                             /* no launcher.cfg yet: the setup page opens first */
 static void cfg_load(void)
 {
     char p[MAX_PATH]; snprintf(p, sizeof p, "%slauncher.cfg", base);
-    FILE *f = fopen(p, "r"); if (!f) return;
+    FILE *f = fopen(p, "r"); if (!f) { first_run = true; return; }
     char line[1200];
     while (fgets(line, sizeof line, f)) {
         char k[64], v[1024];
@@ -494,6 +523,10 @@ static void cfg_load(void)
         else if (!strcmp(k, "play_opens")) S.play_ways = !strcmp(v, "ways");
         else if (!strcmp(k, "screen")) S.windowed = !strcmp(v, "window");
         else if (!strcmp(k, "test_modes")) S.tests = !strcmp(v, "on");
+        else if (!strcmp(k, "linked_sound")) S.all_sound = !strcmp(v, "all");
+        else if (!strcmp(k, "theme")) S.theme = atoi(v);
+        else if (!strcmp(k, "game_pictures")) S.covers = !strcmp(v, "covers");
+        else if (!strcmp(k, "tell_new_version")) S.tell_new = !strcmp(v, "on");
         else if (!strcmp(k, "link_play")) S.link = !strcmp(v, "on");
     }
     fclose(f);
@@ -518,8 +551,11 @@ static void cfg_save(void)
     fprintf(f, "screen=%s\n", S.windowed ? "window" : "fullscreen");
     fprintf(f, "# play_opens: what Play in RecompLauncher opens: game, or ways = the game's ways to play (party, linked cabinets)\nplay_opens=%s\n", S.play_ways ? "ways" : "game");
     fprintf(f, "# test_modes: show the Test ways (several linked windows on this PC) in the menu\ntest_modes=%s\n", S.tests ? "on" : "off");
+    fprintf(f, "# linked_sound: several players on this PC: player1 = only player 1's game is heard, all = every player's\nlinked_sound=%s\n", S.all_sound ? "all" : "player1");
+    fprintf(f, "# theme: the launcher's colours, 0 = as it always was; game_pictures: screenshots, or covers (your own covers/<Game>.png)\ntheme=%d\ngame_pictures=%s\n", S.theme, S.covers ? "covers" : "screenshots");
+    fprintf(f, "# tell_new_version: on = ask GitHub once at start whether a newer version is out, and say so (nothing is downloaded)\ntell_new_version=%s\n", S.tell_new ? "on" : "off");
     if (*roms_dir) fprintf(f, "# roms: the folder with your MAME zips; the ones a game lacks are copied from there when it starts\nroms=%s\n", roms_dir);
-    if (gfx_count()) fprintf(f, "# all_...: graphics settings given to every game started here (Settings > Graphics for all games)\n");
+    if (gfx_count()) fprintf(f, "# all_...: graphics settings given to every game started here (Settings > Picture and sound for all games)\n");
     if (last_game >= 0) fprintf(f, "last_played=%s\n", games[last_game].id);
     for (int i = 0; i < NGAMES; i++) if (fav[i]) fprintf(f, "favourite=%s\n", games[i].id);
     for (int i = 0; i < NGFX; i++) if (gfx[i].sel) fprintf(f, "all_%s=%s\n", gfx[i].key, gfx[i].val[gfx[i].sel - 1]);
@@ -658,6 +694,18 @@ static const char *way_args(const char *a)
     snprintf(b, sizeof b, "%s%s", a, strstr(a, "--window") && !strstr(a, "--fullscreen") ? " --set window_mode=0" : "");
     return b;
 }
+/* LINKED PLAYERS' SOUND: the ways with several players on one PC mute every copy but player 1's; "All players" takes that away. Not for one
+ * game across three screens: the side screens would only repeat the middle one's sound */
+static const char *unmuted(const copy_t *c, const char *t, const char *mute, char *b, size_t n)
+{
+    if (!t) return NULL;
+    snprintf(b, n, "%s", t);
+    char *p = S.all_sound && !strstr(c->args, "--screen ") && !(c->env && strstr(c->env, "RR_SCREEN=")) ? strstr(b, mute) : NULL;
+    if (p) memmove(p, p + strlen(mute), strlen(p + strlen(mute)) + 1);
+    return b;
+}
+static const char *copy_args(const copy_t *c) { static char b[512]; return way_args(unmuted(c, c->args, " --mute", b, sizeof b)); }
+static const char *copy_env(const copy_t *c)  { static char b[512]; return unmuted(c, c->env, ";S23_MUTE=1", b, sizeof b); }
 #ifndef _WIN32
 /* Linux / macOS: each copy is a child process (fork + exec) in the game's folder, with the copy's own environment settings */
 static bool launch(int gi, int mi)
@@ -672,7 +720,7 @@ static bool launch(int gi, int mi)
         cfg_set(p, "link", m->link ? "on" : "off");
     }
     for (int c = 0; c < m->n; c++) {
-        char args[512]; snprintf(args, sizeof args, "%s", way_args(m->c[c].args));
+        char args[512]; snprintf(args, sizeof args, "%s", copy_args(&m->c[c]));
         char *argv[32]; int argc = 0; argv[argc++] = exe;
         for (char *t = strtok(args, " "); t && argc < 31; t = strtok(NULL, " ")) argv[argc++] = t;
         argv[argc] = NULL;
@@ -680,14 +728,14 @@ static bool launch(int gi, int mi)
         if (pid == 0) {                                      /* the child */
             if (chdir(dir) != 0) _exit(127);
             if (m->n > 1) setenv("N22_ONE_PC", "1", 1);     /* copies on one PC: the games pace by timer, not vsync (engine/eng_vsync.h) */
-            if (m->c[c].env) { char envs[512]; snprintf(envs, sizeof envs, "%s", m->c[c].env);
+            if (m->c[c].env) { char envs[512]; snprintf(envs, sizeof envs, "%s", copy_env(&m->c[c]));
                 for (char *t = strtok(envs, ";"); t; t = strtok(NULL, ";")) { char *eq = strchr(t, '='); if (eq) { *eq = 0; setenv(t, eq + 1, 1); } } }
             execv(exe, argv);
             _exit(127);
         }
         if (pid < 0) { logm("cannot start %s", exe); continue; }
         procs[nprocs++] = pid;
-        logm("started %s - %s: %s %s", g->name, m->label, exe, way_args(m->c[c].args));
+        logm("started %s - %s: %s %s", g->name, m->label, exe, copy_args(&m->c[c]));
         if (c + 1 < m->n) SDL_Delay(300);
     }
     if (!nprocs) return false;
@@ -736,13 +784,13 @@ static bool launch(int gi, int mi)
     }
     if (m->n > 1) SetEnvironmentVariableA("N22_ONE_PC", "1");   /* copies on one PC: the games pace by timer, not vsync (engine/eng_vsync.h) */
     for (int c = 0; c < m->n; c++) {
-        char cmd[1024]; snprintf(cmd, sizeof cmd, "\"%s\" %s", exe, way_args(m->c[c].args));
+        char cmd[1024]; snprintf(cmd, sizeof cmd, "\"%s\" %s", exe, copy_args(&m->c[c]));
         char envs[512] = "";                       /* the copy's own settings: set for the child, cleared again after */
-        if (m->c[c].env) snprintf(envs, sizeof envs, "%s", m->c[c].env);
+        if (m->c[c].env) snprintf(envs, sizeof envs, "%s", copy_env(&m->c[c]));
         for (char *t = strtok(envs, ";"); t; t = strtok(NULL, ";")) { char *eq = strchr(t, '='); if (eq) { *eq = 0; SetEnvironmentVariableA(t, eq + 1); *eq = '='; } }
         STARTUPINFOA si = { sizeof si }; PROCESS_INFORMATION pi;
         BOOL ok = CreateProcessA(NULL, cmd, NULL, NULL, FALSE, 0, NULL, dir, &si, &pi);
-        if (m->c[c].env) { snprintf(envs, sizeof envs, "%s", m->c[c].env);
+        if (m->c[c].env) { snprintf(envs, sizeof envs, "%s", copy_env(&m->c[c]));
             for (char *t = strtok(envs, ";"); t; t = strtok(NULL, ";")) { char *eq = strchr(t, '='); if (eq) { *eq = 0; SetEnvironmentVariableA(t, NULL); } } }
         if (!ok) { logm("cannot start %s (error %lu)", cmd, GetLastError()); continue; }
         CloseHandle(pi.hThread); procs[nprocs++] = pi.hProcess;
@@ -885,10 +933,10 @@ static void write_advanced(const char *dir)
             if (m->n > 1) fprintf(f, "export N22_ONE_PC=1   # several copies on one PC: they pace by timer, not vsync\n");
             for (int c = 0; c < m->n; c++) {
                 fprintf(f, "\n");
-                char e[512] = ""; if (m->c[c].env) snprintf(e, sizeof e, "%s", m->c[c].env);
+                char e[512] = ""; if (m->c[c].env) snprintf(e, sizeof e, "%s", copy_env(&m->c[c]));
                 fprintf(f, "env");
                 for (char *t = strtok(e, ";"); t; t = strtok(NULL, ";")) fprintf(f, " '%s'", t);
-                fprintf(f, " \"./%s\" %s &\n", exe_name(g), way_args(m->c[c].args));
+                fprintf(f, " \"./%s\" %s &\n", exe_name(g), copy_args(&m->c[c]));
                 if (c + 1 < m->n) fprintf(f, "sleep 0.3\n");
             }
             fprintf(f, "wait\n");
@@ -944,9 +992,9 @@ static void write_advanced(const char *dir)
             if (m->n > 1) fprintf(f, "rem Several copies on one PC: they pace by timer, not vsync (vsync favours the window in front)\r\nset \"N22_ONE_PC=1\"\r\n");
             for (int c = 0; c < m->n; c++) {
                 if (m->n > 1) fprintf(f, "\r\nrem Window %d of %d\r\n", c + 1, m->n); else fprintf(f, "\r\n");
-                if (m->c[c].env) { char e[512]; snprintf(e, sizeof e, "%s", m->c[c].env);
+                if (m->c[c].env) { char e[512]; snprintf(e, sizeof e, "%s", copy_env(&m->c[c]));
                     for (char *t = strtok(e, ";"); t; t = strtok(NULL, ";")) fprintf(f, "set \"%s\"\r\n", t); }
-                fprintf(f, "start \"\" \"%s\" %s\r\n", g->exe, way_args(m->c[c].args));
+                fprintf(f, "start \"\" \"%s\" %s\r\n", g->exe, copy_args(&m->c[c]));
                 if (c + 1 < m->n) fprintf(f, "rem A short pause, so the windows open in order\r\nping -n 1 -w 300 127.0.0.1 >nul\r\n");
             }
             fclose(f);
@@ -987,26 +1035,46 @@ static int my_addresses(char out[][48], int max)
 
 /* ---- DRAWING ----------------------------------------------------------------------------------------------------------- */
 static struct nk_context *ctx;
+static Uint64 seen_at;                             /* when to look whether the screen shows what is drawn (screen_seen) */
 static struct nk_font *f_title, *f_big, *f_mid, *f_small;
 static GLuint pics[NGAMES]; static int pic_w[NGAMES], pic_h[NGAMES];
+static GLuint covs[NGAMES]; static int cov_w[NGAMES], cov_h[NGAMES], ncovs;   /* covers\<Game>.png: the player's own box art (Settings > Launcher look) */
 static GLuint logos[NGAMES]; static int logo_w[NGAMES], logo_h[NGAMES];   /* games\<Game>\logo.bmp: the title logo, 32-bit with alpha */
 /* THE LOOK (2026-11-16, an "unslop" polish pass, after unslop by Damir Sokolovsky, @heydamir, CC BY 4.0): a cabinet's service
  * menu -- one graphite ramp for every surface and three text roles, and the coin-door amber ONLY for what is chosen (the bar beside
  * the chosen game or setting, the chosen way to play) and the countdown's game. Hierarchy from size and colour, not weight; key
  * hints are keycaps. */
-static const struct nk_color C_DARK = { 15, 15, 16, 255 },   /* the deepest surface: the title and bottom bars */
-                             C_BG = { 20, 20, 21, 255 },     /* the page */
+static struct nk_color C_DARK = { 15, 15, 16, 255 },   /* the deepest surface: the title and bottom bars */
+                       C_BG = { 20, 20, 21, 255 },     /* the page */
                              C_PANEL = { 25, 25, 27, 255 },  /* a row, a button */
                              C_SEL = { 35, 35, 37, 255 },    /* the chosen / hovered row: one surface step up */
                              C_LINE = { 237, 237, 237, 20 }, /* a hairline: primary text at 8% */
                              C_TEXT = { 237, 237, 237, 255 }, C_SEC = { 161, 161, 166, 255 }, C_DIM = { 133, 133, 139, 255 },
                              C_AMBER = { 255, 176, 0, 255 };
 
-/* a BMP into a texture (its alpha kept: SDL reads a 32-bit BMP's alpha mask); 0 = none */
-static GLuint load_bmp(const char *p, int *w, int *h)
+/* THEMES (Settings > Launcher look): the surfaces and the one bright colour; the first is the launcher as it always was */
+static const struct { const char *id, *name; struct nk_color dark, bg, panel, sel, bright; } themes[] = {
+    { "amber",    "Amber",         { 15, 15, 16, 255 }, { 20, 20, 21, 255 }, { 25, 25, 27, 255 }, { 35, 35, 37, 255 }, { 255, 176, 0, 255 } },
+    { "red",      "Racing red",    { 16, 13, 14, 255 }, { 22, 18, 19, 255 }, { 30, 23, 25, 255 }, { 43, 31, 34, 255 }, { 255, 92, 82, 255 } },
+    { "blue",     "Night sky",     { 11, 14, 22, 255 }, { 15, 19, 30, 255 }, { 21, 27, 42, 255 }, { 30, 39, 60, 255 }, { 94, 178, 255, 255 } },
+    { "green",    "Snow and pine", { 11, 17, 15, 255 }, { 15, 23, 20, 255 }, { 21, 32, 28, 255 }, { 30, 45, 40, 255 }, { 96, 214, 150, 255 } },
+    { "contrast", "High contrast", { 0, 0, 0, 255 },    { 0, 0, 0, 255 },    { 24, 24, 24, 255 }, { 52, 52, 52, 255 }, { 255, 235, 60, 255 } },
+};
+#define NTHEMES ((int)(sizeof themes / sizeof *themes))
+static void theme_apply(void)
 {
-    SDL_Surface *s = SDL_LoadBMP(p); if (!s) return 0;
-    SDL_Surface *r = SDL_ConvertSurfaceFormat(s, SDL_PIXELFORMAT_ABGR8888, 0); SDL_FreeSurface(s); if (!r) return 0;
+    const int t = S.theme < 0 || S.theme >= NTHEMES ? 0 : S.theme, hc = !strcmp(themes[t].id, "contrast");
+    C_DARK = themes[t].dark; C_BG = themes[t].bg; C_PANEL = themes[t].panel; C_SEL = themes[t].sel; C_AMBER = themes[t].bright;
+    C_TEXT = hc ? nk_rgb(255, 255, 255) : nk_rgb(237, 237, 237); C_SEC = hc ? nk_rgb(225, 225, 225) : nk_rgb(161, 161, 166); C_DIM = hc ? nk_rgb(205, 205, 205) : nk_rgb(133, 133, 139);
+}
+/* a BMP into a texture (its alpha kept: SDL reads a 32-bit BMP's alpha mask); 0 = none */
+static GLuint load_bmp(const char *p, int *w, int *h)      /* or a PNG, by its name */
+{
+    SDL_Surface *s = NULL; uint8_t *px = NULL; const size_t l = strlen(p);
+    if (l > 4 && !SDL_strcasecmp(p + l - 4, ".png")) { const char *why; int a, b; px = png_load(p, 4096, &a, &b, &why); if (px) s = SDL_CreateRGBSurfaceWithFormatFrom(px, a, b, 32, a * 4, SDL_PIXELFORMAT_ABGR8888); else if (strcmp(why, "cannot open the file")) logm("%s: %s", p, why); }
+    else s = SDL_LoadBMP(p);
+    if (!s) { free(px); return 0; }
+    SDL_Surface *r = SDL_ConvertSurfaceFormat(s, SDL_PIXELFORMAT_ABGR8888, 0); SDL_FreeSurface(s); free(px); if (!r) return 0;
     GLuint t; glGenTextures(1, &t); glBindTexture(GL_TEXTURE_2D, t);
     /* mipmaps: a logo / picture is drawn at a fraction of its size; plain GL_LINEAR skipped pixels (jagged, speckled logos) */
     glTexParameteri(GL_TEXTURE_2D, 0x8191 /* GL_GENERATE_MIPMAP (GL 1.4) */, GL_TRUE);
@@ -1024,6 +1092,7 @@ static void load_pictures(void)
         pics[i] = load_bmp(p, &pic_w[i], &pic_h[i]);
         snprintf(p, sizeof p, "%sgames" PS "%s" PS "logo.bmp", base, games[i].folder);
         logos[i] = load_bmp(p, &logo_w[i], &logo_h[i]);
+        for (int e = 0; e < 2 && !covs[i]; e++) { snprintf(p, sizeof p, "%scovers" PS "%s.%s", base, games[i].folder, e ? "bmp" : "png"); covs[i] = load_bmp(p, &cov_w[i], &cov_h[i]); ncovs += covs[i] != 0; }
     }
 }
 static void fonts(float h)
@@ -1109,10 +1178,19 @@ static int screen = SC_MENU, sel_game, sel_mode, focus;     /* focus 0: the game
 static int sel_set; static Uint64 count_until; static char message[160]; static Uint64 message_until;
 static bool auto_session;                                   /* started by Windows (--auto): the watchdog's restart applies */
 static bool want_quit;
-enum { SET_AUTO, SET_DELAY, SET_CLOSED, SET_SCREEN, SET_TESTS, SET_GFX, SET_PADS, SET_LIGHTS, SET_RECORD, SET_ROMS, SET_ADDR, SET_N };
-static bool gfx_page;                             /* Settings > Graphics for all games: its rows are gfx[] and Back */
+enum { SET_AUTO, SET_DELAY, SET_CLOSED, SET_SCREEN, SET_TESTS, SET_GFX, SET_SOUND, SET_PADS, SET_LIGHTS, SET_RECORD, SET_ROMS, SET_NEW, SET_SETUP, SET_ADDR, SET_N };
+static bool gfx_page;                             /* Settings > Picture and sound for all games: its rows are gfx[] and Back */
 static bool pad_page;                             /* Settings > Controllers: the two rows of engine/eng_stick.h, Back, and the sticks as they are now */
-#define SET_ROWS (gfx_page ? NGFX + 1 : pad_page ? 3 : SET_N)
+enum { PD_CENTRE, PD_ZONE, PD_WHEEL, PD_FORGET, PD_TEST, PD_BACK, PD_N };
+static bool test_page; static int wheel_sel; static Uint64 test_hold;      /* the input test (its buttons only light up: Esc, or one held 2 s, leaves) */
+#include "wheel_setup.h"
+/* FIRST-TIME SETUP: the ROMs folder, a controller check and the screen type on one page. It opens by itself when nothing has been saved yet, and from Settings */
+static bool setup_page; static char pad_seen[80];  /* pad_seen: the last button pressed, and on which controller */
+static bool look_page;                             /* Settings > Launcher look */
+enum { LK_SCREEN, LK_THEME, LK_PICS, LK_BACK, LK_N };
+enum { UP_ROMS, UP_PADS, UP_SCREEN, UP_DONE, UP_N };
+static gfx_t *gfx_screen(void) { for (int i = 0; i < NGFX; i++) if (!strcmp(gfx[i].key, "screen_type")) return &gfx[i]; return gfx; }
+#define SET_ROWS (gfx_page ? NGFX + 1 : pad_page ? PD_N : setup_page ? UP_N : look_page ? LK_N : SET_N)
 
 static void say(const char *m) { snprintf(message, sizeof message, "%s", m); message_until = SDL_GetTicks64() + 4000; }
 
@@ -1286,7 +1364,7 @@ static void fav_toggle(int g) { fav[g] = !fav[g]; order_make(); cfg_save(); char
 static void start_mode(int g, int m, bool from_auto)
 {
     if (!roms_ok(g, m)) { screen = SC_ROMS; return; }
-    gfx_env();
+    gfx_env(g, &games[g].m[m]);
     { char p[MAX_PATH]; snprintf(p, sizeof p, "%sgames" PS "%s" PS WAYS_ASKED, base, games[g].folder); remove(p); put_env("N22_MORE_WAYS", only_game >= 0 && games[g].nmodes > 1 ? WAYS_ASKED : ""); }
     if (!launch(g, m)) { char b[160]; snprintf(b, sizeof b, "%s could not start. Check that games" PS "%s" PS "%s is there.", games[g].name, games[g].folder, exe_name(&games[g])); say(b); screen = SC_MENU; return; }
     if (last_game != g) { last_game = g; cfg_save(); }
@@ -1358,25 +1436,43 @@ static void act(int key, SDL_Window *win)        /* key: SDLK_UP/DOWN/LEFT/RIGHT
         const int d = key == SDLK_LEFT ? -1 : 1;
         if (key == SDLK_UP) sel_set = (sel_set + SET_ROWS - 1) % SET_ROWS;
         else if (key == SDLK_DOWN) { if (sel_set == SET_ROWS - 1) bar = 0; else sel_set++; }
-        else if (key == SDLK_ESCAPE) { if (gfx_page) { gfx_page = false; sel_set = SET_GFX; } else if (pad_page) { pad_page = false; sel_set = SET_PADS; } else screen = SC_MENU; }
+        else if (key == SDLK_ESCAPE) { if (gfx_page) { gfx_page = false; sel_set = SET_GFX; } else if (pad_page) { pad_page = false; sel_set = setup_page ? UP_PADS : SET_PADS; } else if (look_page) { look_page = false; sel_set = SET_SCREEN; } else { if (setup_page) cfg_save(); setup_page = false; screen = SC_MENU; } }
         else if (pad_page) {
-            if (sel_set == 2) { if (key == SDLK_RETURN) { pad_page = false; sel_set = SET_PADS; } }
+            if (sel_set == PD_BACK) { if (key == SDLK_RETURN) { pad_page = false; sel_set = setup_page ? UP_PADS : SET_PADS; } }
+            else if (sel_set == PD_WHEEL) { const int n = ws_ndev(); WS.done[0] = 0; if (!n) snprintf(WS.done, sizeof WS.done, "No wheel found"); else if (key == SDLK_RETURN) ws_begin(wheel_sel % n); else wheel_sel = (wheel_sel + n + d) % n; }
+            else if (sel_set == PD_FORGET) { if (key == SDLK_RETURN && ws_n) ws_forget(); }
+            else if (sel_set == PD_TEST) { if (key == SDLK_RETURN) { test_page = true; test_hold = 0; } }
             else eng_pad_change(sel_set, key == SDLK_LEFT ? -1 : key == SDLK_RIGHT ? 1 : 0);
         }
         else if (gfx_page) {
             if (sel_set == NGFX) { if (key == SDLK_RETURN) { gfx_page = false; sel_set = SET_GFX; } }
             else { gfx_t *x = &gfx[sel_set]; x->sel = (x->sel + d + x->n + 1) % (x->n + 1); cfg_save(); }
         }
+        else if (setup_page) {
+            if (sel_set == UP_ROMS && key == SDLK_RETURN) roms_choose();
+            else if (sel_set == UP_PADS && key == SDLK_RETURN) { pad_page = true; sel_set = 0; }
+            else if (sel_set == UP_SCREEN) { gfx_t *x = gfx_screen(); x->sel = (x->sel + d + x->n + 1) % (x->n + 1); cfg_save(); }
+            else if (sel_set == UP_DONE && key == SDLK_RETURN) { cfg_save(); setup_page = false; screen = SC_MENU; }
+        }
+        else if (look_page) {
+            if (sel_set == LK_SCREEN) { S.windowed = !S.windowed; cfg_save(); screen_apply(win); }
+            else if (sel_set == LK_THEME) { S.theme = (S.theme + (d ? d : 1) + NTHEMES) % NTHEMES; theme_apply(); cfg_save(); }
+            else if (sel_set == LK_PICS) { S.covers = !S.covers; cfg_save(); }
+            else if (key == SDLK_RETURN) { look_page = false; sel_set = SET_SCREEN; }
+        }
         else if (key == SDLK_LEFT || key == SDLK_RIGHT || key == SDLK_RETURN) {
             switch (sel_set) {
+            case SET_SETUP: setup_page = true; sel_set = 0; break;
             case SET_AUTO: auto_next(d); cfg_save(); run_key_set(S.auto_game >= 0); break;
             case SET_DELAY: { int i = 0; while (i < 4 && delays[i] != S.delay) i++; i = (i + d + 5) % 5; S.delay = delays[i]; cfg_save(); break; }
             case SET_CLOSED: S.restart = !S.restart; cfg_save(); break;
+            case SET_SOUND: S.all_sound = !S.all_sound; cfg_save(); break;
             case SET_TESTS: S.tests = !S.tests; cfg_save(); if (!way_shown(&games[sel_game].m[sel_mode])) sel_mode = 0; break;
-            case SET_SCREEN: S.windowed = !S.windowed; cfg_save(); screen_apply(win); break;
+            case SET_SCREEN: look_page = true; sel_set = 0; break;
             case SET_GFX: gfx_page = true; sel_set = 0; break;
             case SET_PADS: pad_page = true; sel_set = 0; break;
             case SET_ROMS: if (key == SDLK_RETURN) roms_choose(); break;
+            case SET_NEW: S.tell_new = !S.tell_new; cfg_save(); tell_new(); break;
             case SET_LIGHTS: all_set("lights", !all_on("lights", "bottom-left")); break;
             case SET_RECORD: all_set("record", !all_on("record", "off")); break;
             }
@@ -1423,11 +1519,11 @@ static void draw_floor(struct nk_command_buffer *cb, float W, float yh, float yb
     const float f = fmodf(g_t * 0.22f, 1.0f), vx = W / 2;
     for (int i = 0; i < rows; i++) {
         const float p = (i + f) / rows, y = yh + (yb - yh) * p * p;  /* nearer = further apart, as a floor in perspective */
-        nk_stroke_line(cb, 0, y, W, y, 1.0f * k, nk_rgba(255, 176, 0, (nk_byte)(8 + 28 * p)));
+        nk_stroke_line(cb, 0, y, W, y, 1.0f * k, nk_rgba(C_AMBER.r, C_AMBER.g, C_AMBER.b, (nk_byte)(8 + 28 * p)));
     }
     for (int j = 0; j <= cols; j++) {
         const float xb = vx + (j - cols / 2.0f) * (W * 2.2f / cols);
-        nk_stroke_line(cb, vx + (xb - vx) * 0.04f, yh, xb, yb, 1.0f * k, nk_rgba(255, 176, 0, 20));
+        nk_stroke_line(cb, vx + (xb - vx) * 0.04f, yh, xb, yb, 1.0f * k, nk_rgba(C_AMBER.r, C_AMBER.g, C_AMBER.b, 20));
     }
     nk_fill_rect_multi_color(cb, nk_rect(0, yh, W, (yb - yh) * 0.35f), C_BG, C_BG, nk_rgba(C_BG.r, C_BG.g, C_BG.b, 0), nk_rgba(C_BG.r, C_BG.g, C_BG.b, 0));   /* fades into the distance */
 }
@@ -1443,7 +1539,43 @@ static void draw_scan(struct nk_command_buffer *cb, struct nk_rect r, float k)
     if (y1 > mid) nk_fill_rect_multi_color(cb, nk_rect(r.x, mid > y0 ? mid : y0, r.w, y1 - (mid > y0 ? mid : y0)), lit, lit, clear, clear);
 }
 /* the chosen row's amber, breathing a little (85% .. 100%) */
-static struct nk_color amber_now(void) { return mixc(nk_rgb(204, 141, 0), C_AMBER, 0.5f + 0.5f * sinf(g_t * 2.2f)); }
+/* THE INPUT TEST: every device's axes and buttons as they are now */
+static SDL_Joystick *test_js[4]; static int test_n = -1;
+static void test_close(void) { for (int i = 0; i < 4; i++) if (test_js[i]) { SDL_JoystickClose(test_js[i]); test_js[i] = NULL; } test_n = -1; test_page = false; }
+static void test_draw(struct nk_command_buffer *cb, float W, float H, float k, float pad, float top)
+{
+    if (test_n != SDL_NumJoysticks()) { for (int i = 0; i < 4; i++) if (test_js[i]) { SDL_JoystickClose(test_js[i]); test_js[i] = NULL; } test_n = SDL_NumJoysticks(); for (int i = 0; i < 4 && i < test_n; i++) test_js[i] = SDL_JoystickOpen(i); }
+    const float cw = 420 * k; int n = 0; bool held = false; char b[160];
+    for (int i = 0; i < 4; i++) {
+        SDL_Joystick *j = test_js[i]; if (!j || !SDL_JoystickGetAttached(j)) continue;
+        const float x = pad + n++ * (cw + 24 * k); float y = top + 64 * k; SDL_GameController *gc = SDL_GameControllerFromInstanceID(SDL_JoystickInstanceID(j));
+        snprintf(b, sizeof b, "%s", SDL_JoystickName(j) ? SDL_JoystickName(j) : "Controller"); while (strlen(b) > 4 && tw(f_mid, b) > cw) { b[strlen(b) - 1] = 0; memcpy(b + strlen(b) - 3, "...", 3); }
+        text(cb, f_mid, x, y, b, C_TEXT); y += 32 * k;
+        text(cb, f_small, x, y, ws_find(i) >= 0 ? "Set up here, a controller in every game" : gc ? "A controller in every game" : "Not known: Settings > Controllers > Set up a wheel", C_DIM); y += 34 * k;
+        static const char *const gn[6] = { "Steering / left stick", "Left stick up, down", "Right stick", "Right stick up, down", "Brake / left trigger", "Accelerator / right trigger" };
+        const int na = gc ? 6 : SDL_min(SDL_JoystickNumAxes(j), 8);
+        for (int a = 0; a < na; a++, y += 40 * k) {
+            const int v = gc ? eng_pad_axis(gc, (SDL_GameControllerAxis)a) : SDL_JoystickGetAxis(j, a); const bool pedal = gc && a >= 4; const float f = v / 32767.0f, m = pedal ? x : x + cw / 2;
+            if (gc) snprintf(b, sizeof b, "%s", gn[a]); else snprintf(b, sizeof b, "Axis %d", a + 1);
+            text(cb, f_small, x, y, b, C_SEC); snprintf(b, sizeof b, pedal ? "%d%%" : "%+d%%", (int)(f * 100)); text(cb, f_small, x + cw - tw(f_small, b), y, b, C_SEC);
+            const struct nk_rect r = nk_rect(x, y + 22 * k, cw, 8 * k); nk_fill_rect(cb, r, 4 * k, C_SEL); const float e = m + f * (pedal ? cw : cw / 2); nk_fill_rect(cb, nk_rect(e < m ? e : m, r.y, fabsf(e - m) + 2 * k, r.h), 4 * k, C_AMBER);
+        }
+        const int nb = SDL_min(SDL_JoystickNumButtons(j), 32); const float q = (cw - 7 * 6 * k) / 8;
+        for (int z = 0; z < nb; z++) {
+            const bool on = SDL_JoystickGetButton(j, z); held |= on; const struct nk_rect r = nk_rect(x + z % 8 * (q + 6 * k), y + z / 8 * 38 * k, q, 32 * k);
+            nk_fill_rect(cb, r, 4 * k, on ? C_AMBER : C_PANEL); snprintf(b, sizeof b, "%d", z + 1); text_c(cb, f_small, r.x + r.w / 2, r.y + (r.h - f_small->handle.height) / 2, b, on ? C_DARK : C_DIM);
+        }
+        y += (nb + 7) / 8 * 38 * k + 4 * k;
+        if (SDL_JoystickNumHats(j) > 0) { const Uint8 h = SDL_JoystickGetHat(j, 0); snprintf(b, sizeof b, "Direction pad: %s%s%s%s%s", h & 1 ? "up " : "", h & 4 ? "down " : "", h & 8 ? "left" : "", h & 2 ? "right" : "", h ? "" : "-"); text(cb, f_small, x, y, b, C_SEC); }
+    }
+    if (!n) text(cb, f_mid, pad, top + 64 * k, "No wheel or controller is connected.", C_SEC);
+    int mx, my; const Uint32 mb = SDL_GetMouseState(&mx, &my); const float gy = H - 96 * k - 74 * k;
+    snprintf(b, sizeof b, "Mouse or light gun: %d%% across, %d%% down%s%s%s", (int)(mx * 100 / (W > 1 ? W : 1)), (int)(my * 100 / (H > 1 ? H : 1)), mb & SDL_BUTTON_LMASK ? "   trigger (left)" : "", mb & SDL_BUTTON_RMASK ? "   right" : "", mb & SDL_BUTTON_MMASK ? "   middle" : "");
+    text(cb, f_small, pad, gy, b, mb ? C_AMBER : C_SEC); text(cb, f_small, pad, gy + 28 * k, "Esc on the keyboard, or any one button held for two seconds, goes back.", C_DIM);
+    nk_stroke_line(cb, mx - 14 * k, (float)my, mx + 14 * k, (float)my, 2 * k, C_AMBER); nk_stroke_line(cb, (float)mx, my - 14 * k, (float)mx, my + 14 * k, 2 * k, C_AMBER);
+    const Uint64 t = SDL_GetTicks64(); if (!held) test_hold = t; else if (!test_hold) test_hold = t; else if (t - test_hold > 2000) test_close();
+}
+static struct nk_color amber_now(void) { return mixc(nk_rgb((int)(C_AMBER.r * 0.8f), (int)(C_AMBER.g * 0.8f), (int)(C_AMBER.b * 0.8f)), C_AMBER, 0.5f + 0.5f * sinf(g_t * 2.2f)); }
 
 /* one frame of the current screen; mouse clicks act directly */
 /* SMOOTH CHANGES: a value goes to where it should be in a few frames (the same speed at any frame rate) */
@@ -1455,6 +1587,10 @@ static int fade_from = -1; static float fade_at = -1;  /* --shot ... : the chang
 static void picture(struct nk_command_buffer *cb, int g, struct nk_rect b, float a)
 {
     if (a <= 0) return;
+    if (S.covers && covs[g]) {                                               /* box art: whole, not cut to the frame */
+        nk_fill_rect(cb, b, 0, fade(C_DARK, a)); const float q = b.w / cov_w[g] < b.h / cov_h[g] ? b.w / cov_w[g] : b.h / cov_h[g]; struct nk_image im = nk_image_id((int)covs[g]);
+        nk_draw_image(cb, nk_rect(b.x + (b.w - q * cov_w[g]) / 2, b.y + (b.h - q * cov_h[g]) / 2, q * cov_w[g], q * cov_h[g]), &im, fade(nk_rgb(255, 255, 255), a)); return;
+    }
     if (!pics[g]) { nk_fill_rect(cb, b, 0, fade(C_DARK, a)); text_c(cb, f_mid, b.x + b.w / 2, b.y + b.h / 2 - 14, "(no picture)", fade(C_DIM, a)); return; }
     float w = (float)pic_w[g], h = (float)pic_h[g], cw = w, ch = h; if (w * b.h > h * b.w) cw = h * b.w / b.h; else ch = w * b.h / b.w;
     struct nk_image im = nk_subimage_id((int)pics[g], (nk_ushort)pic_w[g], (nk_ushort)pic_h[g], nk_rect((w - cw) / 2, (h - ch) / 2, cw, ch));
@@ -1467,6 +1603,40 @@ static void logo(struct nk_command_buffer *cb, int g, struct nk_rect b, float a)
     struct nk_image im = nk_image_id((int)logos[g]); nk_draw_image(cb, nk_rect(b.x + (b.w - w) / 2, b.y + (b.h - h) / 2, w, h), &im, fade(nk_rgb(255, 255, 255), a));
 }
 /* the version on the title bar; a test copy can say so in a version-note.txt beside the launcher (a release has none) */
+/* TELL ME ABOUT NEW VERSIONS (Settings, off until asked for): once a start, on a thread of its own, GitHub is asked for the newest release's number. A newer
+ * one is named under this version's; nothing is downloaded and nothing about this PC is sent. No answer (no internet) = nothing is shown. */
+static char new_version[24];
+static bool newer(const char *tag)                    /* "v0.19.0" against this version */
+{
+    int a[3] = { 0 }, b[3] = { 0 }; if (sscanf(tag + (*tag == 'v'), "%d.%d.%d", &a[0], &a[1], &a[2]) != 3) return false;
+    sscanf(POLYGONIZER_VERSION_STR, "%d.%d.%d", &b[0], &b[1], &b[2]);
+    for (int i = 0; i < 3; i++) if (a[i] != b[i]) return a[i] > b[i];
+    return false;
+}
+static void latest(char *b, int n)                    /* the first part of GitHub's answer ("" = none) */
+{
+    int got = 0; b[0] = 0;
+#ifdef _WIN32
+    HINTERNET s = WinHttpOpen(L"Polygonizer", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, NULL, NULL, 0), c = s ? WinHttpConnect(s, L"api.github.com", INTERNET_DEFAULT_HTTPS_PORT, 0) : NULL;
+    HINTERNET r = c ? WinHttpOpenRequest(c, L"GET", L"/repos/LuKa-86/polygonizer-arcade-lan/releases/latest", NULL, NULL, NULL, WINHTTP_FLAG_SECURE) : NULL;
+    if (r && WinHttpSetTimeouts(r, 8000, 8000, 8000, 8000) && WinHttpSendRequest(r, NULL, 0, NULL, 0, 0, 0) && WinHttpReceiveResponse(r, NULL))
+        for (DWORD k; got < n - 1 && WinHttpReadData(r, b + got, (DWORD)(n - 1 - got), &k) && k; ) got += (int)k;
+    if (r) WinHttpCloseHandle(r);
+    if (c) WinHttpCloseHandle(c);
+    if (s) WinHttpCloseHandle(s);
+#else
+    FILE *f = popen("curl -s -m 10 -A Polygonizer https://api.github.com/repos/LuKa-86/polygonizer-arcade-lan/releases/latest 2>/dev/null", "r");
+    if (f) { got = (int)fread(b, 1, (size_t)n - 1, f); pclose(f); }
+#endif
+    b[got] = 0;
+}
+static int SDLCALL ask_new(void *u)
+{
+    static char b[8192]; (void)u; latest(b, sizeof b);
+    char tag[24], *t = strstr(b, "\"tag_name\""); if (t && (t = strchr(t + 10, '"')) && sscanf(t, "\"%23[v0-9.]\"", tag) == 1 && newer(tag)) snprintf(new_version, sizeof new_version, "%s", tag + (*tag == 'v'));
+    return 0;
+}
+static void tell_new(void) { static bool asked; if (S.tell_new && !asked) { asked = true; SDL_DetachThread(SDL_CreateThread(ask_new, "new version", NULL)); } }
 static const char *version_text(void)
 {
     static char v[96]; if (v[0]) return v;
@@ -1503,6 +1673,7 @@ static void draw(int W, int H, SDL_Window *win)
     text(cb, f_title, nx, 28 * k, "Polygonizer", C_TEXT);      /* (Quit, bottom right, closes it: no second close button) */
     text(cb, f_small, nx + tw(f_title, "Polygonizer") + 24 * k, 48 * k, "Namco System 21, 22, Super 22, Gorgon and System 23 games, with LAN play for arcade cabinets", C_SEC);
     text(cb, f_small, W - pad - tw(f_small, version_text()), 48 * k, version_text(), C_SEC);
+    if (S.tell_new && new_version[0]) { char b[80]; snprintf(b, sizeof b, "%s is out, on GitHub", new_version); text(cb, f_small, W - pad - tw(f_small, b), 48 * k + f_small->handle.height * 1.3f, b, C_AMBER); }
     const float top = 144 * k, bottom = H - 96 * k;
 
     if (screen == SC_MENU) {
@@ -1648,10 +1819,17 @@ static void draw(int W, int H, SDL_Window *win)
             const float hy = bottom - mosth < y + mostb + 8 * k ? bottom - mosth : y + mostb + 8 * k;
             wrap(cb, f_small, rx, hy, rw, no_stop(g->m[sel_mode].hint), fade(C_SEC, was == cur ? 1 : inn));
         }
+    } else if (screen == SC_SETTINGS && test_page) {
+        text(cb, f_big, pad, top, "Test the controls", C_TEXT); test_draw(cb, W, H, k, pad, top);
+    } else if (screen == SC_SETTINGS && ws_on()) {        /* setting a wheel up: one thing asked at a time (wheel_setup.h) */
+        char b[120]; const char *nm = SDL_JoystickName(WS.js); snprintf(b, sizeof b, "Setting up: %.80s", nm ? nm : "the wheel"); text(cb, f_big, pad, top, b, C_TEXT);
+        text_c(cb, f_title, W / 2.0f, H * 0.36f, WS.ph == 1 ? ws_step[WS.step].ask : "Now let everything go back", WS.ph == 1 ? C_AMBER : C_TEXT);
+        snprintf(b, sizeof b, "Step %d of %d", WS.step + 1, WS_STEPS); text_c(cb, f_mid, W / 2.0f, H * 0.36f + 84 * k, b, C_SEC);
+        text_c(cb, f_small, W / 2.0f, H * 0.36f + 130 * k, "Enter on the keyboard skips what the wheel does not have. Esc stops, and nothing is changed.", C_DIM);
     } else if (screen == SC_SETTINGS) {
         if (sel_set >= SET_ROWS) sel_set = 0;
         static const char *names[SET_N] = { "Start a game when Windows starts", "Countdown before the game starts", "When the game closes",
-                                             "Launcher display", "Test modes", "Graphics for all games", "Controllers", "Link status lights (all games)", "Session recordings (all games)", "ROMs folder",
+                                             "Launcher look", "Test modes", "Picture and sound for all games", "Sound with several players on this PC", "Controllers", "Link status lights (all games)", "Session recordings (all games)", "ROMs folder", "Tell me about new versions", "First-time setup",
                                              "This PC's network address" };
         static char rom_value[200], rom_hint[300];
         if (!gfx_page && !pad_page) {
@@ -1664,50 +1842,77 @@ static void draw(int W, int H, SDL_Window *win)
             "When Windows signs in, the launcher opens, counts down and starts this game. On a cabinet PC, set Windows to sign in automatically.",
             "How long the countdown waits before the game starts. Any key or button during the countdown opens the menu instead.",
             "After an automatic start: restart the game whenever it closes, so the cabinet always returns to attract mode.",
-            "Show this launcher full screen or in a window.",
+            "Full screen or a window, the colours, and screenshots or your own box art.",
             "Shows the Test ways to play: several linked windows on this PC, to check the link without a second cabinet.",
-            "Resolution, widescreen and more, set once for every game instead of in each one.",
+            "Resolution, widescreen, volume and more, set once for every game instead of in each one.",
+            "Party and other linked ways on one PC. Player 1 only, or every player's own game heard at once. Takes effect at the next start.",
             "See the sticks move, and centre them if a game steers, flies or aims by itself.",
             "Small lights in a corner of each linked game that show which cabinets it can hear.",
             "Each game keeps its last session's inputs (a few KB) so a problem can be replayed. Off keeps none.",
             rom_hint,
+            "On asks GitHub once at each start whether a newer version is out, and says so here. Nothing is downloaded, and nothing about you is sent.",
+            "The page that opens the first time: the ROMs folder, a controller check and the screen type.",
             "The address to type into the other cabinets' Network page when setting the addresses by hand." };
-        text(cb, f_big, pad, top, gfx_page ? "Graphics for all games" : pad_page ? "Controllers" : "Settings", C_TEXT);
-        float y = top + 64 * k; const float rowh = 60 * k;
+        text(cb, f_big, pad, top, gfx_page ? "Picture and sound for all games" : pad_page ? "Controllers" : setup_page ? "Welcome. Three things to set up" : look_page ? "Launcher look" : "Settings", C_TEXT);
+        float y = top + 64 * k; const float fit = (bottom - y - 84 * k) / SET_ROWS - 8 * k, rowh = fit < 60 * k ? fit : 60 * k;   /* (the hint keeps its place under them) */
         const float w = W - 2 * pad < 1200 * k ? W - 2 * pad : 1200 * k;   /* a column, so a name and its value are read together */
         static char addrs[4][48]; static int na; static Uint64 addr_at;      /* this PC's addresses, read every 2 s */
         if (SDL_GetTicks64() >= addr_at) { na = my_addresses(addrs, 4); addr_at = SDL_GetTicks64() + 2000; }
-        const int rows = SET_ROWS; const bool gp = gfx_page, pp = pad_page;                   /* (a click below may change the page) */
-        for (int i = 0; i < rows && gp == gfx_page && pp == pad_page; i++) {
+        static const char *const up_name[UP_N] = { "ROMs folder", "Controller", "Screen type", "Done: to the games" };
+        const char *const up_hint[UP_N] = { rom_hint, "Press any button on the controller: its name and the button appear here. Enter on the keyboard shows the sticks and centres them. The games also play from the keyboard.",
+                                            gfx_screen()->hint, "Everything here can be changed later in Settings." };
+        static const char *const lk_name[LK_N] = { "Launcher display", "Colours", "Game pictures", "Back" };
+        static const char *const lk_hint[LK_N] = { "Show this launcher full screen or in a window.", "The launcher's own colours. The games are not changed.",
+            "Box art uses your own pictures: a folder called covers beside the launcher, with a PNG for each game named as its folder in games, such as Rave Racer.png. A game without one keeps its screenshot.", "" };
+        const int rows = SET_ROWS; const bool gp = gfx_page, pp = pad_page, up = setup_page, lk = look_page;                   /* (a click below may change the page) */
+        for (int i = 0; i < rows && gp == gfx_page && pp == pad_page && up == setup_page && lk == look_page; i++) {
             struct nk_rect r = nk_rect(pad, y + i * (rowh + 8 * k), w, rowh);
             if (nk_input_is_mouse_hovering_rect(in, r) && in->mouse.delta.x + in->mouse.delta.y != 0) { sel_set = i; bar = -1; }
             const bool s = i == sel_set && bar < 0;
             nk_fill_rect(cb, r, 8 * k, s ? C_AMBER : C_PANEL);
             char pl[64] = "Back", pv[96] = ""; if (pp && i < 2) eng_pad_text(i, pl, sizeof pl, pv, sizeof pv);
-            text(cb, f_mid, r.x + 24 * k, r.y + 14 * k, pp ? pl : !gp ? names[i] : i < NGFX ? gfx[i].name : "Back", s ? C_DARK : C_SEC);
+            else if (pp && i == PD_WHEEL) { const int n = ws_ndev(), at = n ? ws_dev(wheel_sel % n) : -1; const char *nm = at >= 0 ? SDL_JoystickNameForIndex(at) : NULL; snprintf(pl, sizeof pl, "Set up a wheel");
+                if (WS.done[0]) snprintf(pv, sizeof pv, "%s", WS.done); else if (n) snprintf(pv, sizeof pv, "%.60s%s", nm ? nm : "Wheel", ws_find(at) >= 0 ? " (set up)" : ""); else snprintf(pv, sizeof pv, "None found"); }
+            else if (pp && i == PD_FORGET) { snprintf(pl, sizeof pl, "Forget the wheels set up here"); if (ws_n) snprintf(pv, sizeof pv, "%d set up", ws_n); else snprintf(pv, sizeof pv, "None"); }
+            else if (pp && i == PD_TEST) { snprintf(pl, sizeof pl, "Test the controls"); snprintf(pv, sizeof pv, "Open"); }
+            text(cb, f_mid, r.x + 24 * k, r.y + (rowh - f_mid->handle.height) / 2, pp ? pl : !gp && setup_page ? up_name[i] : !gp && look_page ? lk_name[i] : !gp ? names[i] : i < NGFX ? gfx[i].name : "Back", s ? C_DARK : C_SEC);
             char v[200] = "";
-            if (gp) { if (i < NGFX) snprintf(v, sizeof v, "%s", gfx[i].sel ? gfx[i].label[gfx[i].sel - 1] : "Each game's own"); }
+            if (gp) { if (i < NGFX) snprintf(v, sizeof v, "%s", gfx[i].sel ? gfx[i].label[gfx[i].sel - 1] : gfx[i].none ? gfx[i].none : "Each game's own"); }
             else if (pp) snprintf(v, sizeof v, "%s", pv);
-            else switch (i) {
+            else if (setup_page) {
+                int n = 0; while (n < 8 && eng_pad_nth(n)) n++; const gfx_t *x = gfx_screen();
+                if (i == UP_ROMS) snprintf(v, sizeof v, "%s", rom_value);
+                else if (i == UP_PADS) { if (pad_seen[0]) snprintf(v, sizeof v, "%s", pad_seen); else if (n) snprintf(v, sizeof v, "%d connected", n); else snprintf(v, sizeof v, "None: the keyboard"); }
+                else if (i == UP_SCREEN) snprintf(v, sizeof v, "%s", x->sel ? x->label[x->sel - 1] : "Each game's own");
+            } else if (look_page) {
+                if (i == LK_SCREEN) snprintf(v, sizeof v, "%s", S.windowed ? "Window" : "Full screen");
+                else if (i == LK_THEME) snprintf(v, sizeof v, "%s", themes[S.theme < 0 || S.theme >= NTHEMES ? 0 : S.theme].name);
+                else if (i == LK_PICS) { if (S.covers) snprintf(v, sizeof v, "Box art (%d found)", ncovs); else snprintf(v, sizeof v, "Screenshots"); }
+            } else switch (i) {
+            case SET_SETUP: snprintf(v, sizeof v, "Open"); break;
             case SET_PADS: { int n = 0; while (n < 8 && eng_pad_nth(n)) n++; snprintf(v, sizeof v, n ? "%d connected" : "None connected", n); break; }
             case SET_GFX: if (gfx_count()) snprintf(v, sizeof v, "%d set here", gfx_count()); else snprintf(v, sizeof v, "Each game's own"); break;
             case SET_ROMS: snprintf(v, sizeof v, "%s", rom_value); break;
             case SET_AUTO: if (S.auto_game < 0) snprintf(v, sizeof v, "Off"); else snprintf(v, sizeof v, "%s: %s", games[S.auto_game].name, games[S.auto_game].m[S.auto_mode].label); break;
             case SET_DELAY: snprintf(v, sizeof v, "%d seconds", S.delay); break;
             case SET_CLOSED: snprintf(v, sizeof v, "%s", S.restart ? "Restart the game" : "Return to this menu"); break;
-            case SET_SCREEN: snprintf(v, sizeof v, "%s", S.windowed ? "Window" : "Full screen"); break;
+            case SET_SCREEN: snprintf(v, sizeof v, "%s, %s", S.windowed ? "Window" : "Full screen", themes[S.theme < 0 || S.theme >= NTHEMES ? 0 : S.theme].name); break;
+            case SET_NEW: snprintf(v, sizeof v, "%s", S.tell_new ? "On" : "Off"); break;
+            case SET_SOUND: snprintf(v, sizeof v, "%s", S.all_sound ? "All players" : "Player 1 only"); break;
             case SET_TESTS: snprintf(v, sizeof v, "%s", S.tests ? "Shown" : "Hidden"); break;
             case SET_LIGHTS: snprintf(v, sizeof v, "%s", all_on("lights", "bottom-left") ? "On" : "Off"); break;
             case SET_RECORD: snprintf(v, sizeof v, "%s", all_on("record", "off") ? "On" : "Off"); break;
             case SET_ADDR: if (na) snprintf(v, sizeof v, "%s%s%s", addrs[0], na > 1 ? "   " : "", na > 1 ? addrs[1] : ""); else snprintf(v, sizeof v, "No network"); break;
             }
-            text(cb, f_mid, r.x + w - tw(f_mid, v) - 24 * k, r.y + 14 * k, v, s ? C_DARK : C_DIM);
+            text(cb, f_mid, r.x + w - tw(f_mid, v) - 24 * k, r.y + (rowh - f_mid->handle.height) / 2, v, s ? C_DARK : C_DIM);
             if (nk_input_mouse_clicked(in, NK_BUTTON_LEFT, r)) { sel_set = i; bar = -1; act(SDLK_RETURN, win); }
         }
-        static const char *pad_hint[3] = { "Let go of both sticks, then press this. Every game then takes where they rest as the middle. Left undoes it.",
-            "How far a stick must move before a game notices, on top of each game's own. Raise it if a stick will not stay still.", "" };
+        static const char *pad_hint[PD_N] = { "Let go of both sticks, then press this. Every game then takes where they rest as the middle. Left undoes it.",
+            "How far a stick must move before a game notices, on top of each game's own. Raise it if a stick will not stay still.",
+            "For a wheel, stick or pedals the games do not know by themselves: turn and press what is asked, and every game takes it as a controller. One already set up in a game's own Controls menu is best left as it is.",
+            "Every wheel set up here goes back to how it was.", "Shows every wheel, controller and light gun, with each axis and button as it moves.", "" };
         if (pad_page) {                                                  /* the sticks as the games see them */
-            const float R = 74 * k, by = y + 3 * (rowh + 8 * k) + 190 * k; int n = 0;
+            const float R = 62 * k, by = y + PD_N * (rowh + 8 * k) + 158 * k; int n = 0;
             for (; n < 3; n++) {
                 SDL_GameController *gc = eng_pad_nth(n); if (!gc) break;
                 const float bx = pad + n * 420 * k; char nm[80]; snprintf(nm, sizeof nm, "%s", SDL_GameControllerName(gc) ? SDL_GameControllerName(gc) : "Controller");
@@ -1723,7 +1928,7 @@ static void draw(int W, int H, SDL_Window *win)
             }
             if (!n) text(cb, f_small, pad + 24 * k, by - R, "Connect a controller to see its sticks here.", C_SEC);
         }
-        const char *hint = pad_page ? pad_hint[sel_set] : !gfx_page ? hints[sel_set] : sel_set < NGFX ? gfx[sel_set].hint : "Settings a game does not have are left alone. A game's own menu can still change them while it runs.";
+        const char *hint = pad_page ? pad_hint[sel_set] : !gfx_page && setup_page ? up_hint[sel_set] : !gfx_page && look_page ? lk_hint[sel_set] : !gfx_page ? hints[sel_set] : sel_set < NGFX ? gfx[sel_set].hint : "Settings a game does not have are left alone. A game's own menu can still change them while it runs.";
         if (hint[0]) wrap(cb, f_small, pad + 24 * k, y + SET_ROWS * (rowh + 8 * k) + 12 * k, w - 48 * k, no_stop(hint), C_SEC);   /* under the rows */
     } else if (screen == SC_RUNNING) {                   /* until the game's window is up: the menu does not sit frozen meanwhile */
         static const char *dots[4] = { "", ".", "..", "..." };
@@ -1848,6 +2053,37 @@ static void fail_box(const char *msg)
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, APP_NAME, msg, NULL);
 #endif
 }
+/* the GL context and everything drawn in it */
+static SDL_GLContext gl_open(SDL_Window *w)
+{
+    SDL_GLContext gl = SDL_GL_CreateContext(w); SDL_GL_MakeCurrent(w, gl); SDL_GL_SetSwapInterval(1);
+    ctx = nk_sdl_init(w);
+    ctx->style.window.border = 0; ctx->style.window.padding = nk_vec2(0, 0);      /* the screen is drawn by hand: no window frame */
+    ctx->style.window.fixed_background = nk_style_item_color(C_BG);
+    int W, H; SDL_GetWindowSize(w, &W, &H); fonts((float)H);
+    memset(covs, 0, sizeof covs); ncovs = 0; load_pictures();
+    seen_at = SDL_GetTicks64() + 2000;
+    return gl;
+}
+/* into launcher.log, at the start and after each game: is the drawn picture on the screen? (a black one looks fine from in here) */
+static void screen_seen(SDL_Window *w)
+{
+#ifdef _WIN32
+    int x, y, W, H, drawn = 0, shown = 0; SDL_GetWindowPosition(w, &x, &y); SDL_GetWindowSize(w, &W, &H);
+    HDC sc = GetDC(NULL), dc = CreateCompatibleDC(sc); HBITMAP bm = CreateCompatibleBitmap(sc, W, H); HGDIOBJ was = SelectObject(dc, bm);
+    const BOOL ok = BitBlt(dc, 0, 0, W, H, sc, x, y, SRCCOPY);             /* (one copy: GetPixel on the screen itself waits a frame each time) */
+    glReadBuffer(GL_BACK);
+    for (int i = 0; i < 400; i++) {
+        const int px = W * (2 * (i % 20) + 1) / 40, py = H * (2 * (i / 20) + 1) / 40; unsigned char c[4] = { 0 };
+        glReadPixels(px, H - 1 - py, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, c); const int lit = c[0] + c[1] + c[2] > 60; drawn += lit;
+        const COLORREF q = GetPixel(dc, px, py); shown += lit && q != CLR_INVALID && abs(GetRValue(q) - c[0]) + abs(GetGValue(q) - c[1]) + abs(GetBValue(q) - c[2]) < 40;     /* (the same colour: behind an empty window the desktop is lit too) */
+    }
+    SelectObject(dc, was); DeleteObject(bm); DeleteDC(dc); ReleaseDC(NULL, sc);
+    logm("the picture: %d of 400 points lit as drawn, %d of them on the screen%s", drawn, shown, !ok ? " (no copy of the screen)" : drawn > 20 && shown == 0 ? " -- NOT ON THE SCREEN" : "");
+#else
+    (void)w;
+#endif
+}
 int main(int argc, char **argv)
 {
 #ifdef _WIN32
@@ -1863,7 +2099,7 @@ int main(int argc, char **argv)
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--shot") && i + 1 < argc) {
             shot = argv[++i];
-            if (i + 1 < argc && argv[i + 1][0] != '-') { i++; shot_screen = !strcmp(argv[i], "settings") || (gfx_page = !strcmp(argv[i], "graphics")) || (pad_page = !strcmp(argv[i], "pads")) ? SC_SETTINGS : !strcmp(argv[i], "quit") ? SC_QUIT : !strcmp(argv[i], "missing") ? SC_ROMS : SC_MENU; shot_focus = !strcmp(argv[i], "ways"); }
+            if (i + 1 < argc && argv[i + 1][0] != '-') { i++; shot_screen = !strcmp(argv[i], "settings") || (gfx_page = !strcmp(argv[i], "graphics")) || (pad_page = !strcmp(argv[i], "pads") || (test_page = !strcmp(argv[i], "test"))) || (setup_page = !strcmp(argv[i], "setup")) || (look_page = !strcmp(argv[i], "look")) ? SC_SETTINGS : !strcmp(argv[i], "quit") ? SC_QUIT : !strcmp(argv[i], "missing") ? SC_ROMS : SC_MENU; shot_focus = !strcmp(argv[i], "ways"); }
             if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') shot_game = atoi(argv[++i]);
             S.windowed = 2;
         }
@@ -1891,7 +2127,7 @@ int main(int argc, char **argv)
     { char p[MAX_PATH]; snprintf(p, sizeof p, "%slauncher.log", base); log_file = fopen(p, "a"); }
     const int forced_window = S.windowed == 2;
     static char pads_cfg[MAX_PATH]; snprintf(pads_cfg, sizeof pads_cfg, "%spads.cfg", base); g_eng_pad.path = pads_cfg;      /* the one file every game reads (engine/eng_stick.h) */
-    cfg_load();
+    cfg_load(); theme_apply(); if (!getenv("POLY_TEST_LOCAL")) tell_new();
     if (roms_given) cfg_save();                                          /* remembered: this launcher opened on its own finds them too */
     if (forced_window) S.windowed = 1;
     logm("---- " APP_NAME " started%s", want_auto ? " by Windows (--auto)" : "");
@@ -1902,6 +2138,7 @@ int main(int argc, char **argv)
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");    /* real pixels on a scaled Windows desktop, as the games */
 #endif
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER) != 0) { fail_box(SDL_GetError()); return 1; }
+    ws_load(); if (getenv("LAUNCHER_WHEELTEST")) { const int r = ws_selftest(); if (atoi(getenv("LAUNCHER_WHEELTEST")) != 2) { SDL_Quit(); return r; } }   /* (2: go on, to look at the pages with it) */
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
     SDL_DisplayMode dm; SDL_GetDesktopDisplayMode(0, &dm);
     SDL_Window *win = SDL_CreateWindow(APP_NAME, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, shot ? 1600 : dm.w * 3 / 4, shot ? 900 : dm.h * 3 / 4,
@@ -1909,13 +2146,7 @@ int main(int argc, char **argv)
     bool quiet = win && only_game >= 0 && !S.play_ways && !shot;         /* --game: the game is the first window there is; ours only if it is slow to come, or cannot start */
     if (!win) { fail_box(SDL_GetError()); return 1; }
     if (!shot && !quiet) { if (!S.windowed) screen_apply(win); screen_log(); }
-    SDL_GLContext gl = SDL_GL_CreateContext(win); SDL_GL_MakeCurrent(win, gl); SDL_GL_SetSwapInterval(1);
-    ctx = nk_sdl_init(win);
-    ctx->style.window.border = 0; ctx->style.window.padding = nk_vec2(0, 0);      /* the screen is drawn by hand: no window frame */
-    ctx->style.window.fixed_background = nk_style_item_color(C_BG);
-    int W, H; SDL_GetWindowSize(win, &W, &H); int fonts_h = H;
-    fonts((float)H);
-    load_pictures();
+    SDL_GLContext gl = gl_open(win); int W, H; SDL_GetWindowSize(win, &W, &H); int fonts_h = H;
 #if SDL_VERSION_ATLEAST(2, 24, 0)
     if (shot && getenv("LAUNCHER_PAD")) {                                /* LAUNCHER_PAD=lx,ly,rx,ry: TEST, a virtual controller with its sticks there */
         int v[4] = { 0 }; sscanf(getenv("LAUNCHER_PAD"), "%d,%d,%d,%d", &v[0], &v[1], &v[2], &v[3]);
@@ -1932,6 +2163,7 @@ int main(int argc, char **argv)
     if (want_auto && S.auto_game >= 0) { screen = SC_COUNTDOWN; count_until = SDL_GetTicks64() + (Uint64)S.delay * 1000; sel_game = S.auto_game; }
     else if (want_auto) logm("--auto, but no automatic start is set: the menu");
     if (only_game >= 0 && !shot) { sel_game = only_game; logm("--game=%s", games[only_game].id); if (S.play_ways) { const int g = only_game; only_game = -1; show_ways(g); } else start_mode(only_game, 0, false); }
+    else if (first_run && !shot && !want_auto) { screen = SC_SETTINGS; setup_page = true; sel_set = UP_ROMS; }
     if (shot) { still = true; { const char *v = getenv("LAUNCHER_FADE"); if (v && sscanf(v, "%d:%f", &fade_from, &fade_at) != 2) fade_from = -1; }      /* LAUNCHER_FADE=<game>:<0..1>: TEST, that far into the change from it */
         screen = shot_screen; sel_game = shot_game % NGAMES; if (screen == SC_ROMS && !roms_reported(sel_game, 0)) { lacking(&games[sel_game]); lack_game = sel_game; } focus = shot_focus;
         { const char *v = getenv("LAUNCHER_KEYS"); for (; v && *v; v++) act(*v == 'U' ? SDLK_UP : *v == 'D' ? SDLK_DOWN : *v == 'L' ? SDLK_LEFT : *v == 'R' ? SDLK_RIGHT : *v == 'F' ? SDLK_f : SDLK_ESCAPE, win); }   /* LAUNCHER_KEYS=RDDL: TEST, these arrows first */
@@ -1952,7 +2184,13 @@ int main(int argc, char **argv)
                 if (key == SDLK_BACKSPACE) key = SDLK_ESCAPE;
                 if (key == SDLK_F11 && !e.key.repeat) { S.windowed = !S.windowed; cfg_save(); screen_apply(win); key = 0; }   /* as in the games */
                 if ((key == SDLK_s || key == SDLK_F1) && (screen == SC_MENU || screen == SC_SETTINGS)) { screen = screen == SC_MENU ? SC_SETTINGS : SC_MENU, bar = -1; key = 0; }
-            } else if (e.type == SDL_CONTROLLERBUTTONDOWN) {
+            } else if (test_page && e.type == SDL_CONTROLLERBUTTONDOWN) { ;
+            } else if (e.type == SDL_CONTROLLERBUTTONDOWN && !ws_on()) {
+                if (screen == SC_SETTINGS && setup_page && !pad_page) {      /* the check: what was pressed; on its own row only the direction pad moves on */
+                    const char *nm = SDL_GameControllerName(SDL_GameControllerFromInstanceID(e.cbutton.which)), *bn = SDL_GameControllerGetStringForButton((SDL_GameControllerButton)e.cbutton.button);
+                    snprintf(pad_seen, sizeof pad_seen, "%.40s: %s", nm ? nm : "Controller", bn ? bn : "a button");
+                    if (sel_set == UP_PADS && (e.cbutton.button < SDL_CONTROLLER_BUTTON_DPAD_UP || e.cbutton.button > SDL_CONTROLLER_BUTTON_DPAD_RIGHT)) continue;
+                }
                 switch (e.cbutton.button) {
                 case SDL_CONTROLLER_BUTTON_DPAD_UP: key = SDLK_UP; break;        case SDL_CONTROLLER_BUTTON_DPAD_DOWN: key = SDLK_DOWN; break;
                 case SDL_CONTROLLER_BUTTON_DPAD_LEFT: key = SDLK_LEFT; break;    case SDL_CONTROLLER_BUTTON_DPAD_RIGHT: key = SDLK_RIGHT; break;
@@ -1967,7 +2205,7 @@ int main(int argc, char **argv)
                 const int k = b == SDL_CONTROLLER_BUTTON_DPAD_UP ? SDLK_UP : b == SDL_CONTROLLER_BUTTON_DPAD_DOWN ? SDLK_DOWN
                             : b == SDL_CONTROLLER_BUTTON_DPAD_LEFT ? SDLK_LEFT : b == SDL_CONTROLLER_BUTTON_DPAD_RIGHT ? SDLK_RIGHT : 0;
                 if (k && k == pad_dir) pad_dir = 0;
-            } else if (e.type == SDL_CONTROLLERAXISMOTION && (e.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY || e.caxis.axis == SDL_CONTROLLER_AXIS_LEFTX)) {
+            } else if (!test_page && !ws_on() && e.type == SDL_CONTROLLERAXISMOTION && SDL_JoystickGetType(SDL_JoystickFromInstanceID(e.caxis.which)) != SDL_JOYSTICK_TYPE_WHEEL && (e.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY || e.caxis.axis == SDL_CONTROLLER_AXIS_LEFTX)) {
                 static int held[2];                                      /* the stick as a D-pad: once per push */
                 const int a = e.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY, v = e.caxis.value;
                 SDL_GameController *sc = SDL_GameControllerFromInstanceID(e.caxis.which);
@@ -1977,14 +2215,16 @@ int main(int argc, char **argv)
                 if (d && d != held[a]) { key = a ? (d > 0 ? SDLK_DOWN : SDLK_UP) : (d > 0 ? SDLK_RIGHT : SDLK_LEFT); pad_dir = key; pad_next = SDL_GetTicks64() + 400; }
                 else if (!d && was == pad_dir) pad_dir = 0;
                 held[a] = d;
-            } else if (e.type == SDL_DROPFILE) { roms_set(e.drop.file); SDL_free(e.drop.file); cfg_save(); gfx_page = false; if (screen == SC_ROMS) { start_mode(lack_game, lack_mode, false); continue; } screen = SC_SETTINGS; sel_set = SET_ROMS;      /* the ROMs folder, dropped here */
+            } else if (e.type == SDL_DROPFILE) { roms_set(e.drop.file); SDL_free(e.drop.file); cfg_save(); gfx_page = false; if (screen == SC_ROMS) { start_mode(lack_game, lack_mode, false); continue; } screen = SC_SETTINGS; sel_set = setup_page ? UP_ROMS : SET_ROMS;      /* the ROMs folder, dropped here */
             } else if ((e.type == SDL_MOUSEBUTTONDOWN) && (screen == SC_COUNTDOWN || screen == SC_RESTART)) key = SDLK_ESCAPE;
             if (screen == SC_QUIT && key) { if (key == SDLK_RETURN) want_quit = true; else if (key == SDLK_ESCAPE) screen = SC_MENU; continue; }
+            if (key && test_page) { if (key == SDLK_ESCAPE) test_close(); key = 0; }
+            if (key && ws_on()) { if (key == SDLK_ESCAPE) ws_end("Stopped: nothing was changed"); else if (key == SDLK_RETURN) ws_next(NULL); key = 0; }
             if (key) act(key, win);
             if (!shot) nk_sdl_handle_event(&e);                               /* (--shot: no mouse, the picture shows the chosen row) */
         }
         nk_input_end(ctx);
-        const Uint64 now = SDL_GetTicks64();
+        const Uint64 now = SDL_GetTicks64(); ws_poll(now);
         if (pad_dir && now >= pad_next) {                                /* held 0.4 s: then about 11 steps a second */
             if (screen == SC_MENU || screen == SC_SETTINGS) act(pad_dir, win); else pad_dir = 0;
             pad_next = now + 90;
@@ -2010,17 +2250,17 @@ int main(int argc, char **argv)
         }
         if (screen == SC_RUNNING) {                                      /* the watchdog: every second */
             if (now >= next_check) {
-                next_check = now + 1000;
+                next_check = now + 250;
                 if (ours_running() || game_running(run_game)) gone_since = 0;
                 else if (!gone_since) gone_since = now;
-                else if (now - gone_since >= 3000) {                     /* gone for 3 s (a restart by the game itself is quicker) */
+                else if (now - gone_since >= 1200) {                     /* gone for 1.2 s (a restart by the game itself starts the new copy before the old one ends) */
                     forget_procs(); gone_since = 0;
                     logm("%s has closed", games[run_game].name);
-                    if (roms_reported(run_game, run_mode)) { SDL_ShowWindow(win); take_focus(win); screen = SC_ROMS; continue; }
+                    if (roms_reported(run_game, run_mode)) { seen_at = SDL_GetTicks64() + 2000; SDL_ShowWindow(win); take_focus(win); screen = SC_ROMS; continue; }
                     { char p[MAX_PATH]; snprintf(p, sizeof p, "%sgames" PS "%s" PS WAYS_ASKED, base, games[run_game].folder);
-                      if (file_exists(p)) { remove(p); only_game = -1; show_ways(run_game); SDL_ShowWindow(win); if (!S.windowed) screen_apply(win); take_focus(win); continue; } }
+                      if (file_exists(p)) { remove(p); only_game = -1; show_ways(run_game); seen_at = SDL_GetTicks64() + 2000; SDL_ShowWindow(win); if (!S.windowed) screen_apply(win); take_focus(win); continue; } }
                     if (only_game >= 0 && run_game == only_game) { want_quit = true; break; }
-                    take_focus(win);
+                    seen_at = SDL_GetTicks64() + 2000; take_focus(win);
                     if (auto_session && S.restart && S.auto_game >= 0) { screen = SC_RESTART; count_until = now + 5000; }
                     else screen = SC_MENU;
                 }
@@ -2042,6 +2282,7 @@ int main(int argc, char **argv)
             SDL_SaveBMP(s, shot); SDL_FreeSurface(s); free(row);
             want_quit = true;
         }
+        if (seen_at && !shot && now >= seen_at && screen != SC_RUNNING) { seen_at = 0; screen_seen(win); }
         SDL_GL_SwapWindow(win);
     }
     logm("closed");

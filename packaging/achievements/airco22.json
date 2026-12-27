@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "game": "airco22",
+  "source": "events",
+  "versions": ">=0.19.0",
+  "achievements": [
+    {"id": 1, "title": "Cleared for Take-off", "description": "Start a mission", "points": 5, "type": "progression", "event": "game_start"},
+    {"id": 2, "title": "Splash One", "description": "Shoot down an enemy plane", "points": 10, "type": "progression", "event": "kill"},
+    {"id": 3, "title": "Ace", "description": "Shoot down five planes in one game", "points": 25, "event": "ace"},
+    {"id": 4, "title": "Mission Accomplished", "description": "Shoot down every enemy in a mission", "points": 40, "type": "progression", "event": "mission_clear"}
+  ]
+}

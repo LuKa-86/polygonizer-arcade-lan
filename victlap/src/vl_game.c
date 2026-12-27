@@ -57,6 +57,7 @@ static const struct rr_ee_init vl_ee_init[2] = {
  *   0x10001954  the race's time, frames     0x10001941  laps completed (-1 on the grid)     0x10003715  the position, 1 = first
  *   0x10001901  the class     0x10001907  the course     0x10001842  the speed, km/h */
 #include "rr_achieve.h"
+#include "../../engine/eng_practice.h"
 static void vl_achieve(void)
 {
     static const char *const course[3] = { "High Speed", "Semi-Technical", "Technical" }, *const win_c[3] = { "win_highspeed", "win_semitech", "win_technical" };
@@ -69,6 +70,8 @@ static void vl_achieve(void)
         rl_ach_event("finish");
         if (rr_read(0x10003715, 1) == 1) { rl_ach_event("win"); if (c < 3) rl_ach_event(win_c[c]); if (k < 3) rl_ach_event(win_k[k]); }
     }
+    if (ev & RR_ACH_RACING) eng_hold(0, 0x10001C00, 2, 1, rr_read, rr_write);   /* practice: the clock stands still. In the race only: the same count runs the start lights */
+    eng_leader(ev & RR_ACH_RACING, (int)rr_read(0x10003715, 1));
     if (r.select) rl_ach_presence("Choosing a course");
     else if (ev & RR_ACH_OVER) rl_ach_presence("Between races");
     if (ev & RR_ACH_RACING) rr_ach_speed((int16_t)rr_read(0x10001842, 2), 250, "speed_250");

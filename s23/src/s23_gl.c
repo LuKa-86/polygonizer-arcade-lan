@@ -78,7 +78,7 @@ static const char *fs_poly =
     "uint b8(vec4 t, int c) { return uint(t[c] * 255.0 + 0.5); }\n"
     "bool sten_hid(uint tx, uint ty) { uint offs = ((ty << 6u) | (tx >> 4u)) & 0x1FFFFu; vec4 s = texelFetch(t_sten, ivec2(int(offs & 511u), int(offs >> 9u)), 0);\n"
     "  uint w = b8(s, 0) | (b8(s, 3) << 8u); return ((w >> ((tx & 15u) ^ 15u)) & 1u) == 0u; }\n"   /* the C412 stencil: a 0 bit hides the texel */
-    "uniform int u_filt, u_aniso, u_shmax, u_uvclamp;\n"                                   /* the optional 3D texture filter for polygons without the no-filter flag (1024): 1 bilinear, 2 trilinear-like (u_aniso 0) or anisotropic (u_aniso = 2..16), 3 sharp bilinear, 4 sharp trilinear */
+    "uniform int u_filt, u_aniso, u_shmax, u_uvclamp, u_2x;\n"                                   /* the optional 3D texture filter for polygons without the no-filter flag (1024): 1 bilinear, 2 trilinear-like (u_aniso 0) or anisotropic (u_aniso = 2..16), 3 sharp bilinear, 4 sharp trilinear */
     "uint tex_pen(uint tx, uint ty) {\n"                               /* the pen at texel (tx, ty): tile map, its flips, the texture ROM -- ty already holds the polygon's tbase */
     "  uint id = ((tx >> 4u) & 0xFFu) | ((ty << 4u) & 0x1FFF00u);\n"
     "  vec4 m = texelFetch(t_map, ivec2(int(id & 2047u), int(id >> 11u)), 0);\n"
@@ -144,6 +144,12 @@ static const char *fs_poly =
     "  if ((cmode & 4) != 0) { pbase += 0xECu + uint((cmode & 8) << 1); pmask = 3u; pshift = uint(2 * (~cmode & 3)); }\n"
     "  else if ((cmode & 2) != 0) { pbase += 0xE0u + uint((cmode & 8) << 1); pmask = 15u; pshift = uint(4 * (~cmode & 1)); }\n"
     "  uint pen = tex_pen(tx, ty);\n"
+    "  if (u_2x != 0 && u_filt == 0 && (fl & 1024) == 0) {\n"            /* REDRAWN TEXTURES ($POLY_TEX2X, engine/tex_bake.c scale2x): the corner of the texel under this pixel takes its two neighbours' pen where they agree */
+    "    ivec2 t = ivec2(int(tx), int(pty)), q = ivec2(fract(v_uvs.x) < 0.5 ? -1 : 1, fract(v_uvs.y) < 0.5 ? -1 : 1), lo = ivec2(v_uvb.xy), hi = ivec2(v_uvb.zw);\n"
+    "    uint zb = uint(v_par.z);\n"
+    "    uint h = tex_pen(uint(clamp(t.x + q.x, lo.x, hi.x)), ty), v = tex_pen(tx, uint(clamp(t.y + q.y, lo.y, hi.y)) + zb);\n"
+    "    if (h == v && h != 0u && pen != 0u && h != tex_pen(uint(clamp(t.x - q.x, lo.x, hi.x)), ty) && v != tex_pen(tx, uint(clamp(t.y - q.y, lo.y, hi.y)) + zb)) pen = h;\n"
+    "  }\n"
     "  if ((fl & 8192) != 0 && pen != 0u) discard;\n"                      /* s23_poly.solid 2: only where the pen is 0 */                                      /* the tile map: tile number and its flips, then the texture ROM */
     "  if (u_prio != 0) {\n"                                               /* the priority target: R text-or-7, G any polygon, A last was 7 */
     "    int pv = (fl >> 3) & 7;\n"
@@ -372,8 +378,8 @@ int s23_gl_init(void)
     if (!(prog_poly = program(vs_poly, fs_poly)) || !(prog_text = program(vs_text, fs_text)) || !(prog_gamma = program(vs_text, fs_gamma))) return 0;
     ug[0] = p_glGetUniformLocation(prog_gamma, "t_src"); ug[1] = p_glGetUniformLocation(prog_gamma, "t_lut");
     static const char *pn[] = { "t_rom", "t_map", "t_pal", "t_sten", "u_scale", "u_h", "u_prio", "u_pfade", "u_ff", "u_alpha", "u_alpha_pen", "u_pcol", "u_fcol", "u_ex",
-                                "t_near", "t_nearz", "u_near", "u_depth", "u_keep", "t_photo", "u_photo", "t_fog", "u_fog", "u_fogc", "u_seam", "u_filt", "u_aniso", "u_shmax", "u_uvclamp" };   /* (the fog: the author's 0.10, after ours) */
-    for (int i = 0; i < 29; i++) up[i] = p_glGetUniformLocation(prog_poly, pn[i]);
+                                "t_near", "t_nearz", "u_near", "u_depth", "u_keep", "t_photo", "u_photo", "t_fog", "u_fog", "u_fogc", "u_seam", "u_filt", "u_aniso", "u_shmax", "u_uvclamp", "u_2x" };   /* (the fog: the author's 0.10, after ours) */
+    for (int i = 0; i < 30; i++) up[i] = p_glGetUniformLocation(prog_poly, pn[i]);
     static const char *tn[] = { "t_mix", "t_pal", "t_prio", "u_scale", "u_h", "u_pass", "u_fade", "u_ff", "u_alpha", "u_amask", "u_c12", "u_c13", "u_fcol", "u_ex", "t_band",
                                 "u_nts", "u_ts", "u_td", "t_half", "u_unused19", "u_nst", "u_st0", "u_st1", "t_wrap" };
     for (int i = 0; i < 24; i++) ut[i] = p_glGetUniformLocation(prog_text, tn[i]);
@@ -732,7 +738,7 @@ unsigned s23_gl_draw(const s23_built *b)
             photo_gen_up = s23_photo_gen; bind_tex(6, t_photo); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, S23_PHOTO_W, 256, GL_BGRA, GL_UNSIGNED_BYTE, s23_photo_tex); }
         bind_tex(6, t_photo); p_glUniform1i(up[19], 6); p_glUniform1i(up[20], s23_game.photo_page);
         p_glUniform1i(up[24], seam); p_glUniform1i(up[27], s23_game.shade_full ? 255 : 63);   /* (s23_game.h shade_full) */
-        p_glUniform1i(up[28], s23_game.uv_clamp);
+        p_glUniform1i(up[28], s23_game.uv_clamp); { const char *e2 = getenv("POLY_TEX2X"); p_glUniform1i(up[29], e2 && *e2 == '1'); }
         { static int ef = -2, ea = -2;
           if (ef == -2) { const char *e = getenv("S23_TEX_FILTER"); ef = e && *e ? atoi(e) : -1; if (ef > 4) ef = 4; }       /* S23_TEX_FILTER=0|1|2|3|4 (2 trilinear, 3 sharp bilinear, 4 sharp trilinear), S23_TEX_ANISO=0|2|4|8|16 win for a run */
           if (ea == -2) { const char *e = getenv("S23_TEX_ANISO"); ea = e && *e ? atoi(e) : -1; }

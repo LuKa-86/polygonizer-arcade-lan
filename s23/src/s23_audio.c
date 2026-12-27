@@ -12,6 +12,8 @@
 
 static SDL_AudioDeviceID dev;
 static FILE *wav; static uint32_t wav_frames;
+#include "../../engine/eng_level.h"
+#include "../../engine/eng_speakers.h"
 static int volume = 100;
 
 static void wav_header(void)
@@ -39,12 +41,12 @@ void s23_audio_open(void)
     if (getenv("S23_MUTE")) { fprintf(stderr, "[S23] muted ($S23_MUTE: a linked copy on this PC -- cabinet 1 has the sound)\n"); return; }
     if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) { fprintf(stderr, "[S23] no audio: %s\n", SDL_GetError()); return; }
     SDL_AudioSpec want = { 0 }, have;
-    want.freq = 88200; want.format = AUDIO_S16SYS; want.channels = 2; want.samples = 1024;
+    want.freq = 88200; want.format = AUDIO_S16SYS; want.channels = (Uint8)spk_open(88200); want.samples = 1024;
     dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);           /* SDL converts to the card's own rate */
     if (!dev) { fprintf(stderr, "[S23] no audio device: %s\n", SDL_GetError()); return; }
     SDL_PauseAudioDevice(dev, 0);
 }
-void s23_audio_volume(int percent) { volume = percent; }
+void s23_audio_volume(int percent) { volume = (int)(percent * eng_level() + 0.5); }
 
 void s23_audio_push(const int16_t *s4, int n)
 {
@@ -65,7 +67,11 @@ void s23_audio_push(const int16_t *s4, int n)
     }
     if (wav) { fwrite(st, 4, (size_t)n, wav); wav_frames += (uint32_t)n; }
     if (dev) {
-        if (SDL_GetQueuedAudioSize(dev) > 88200u * 4 / 4) return;     /* more than 0.25 s queued: the emulation runs ahead -- drop */
-        SDL_QueueAudio(dev, st, (uint32_t)n * 4);
+        if (SDL_GetQueuedAudioSize(dev) > 88200u * 2 * (unsigned)spk_ch / 4) return;     /* more than 0.25 s queued: the emulation runs ahead -- drop */
+        if (spk_ch == 6) {                             /* the four outputs on their own speakers, not folded into two */
+            static int16_t o6[6 * 256]; int m = n < 256 ? n : 256;
+            for (int i = 0; i < m; i++) { int c[4]; for (int k = 0; k < 4; k++) { c[k] = s4[4 * i + k] * volume / 100; c[k] = c[k] > 32767 ? 32767 : c[k] < -32768 ? -32768 : c[k]; } spk_put(o6, i, c[0], c[1], c[2], c[3]); }
+            SDL_QueueAudio(dev, o6, (uint32_t)m * 12);
+        } else SDL_QueueAudio(dev, st, (uint32_t)n * 4);
     }
 }

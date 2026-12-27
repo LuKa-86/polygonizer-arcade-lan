@@ -36,6 +36,7 @@
 #include "eng/eng_pad.h"
 #include "eng/eng_tile.h"
 #include "eng/ss22_input.h"
+#include "eng/eng_ffb.h"
 #include "eng/ss22_host.h"
 #include "s23_build.h"
 #include "s23_game.h"
@@ -94,6 +95,10 @@ bool s23_pic_rect_win(float *x, float *y, float *w, float *h)
 }
 
 /* the copied input module asks where the mouse / an absolute-mouse gun points in the picture; the window's outermost pixel = off-screen */
+/* widescreen: how far past the 4:3 picture's sides a LIGHT GUN may aim (a fraction of its width; 0 in 4:3). Time Crisis II's own sums go on
+ * past its screen's edges, below zero too (measured 2026-12-27), so a shot in the side strips lands where it is aimed. Gunmen Wars and Angler
+ * King steer with the same port from end to end (gun_x0 0): they stay inside it. */
+float ss22_host_side(void) { return gpu && s23_game.gun_x0 ? (float)s23_gl_wide() / 640.f : 0.f; }
 bool ss22_host_pointer(float *nx, float *ny, bool *inside)
 {
     if (!win || pic_r.w <= 0 || pic_r.h <= 0) return false;
@@ -103,21 +108,23 @@ bool ss22_host_pointer(float *nx, float *ny, bool *inside)
           SDL_GL_GetDrawableSize(win, &dw, &dh);
           *nx = (sx * dw - pic_r.x) / pic_r.w; *ny = (sy * dh - pic_r.y) / pic_r.h;
           { const float gx = gpu ? (float)s23_gl_wide() / 640.f : 0.f;   /* the side strips: the nearest 4:3 edge (below) */
-            const bool st = *nx >= -gx && *nx <= 1 + gx; if (st) { if (*nx < 0) *nx = 0; if (*nx > 1) *nx = 1; }
+            const bool st = *nx >= -gx && *nx <= 1 + gx; if (st && !ss22_host_side()) { if (*nx < 0) *nx = 0; if (*nx > 1) *nx = 1; }
             *inside = on && st && *ny >= 0 && *ny <= 1; }
           return true;
       } }
     int mx, my, ww, wh, dw, dh;
     SDL_GetMouseState(&mx, &my); SDL_GetWindowSize(win, &ww, &wh); SDL_GL_GetDrawableSize(win, &dw, &dh);
+    static const char *tm; static int ti; float tx, ty; if (!ti) { ti = 1; tm = getenv("SS22_MOUSE"); }   /* TEST: SS22_MOUSE=x:y = the pointer at that part (0..1) of the window */
+    const bool test = tm && sscanf(tm, "%f:%f", &tx, &ty) == 2; if (test) { mx = (int)(tx * (float)ww); my = (int)(ty * (float)wh); }
     const float px = (float)mx * dw / (ww ? ww : 1), py = (float)my * dh / (wh ? wh : 1);
     *nx = (px - pic_r.x) / pic_r.w; *ny = (py - pic_r.y) / pic_r.h;
     const bool edge = mx <= 0 || my <= 0 || mx >= ww - 1 || my >= wh - 1;
-    /* widescreen: the side strips are picture the game never had -- a shot there is a shot at the 4:3 screen's nearest edge, not an
+    /* widescreen: the side strips are picture the game never had -- a shot there is aimed there (ss22_host_side), or at the 4:3 screen's nearest edge in a game that cannot, not an
      * off-screen one (Crisis Zone reloaded on it: the user, "shots go funny"); the window's outermost pixel stays off-screen */
     const float sx = gpu ? (float)s23_gl_wide() / 640.f : 0.f;
     const bool in_strip = *nx >= -sx && *nx <= 1 + sx;
-    if (in_strip) { if (*nx < 0) *nx = 0; if (*nx > 1) *nx = 1; }
-    *inside = !edge && in_strip && *ny >= 0 && *ny <= 1 && (SDL_GetWindowFlags(win) & SDL_WINDOW_MOUSE_FOCUS);
+    if (in_strip && !ss22_host_side()) { if (*nx < 0) *nx = 0; if (*nx > 1) *nx = 1; }
+    *inside = !edge && in_strip && *ny >= 0 && *ny <= 1 && (test || (SDL_GetWindowFlags(win) & SDL_WINDOW_MOUSE_FOCUS));
     return true;
 }
 
@@ -151,8 +158,9 @@ int s23_window_open(int scale, int fullscreen)
 #ifdef SDL_HINT_WINDOWS_DPI_AWARENESS                  /* (SDL 2.24 and later; Ubuntu 22.04 has 2.0.20) */
     SDL_SetHint(SDL_HINT_WINDOWS_DPI_AWARENESS, "permonitorv2");      /* real pixels on a scaled Windows desktop, as engine/win_startup.c */
 #endif
+    eng_ffb_start();                                     /* before the controllers, or Windows never lists a wheel as force feedback (engine/eng_ffb.h) */
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS | SDL_INIT_GAMECONTROLLER) != 0) { fprintf(stderr, "[HOST] SDL: %s\n", SDL_GetError()); return 0; }
-    { void s23_audio_open(void); s23_audio_open(); }                  /* the C352 (src/s23_audio.c) */
+    { void s23_audio_open(void), s23_audio_volume(int); s23_audio_open(); eng_disp_set_volume_hook(s23_audio_volume); }                  /* the C352 (src/s23_audio.c) */
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
     SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);

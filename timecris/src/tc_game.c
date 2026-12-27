@@ -68,6 +68,14 @@ static const ss22_board_cfg tc_board = { "TC", 0xFFFF, 0, tc_load_program, tc_lo
 #define IN_TEST    0x0008
 #define IN_TRIGGER 0x0010
 #define IN_PEDAL   0x0020
+/* THE GUN IN WIDESCREEN'S SIDES (2026-12-27). FUN 932E turns the gun's ports into a screen position and cuts it to 0..639 at 0x93C2..0x93D4, so a
+ * shot past the 4:3 picture landed on its edge. D0 still holds the uncut one, less 320: the store at 0x93D6 (gen/tc_lifted_00.c, the one line
+ * there that is ours: put it back after a new translation) takes that while the picture is wide. The shot's own sums are signed. */
+uint32_t tc_gun_side(uint32_t cut, uint32_t d0)
+{
+    float ss22_host_side(void); static int off = -1; if (off < 0) off = getenv("TC_GUN43") != NULL;     /* TEST: the game's own cut */
+    return !off && ss22_host_side() > 0 ? (d0 + 0x140) & 0xFFFF : cut;
+}
 static const ss22_action actions[] = {
     { "Insert coin",  "coin",    SDL_SCANCODE_5,      SDL_SCANCODE_6,       IN_COIN,    0, SS22_PAD(SDL_CONTROLLER_BUTTON_BACK) },
     { "Gun trigger",  "trigger", SDL_SCANCODE_SPACE,  SDL_SCANCODE_RETURN,  IN_TRIGGER, 0, SS22_PAD(SDL_CONTROLLER_BUTTON_A) | SS22_PAD(SDL_CONTROLLER_BUTTON_RIGHTSHOULDER), SDL_BUTTON_LMASK },
@@ -210,7 +218,23 @@ static const eng_hud_mark hud_marks_none[] = { { 0, 0, 0 } };
  * menu's "Effects" option smooths exactly these. */
 static const int fx_tiles[][2] = { { 6976, 11600 } };
 
+/* RECOMP ACHIEVEMENTS (found 2026-12-26; docs/achievements-checklist.md): 0xE03B1D is the area of the stage (0 the first; "AREA 1 CLEAR" as it goes to 1),
+ * 0xE03B17 the sections cleared in the stage, 0xE03B1F 0 in the demo and 1 from a game's first section */
+#include "eng_achieve.h"
+static void tc_achieve(void)
+{
+    static int in, area, sect; const int s = (int)rr_read(0xE03B17, 1), a = (int)rr_read(0xE03B1D, 1);
+    if (!in && !s && !a && rr_read(0xE03B1F, 1) == 1 && rr_read(0xE00733, 1) == 3) { in = 1; area = sect = 0; rl_ach_event("game_start"); rl_ach_presence("On the mission"); }
+    if (!in) return;
+    if (s < sect || a < area) { if (!s && !a && !rr_read(0xE03B1F, 1)) { in = 0; rl_ach_presence("Between games"); return; } }
+    eng_ach_mark(&sect, s, 1, "section_clear");
+    if (a == 1 && area == 0) rl_ach_event("area_1");
+    if (a == 2 && area == 1) rl_ach_event("area_2");
+    area = a;
+}
+/* end of achievements */
 static const ss22_game game = {
+    .ach_id = "timecris", .achieve = tc_achieve,
     .name = "Time Crisis", .tag = "TC", .lname = "tc", .logname = "timecris.log", .zip = "timecris.zip", .recoil_mask = 0x0002,   /* MAME: "Time Crisis: 1 = gun solenoid" (mcuout1) */
     .link_id_byte = -1,                 /* one cabinet: no link play, no Network page */
     .out_gain = 2.4,                         /* not measured for this game yet (Dirt Dash 2.4, Tokyo Wars 1.4) */

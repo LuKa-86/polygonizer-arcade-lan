@@ -44,7 +44,8 @@ static void crt_take(int r, const char *v)
     if (r == CRT_TYPE) { for (int t = 0; t < CRT_TYPES; t++) if (!strncmp(v, crt_type[t].key, strcspn(v, " \r\n")) && strlen(crt_type[t].key) == strcspn(v, " \r\n")) crt_val[r] = t; }
     else { const int n = atoi(v); if (n >= 0 && n <= (r == CRT_STRENGTH ? 2 : 4)) crt_val[r] = n; }
 }
-static inline bool crt_line(const char *k, const char *v) { for (int r = 0; r < CRT_ROWS; r++) if (!strcmp(k, crt_key[r])) { crt_take(r, v); return true; } return false; }
+static bool fr_take(const char *k, const char *v);
+static inline bool crt_line(const char *k, const char *v) { if (fr_take(k, v)) return true; for (int r = 0; r < CRT_ROWS; r++) if (!strcmp(k, crt_key[r])) { crt_take(r, v); return true; } return false; }
 static void crt_read(void)
 {
     if (crt_read_done) return;
@@ -55,8 +56,9 @@ static void crt_read(void)
         if (v && *v) crt_take(r, v);
     }
 }
-static int crt_rows(void) { return CRT_ROWS; }
-static bool crt_on(int r) { crt_read(); return r == CRT_TYPE || crt_val[CRT_TYPE] > 0; }
+#include "eng_frame.h"                                 /* the rows after these: side artwork, cabinet lights, photo mode */
+static int crt_rows(void) { return CRT_ROWS + FR_ROWS; }
+static bool crt_on(int r) { crt_read(); if (r == CRT_ROWS + FR_PHOTO) return ph_menu; return r == CRT_TYPE || r >= CRT_ROWS || crt_val[CRT_TYPE] > 0; }
 static int crt_level(int r)                                  /* 0..3, what is drawn */
 {
     if (crt_val[r]) return crt_val[r] - 1;
@@ -66,7 +68,7 @@ static int crt_level(int r)                                  /* 0..3, what is dr
 static void crt_text(int r, char *l, size_t ln, char *v, size_t vn)
 {
     static const char *const lv[4] = { "Off", "Light", "Medium", "Strong" };
-    crt_read();
+    crt_read(); if (r >= CRT_ROWS) { fr_text(r - CRT_ROWS, l, ln, v, vn); return; }
     snprintf(l, ln, "%s", crt_label[r]);
     if (r == CRT_TYPE) snprintf(v, vn, "%s", crt_type[crt_val[r]].name);
     else if (r == CRT_STRENGTH) snprintf(v, vn, "%s", lv[crt_val[r] + 1]);
@@ -76,6 +78,7 @@ static void crt_text(int r, char *l, size_t ln, char *v, size_t vn)
 static void crt_change(int r, int dir)
 {
     if (!crt_on(r)) return;
+    if (r >= CRT_ROWS) { fr_change(r - CRT_ROWS, dir); return; }
     const int n = r == CRT_TYPE ? CRT_TYPES : r == CRT_STRENGTH ? 3 : 5; char b[8];
     crt_val[r] = (crt_val[r] + (dir ? dir : 1) + n) % n;
     snprintf(b, sizeof b, "%d", crt_val[r]);
@@ -185,7 +188,7 @@ static void crt_picture(int x, int y, int w, int h, int ww, int wh)
 }
 static void crt_draw(int x, int y, int w, int h, int ww, int wh)
 {
-    crt_picture(x, y, w, h, ww, wh);
+    crt_picture(x, y, w, h, ww, wh); fr_draw(x, y, w, h, ww, wh);
     static long at = -1, n; static const char *to;           /* ENG_SCREENSHOT=<n>:<file.ppm>: TEST, the window as it is after the n-th picture (no menu) */
     if (at < 0) { const char *e = getenv("ENG_SCREENSHOT"); at = e ? atol(e) : 0; to = e && strchr(e, ':') ? strchr(e, ':') + 1 : NULL; }
     if (!to || ++n != at) return;

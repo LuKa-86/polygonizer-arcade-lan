@@ -132,6 +132,9 @@ static const char *nu_help(const char *l)
         { "Glass glare", "A soft reflection on the glass." },
         { "Mouse pointer", "Shows the pointer over the game or hides it." },
         { "Start lamp", "Shows the cabinet's start lamp on the screen." },
+        { "Side artwork", "Fills the bars beside the picture: a pattern, or your own PNG from the bezels folder beside the launcher." },
+        { "Cabinet lights", "Shows the cabinet's own lamps as light round the picture, where the game drives them." },
+        { "Photo mode", "Holds the picture still so you can move, zoom and tilt it, pick a look and save it to the photos folder." },
         { "Lamp flashes", "Shows the cabinet's lamps on the screen." },
         { "Light bar", "Shows the cabinet's light bar on the screen." },
         { "Overhead panel", "Shows the panel above the cabinet's screen." },
@@ -211,6 +214,13 @@ static bool nu_get(const nu_menu *m, int i, char *l, size_t ln, char *v, size_t 
     if (!*v && *bar >= 0) { const size_t k = strcspn(l, "+-"); if (l[k]) { snprintf(v, vn, "%s", l + k); l[k] = 0; if (!strcmp(v, "+0")) snprintf(v, vn, "0"); } }
     size_t k = strlen(l); while (k && l[k - 1] == ' ') l[--k] = 0; return true;
 }
+/* another window (a lobby, the chat) lies over the menu where the mouse is: the click is that one's. (nk_item_is_any_active() counts the menu itself: no click ever worked) */
+static bool nu_covered(void)
+{
+    for (const struct nk_window *w = ctx->begin; w; w = w->next)
+        if (w != ctx->current && !(w->flags & (NK_WINDOW_HIDDEN | NK_WINDOW_NO_INPUT)) && nk_input_is_mouse_hovering_rect(&ctx->input, w->bounds)) return true;
+    return false;
+}
 /* ENG_UI_CLICKS=<n>:<x>,<y>;... TEST: a mouse click at the menu's n-th drawing, at that part (0..1) of the window; where it landed goes to the log */
 static void nu_clicks(const nu_menu *m, SDL_Window *win)
 {
@@ -227,11 +237,17 @@ static void nu_draw(struct nk_context *ctx, SDL_Window *win, const nu_menu *q, f
 {
     const struct nk_color WHITE = nk_rgb(240, 242, 248), DIM = nk_rgb(176, 184, 202), GOLD = nk_rgb(255, 214, 64), BLUE = nk_rgb(24, 98, 212), CARD = nk_rgb(28, 35, 52), HOVER = nk_rgb(46, 56, 80), OFF = nk_rgb(138, 146, 164), BASE = nk_rgba(16, 20, 30, 240);
     const struct nk_style_item keep = ctx->style.window.fixed_background; const struct nk_vec2 pad0 = ctx->style.window.padding;
+    ph_menu = true;
+    if (ph_on) {                                        /* photo mode (eng_frame.h): only its line */
+        char b[200]; ph_line(b, sizeof b); nu_nf = 0; ctx->style.window.fixed_background = nk_style_item_color(nk_rgba(6, 8, 14, 200)); ctx->style.window.padding = nk_vec2(0, 0);
+        if (nk_begin(ctx, "photo", nk_rect(0, H * 0.95f, W, H * 0.05f), NK_WINDOW_NO_SCROLLBAR | NK_WINDOW_BACKGROUND)) nu_put(nk_window_get_canvas(ctx), nk_rect(W * 0.02f, H * 0.955f, W * 0.96f, H * 0.04f), b, 0, H * 0.026f, 0, WHITE);
+        nk_end(ctx); ctx->style.window.fixed_background = keep; ctx->style.window.padding = pad0; return;
+    }
     bool clear = false; { const char *pn; bool pc; for (int t = 0; q->tab(t, &pn, &pc); t++) if (pc && !strcmp(pn, "Screen")) clear = true; }      /* the Screen page: the game in full view, to see what each choice does */
     nu_clicks(q, win); nu_logo(); nu_nf = 0; ctx->style.window.fixed_background = nk_style_item_color(nk_rgba(6, 8, 14, clear ? 0 : q->goes_on ? 150 : 222)); ctx->style.window.padding = nk_vec2(0, 0);
     if (nk_begin(ctx, "newmenu", nk_rect(0, 0, W, H), NK_WINDOW_NO_SCROLLBAR | NK_WINDOW_BACKGROUND)) {
         nk_window_set_bounds(ctx, "newmenu", nk_rect(0, 0, W, H));
-        struct nk_command_buffer *c = nk_window_get_canvas(ctx); const struct nk_input *in = &ctx->input; const bool click = nk_input_is_mouse_pressed(in, NK_BUTTON_LEFT) && !q->taking && !nk_item_is_any_active(ctx) && nk_window_is_hovered(ctx);
+        struct nk_command_buffer *c = nk_window_get_canvas(ctx); const struct nk_input *in = &ctx->input; const bool click = nk_input_is_mouse_pressed(in, NK_BUTTON_LEFT) && !q->taking && !nu_covered();
         const float m = H * 0.018f, head = H * 0.105f, helph = H * 0.140f, rnd = H * 0.008f, wide = W > H * 2 ? H * 2 : W, X = (W - wide) / 2;      /* on a very wide screen it stays in the middle */
         char l[200], v[240]; const char *name; bool cur, val, on; float bar; bool moved = false; const int sel = q->sel(), n = q->rows();
         /* the logo and the pages */

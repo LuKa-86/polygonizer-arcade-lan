@@ -224,3 +224,17 @@ const s23_game_t s23_game = {
     .spr = { "rd1sprll.12t", "rd1sprlm.11p", "rd1sprum.10p", "rd1spruu.9p" },
     .wave = { "rd1wavel.2s", "rd1waveh.3s" },
 };
+
+/* RECOMP ACHIEVEMENTS (docs/achievements-checklist.md; the list: packaging/achievements/rapidrvr.json) */
+#include "s23_ach.h"
+static void ach_frame(void)   /* 0x3293E2 the screen (1 demo, 3 push start, 4 on the river, 5 between, 6 name entry, 7 time up), 0x3294DC 1 from the finish gate on, 0x3293E0 the river's section, 0 the first; the numbers after it depend on the way taken */
+{
+    s23_hold(0, 0x3295B6, 1);   /* practice: the clock stands still */
+    static int was, sec, gates, home; const int st = (int)s23_a16(0x3293E2), s = (int)s23_a16(0x3293E0);
+    if (st == 4 && was != 4) { sec = s; gates = home = 0; rl_ach_event("game_start"); rl_ach_presence("On the river"); }
+    if (st == 4 && s != sec) { sec = s; gates++; if (gates == 1) rl_ach_event("gate_1"); if (gates == 3) rl_ach_event("gate_3"); }
+    if (st == 4 && s23_a16(0x3294DC) && s && !home) { home = 1; rl_ach_event("goal"); }
+    if (st != 4 && was == 4) rl_ach_presence("On the shore");
+    was = st;
+}
+const s23_ach_t s23_ach = { "rapidrvr", ach_frame };

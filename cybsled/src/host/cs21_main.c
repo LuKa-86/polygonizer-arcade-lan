@@ -135,6 +135,9 @@ static void save_and_close(void)                    /* the link's safety net res
 }
 #endif
 extern int g_eng_disp_native_default, g_eng_tex_filter_known;   /* engine/eng_display.c, engine/tex_bake.c */
+#ifdef S21_WITH_HOST
+#include "s21_ach.h"
+#endif
 int main(int argc, char **argv)
 {
     eng_args_strip(&argc, argv);    /* --set KEY=VALUE: a setting for this run (engine/eng_args.h, GitHub #85) */
@@ -242,6 +245,10 @@ int main(int argc, char **argv)
 #else
     if (window || shots) { fprintf(stderr, "this build has no window or picture (cs21_trace): use cs21\n"); return 2; }
 #endif
+#ifdef S21_WITH_HOST
+    eng_ach_open(S21_ACH_ID, window && true && (!link_host_on() || link_host_id() == 0));
+    { extern void (*eng_ss_after_load)(void); eng_ss_after_load = eng_ach_loaded; }
+#endif
     for (int f = 0; f < frames; f++) {
 #ifdef S21_WITH_HOST
         if (!window && getenv("CS_DEBUG") && coin_f < 0 && start_f < 0 && play_f < 0) {   /* headless Debug page test (s21_debug_page.c) */
@@ -302,12 +309,20 @@ int main(int argc, char **argv)
 #endif
         s21_run_frame();
 #ifdef S21_WITH_HOST
+        eng_poke_frame((uint32_t)f + 1, s21_ach_poke);         /* RR_POKE, a test switch (engine/eng_poke.h) */
+        eng_ach_frame(s21_achieve);
+#endif
+#ifdef S21_WITH_HOST
         link_host_frame((uint32_t)f + 1, !window);  /* linked: the log, the safety net, real-time pacing headless (engine/link_host.c) */
 #endif
         { static int every = -1; static const char *dir; if (every < 0) { const char *e = getenv("CS_RAMDUMP"); every = e ? atoi(e) : 0; dir = getenv("CS_RAMDUMP_DIR"); }
           if (every > 0 && dir && (f + 1) % every == 0) {    /* tests: the master's work RAM (big-endian words) every N frames */
               char p[512]; snprintf(p, sizeof p, "%s/m%05d.bin", dir, f + 1); FILE *o = fopen(p, "wb");
-              if (o) { for (int i = 0; i < 0x8000; i++) { uint8_t b2[2] = { (uint8_t)(g_s21.mram[i] >> 8), (uint8_t)g_s21.mram[i] }; fwrite(b2, 1, 2, o); } fclose(o); } } }
+              if (o) { for (int i = 0; i < 0x8000; i++) { uint8_t b2[2] = { (uint8_t)(g_s21.mram[i] >> 8), (uint8_t)g_s21.mram[i] }; fwrite(b2, 1, 2, o); } fclose(o); }
+              snprintf(p, sizeof p, "%s/s%05d.bin", dir, f + 1); o = fopen(p, "wb");   /* the slave's work RAM, then the shared RAM */
+              if (o) { for (int i = 0; i < 0x20000; i++) { uint8_t b2[2] = { (uint8_t)(g_s21.sram[i] >> 8), (uint8_t)g_s21.sram[i] }; fwrite(b2, 1, 2, o); } fclose(o); }
+              snprintf(p, sizeof p, "%s/x%05d.bin", dir, f + 1); o = fopen(p, "wb");
+              if (o) { for (int i = 0; i < 0x8000; i++) { uint8_t b2[2] = { (uint8_t)(g_s21.shared[i] >> 8), (uint8_t)g_s21.shared[i] }; fwrite(b2, 1, 2, o); } fclose(o); } } }
 #ifdef S21_WITH_HOST
         if (window) {                                /* the window: only the picture it shows */
             if (pic_gl) s21_video_set_sw3d(false);

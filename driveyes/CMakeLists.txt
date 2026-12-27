@@ -122,6 +122,8 @@ add_executable(cs21 ${HOST_ROMZIP} ${CS21_GL_SRC} ${CS}/src/host/cs21_main.c ${C
 set_source_files_properties(${s21u_game_0_O} ${s21u_game_1_O} PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
 add_dependencies(cs21 s21u_game_0_unit s21u_game_1_unit)
 target_compile_definitions(cs21 PRIVATE S21_WITH_HOST)
+include(${CMAKE_CURRENT_SOURCE_DIR}/../engine/achieve.cmake)   # Recomp Achievements (src/host/s21_ach.h)
+target_link_libraries(cs21 rl_achievements)
 target_include_directories(cs21 PRIVATE ${CS}/src/board ${CS}/src/cpu68 ${CS}/src/host ${ENG} ${MODINC} ${SDL2_INCLUDE_DIRS})
 set_source_files_properties(${ENG}/eng_savestate.c TARGET_DIRECTORY cs21 PROPERTIES COMPILE_DEFINITIONS ENG_SS_NO_RR)
 # SAVE STATES (engine/eng_savestate.c): the machine's static data is what lies between eng_ss_begin.c (above, after the PC's side) and

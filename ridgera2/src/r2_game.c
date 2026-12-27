@@ -152,8 +152,10 @@ static const char *const r2_act_label[RR_ACT_N] = { [RR_VIEW] = "Camera (extra v
 /* RECOMP ACHIEVEMENTS (../raverace/include/rr_achieve.h): Ridge Racer's rules, this program's addresses. Its lap and finish routines are Ridge
  * Racer's instruction for instruction (0x18A96, 0x18C22), the factory records the same (0x19226); found 2026-12-22 */
 #include "rr_achieve.h"
+#include "../../engine/eng_practice.h"
 static void r2_achieve(void)
 {
+    eng_hold(0, 0x10009FC5, 1, 7, rr_read, rr_write);   /* practice: the clock (BCD seconds: 60 to 59 is 7) stands still */
     static const rr_ach_ridge_t at = { .course = 0x100008FB, .position = 0x10009FBD, .checkpoints = 0x10009FC4, .countdown = 0x10009FC5, .laps = 0x1000A000, .speed = 0x10009E9C };
     rr_ach_ridge(&at);
 }

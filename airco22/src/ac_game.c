@@ -197,7 +197,27 @@ static const int hud_text_zones[][4] = {    /* score, kills / enemies, the radar
  * little), also softens them a little, like Dirt Dash's headlights (.soft). */
 static const int fx_tiles[][2] = { { 2100, 3583 } };
 
+/* RECOMP ACHIEVEMENTS (found 2026-12-26; docs/achievements-checklist.md): 0xE0EBAB is 1 while a player's game is on (0 in the demo, which shoots planes down
+ * too), 0xE00EE5 the enemies left in the mission, 0xE0ED30 the score */
+#include "eng_achieve.h"
+static void ac_achieve(void)
+{
+    static int in, left, kills, score; const int play = rr_read(0xE0EBAB, 1) == 1, n = (int)rr_read(0xE00EE5, 1), sc = (int)rr_read(0xE0ED30, 4);
+    if (play && !in) { kills = 0; left = n; score = sc; rl_ach_event("game_start"); rl_ach_presence("On a mission"); }
+    if (!play && in) rl_ach_presence("On the ground");
+    in = play;
+    if (!play) return;
+    if (n < left && sc > score) {                          /* (the count and the score move together; a new mission's count goes up) */
+        kills++;
+        if (kills == 1) rl_ach_event("kill");
+        if (kills == 5) rl_ach_event("ace");
+        if (!n) rl_ach_event("mission_clear");
+        left = n; score = sc;
+    } else if (n > left) { left = n; score = sc; }
+}
+
 static const ss22_game game = {
+    .ach_id = "airco22", .achieve = ac_achieve,
     .name = "Air Combat 22", .tag = "AC", .lname = "ac", .logname = "airco22.log", .zip = "airco22b.zip",
     .board = &ac_board,
     .dsp = { { {"acs1ptl0.18k", "acs1ptl1.16k", "acs1ptl2.15k", "acs1ptl3.14k"},

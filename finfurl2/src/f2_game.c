@@ -307,3 +307,19 @@ const s23_game_t s23_game = {
     .input = &f2_input, .menu_pages = f2_menu_pages,
     .link = &f2_link_ops,                         /* the cabinet link: the GMEN boards' 1394 bus between PCs (src/f2_link.c) */
 };
+
+/* RECOMP ACHIEVEMENTS (docs/achievements-checklist.md; the list: packaging/achievements/finfurl2.json) */
+#include "s23_ach.h"
+#include "../../engine/eng_lamps.h"
+static void ach_frame(void)   /* 0x167364 the screen (7 choosing, 9 / 8 the race's card, 6 the race -- so only after a choice --, 0xA results), 0x238EE0 the position, from 1 */
+{
+    static int chosen, riding; const int st = (int)s23_a16(0x167364), pos = (int)s23_a16(0x238EE0);
+    if (st == 7) { chosen = 1; riding = 0; }
+    if (chosen && st == 6 && !riding) { riding = 1; rl_ach_event("race_start"); rl_ach_presence("Riding a race"); }
+    eng_leader(riding, pos);
+    if (riding && st == 0xA) {
+        rl_ach_event("finish"); if (pos >= 1 && pos <= 3) rl_ach_event("top3"); if (pos == 1) rl_ach_event("win");
+        rl_ach_presence("Between races"); chosen = riding = 0;
+    }
+}
+const s23_ach_t s23_ach = { "finfurl2", ach_frame };

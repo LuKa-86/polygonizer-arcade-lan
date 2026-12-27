@@ -7,6 +7,7 @@
 # 1. the ROM pieces some build steps list as inputs get EMPTY stand-ins; 2. the checkout is dated 2001 and the translated programs
 # (gen/) go into place dated now, so no step translates anything again (Make, not Ninja: Ninja reruns a step it has no log for);
 # 3. every build in tools/release/builds.txt, one after another. A build that fails is reported and left out of the package.
+# SHARD=k/n builds only every n-th of them, from the k-th (0..n-1): the workflow gives each of its n machines one share.
 set -u
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 IN="$(cd "${1:?usage: tools/release/build_all.sh <bundle folder>}" && pwd)"
@@ -25,9 +26,11 @@ find "$ROOT" -path "$ROOT/.git" -prune -o -type f -exec touch -t 200101020000 {}
 cp -R "$IN/inputs/." "$ROOT/"
 echo "bundle in place: $n stand-ins"
 
+SHARD="${SHARD:-0/1}"; k="${SHARD%/*}"; of="${SHARD#*/}"; i=0
 ok=0; bad=0; : > "$ROOT/build-results.txt"
 while IFS='|' read -r src bdir opts; do
     case "$src" in ''|\#*) continue ;; esac
+    i=$((i + 1)); [ $(( (i - 1) % of )) -eq "$k" ] || continue
     t0=$(date +%s)
     # shellcheck disable=SC2086
     if cmake -S "$ROOT/$src" -B "$ROOT/$bdir" -G "Unix Makefiles" -DCMAKE_BUILD_TYPE=Release -DPORTABLE=ON $opts > "$ROOT/$bdir.log" 2>&1 \

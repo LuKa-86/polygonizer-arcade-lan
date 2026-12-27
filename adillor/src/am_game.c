@@ -171,8 +171,10 @@ static const int fx_tiles[][2] = { { 3484, 4095 } };
 /* RECOMP ACHIEVEMENTS (found 2026-12-22; docs/achievements-checklist.md): 0xE03410 is the lap, 0 before the start; 0xE03562 is 1 once the race has
  * ended, by the finish or by the time (0xE03560, frames left); 0xE03420 the place, 0 = first */
 #include "eng_achieve.h"
+#include "../../engine/eng_practice.h"
 static void am_achieve(void)
 {
+    eng_hold(0, 0xE03560, 2, 1, rr_read, rr_write);   /* practice: the clock stands still */
     eng_ach_race(rr_read(0xE03562, 2) ? (rr_read(0xE03560, 2) ? ENG_ACH_FINISHED : ENG_ACH_OVER) : rr_read(0xE03410, 2) ? ENG_ACH_RACING : ENG_ACH_NONE,
                  (int)rr_read(0xE03420, 2) + 1, "Racing");
 }

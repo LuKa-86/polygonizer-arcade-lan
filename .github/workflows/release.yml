@@ -1,8 +1,9 @@
 # The Linux and macOS packages of a release. Started by hand (Actions > Release builds > Run workflow, or
 #   gh workflow run release.yml -f tag=<tag>)
 # once the DRAFT release "build-inputs" holds build-inputs.tar.xz (tools/release/make_inputs.py: the translated programs, made from
-# the ROMs on the Windows build PC; never in git, and that draft is NEVER published). Each job builds every game, puts the package
-# together with tools/make_arcade_kit.sh and attaches it to release <tag> (draft or published). One system only:
+# the ROMs on the Windows build PC; never in git, and that draft is NEVER published). Twelve machines per system build a share of the
+# games each (one alone took two hours); then one puts the package together with tools/make_arcade_kit.sh and attaches it to release
+# <tag> (draft or published). One system only:
 #   gh workflow run release.yml -f tag=<tag> -f platforms='["macos-arm64"]'
 name: Release builds
 
@@ -25,18 +26,17 @@ jobs:
       fail-fast: false
       matrix:
         name: ${{ fromJSON(inputs.platforms) }}
+        share: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     runs-on: ${{ matrix.name == 'macos-arm64' && 'macos-15' || 'ubuntu-22.04' }}
-    timeout-minutes: 340
+    timeout-minutes: 120
     env:
       GH_TOKEN: ${{ github.token }}
-      TAG: ${{ inputs.tag }}
-      PKG: Polygonizer-${{ inputs.tag }}-${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
 
       - name: Tools and libraries (Linux)
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev zlib1g-dev libgl-dev xvfb
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev zlib1g-dev libgl-dev
 
       - name: Tools and libraries (macOS)
         if: runner.os == 'macOS'
@@ -56,8 +56,53 @@ jobs:
           mkdir -p "$RUNNER_TEMP/bundle" && tar -xJf "$RUNNER_TEMP/build-inputs.tar.xz" -C "$RUNNER_TEMP/bundle"
           rm "$RUNNER_TEMP/build-inputs.tar.xz"
 
-      - name: Build every game and the launcher
-        run: JOBS=${{ matrix.name == 'macos-arm64' && 2 || 3 }} bash tools/release/build_all.sh "$RUNNER_TEMP/bundle"
+      - name: Build this machine's share of the games
+        run: SHARD=${{ matrix.share }}/12 JOBS=${{ matrix.name == 'macos-arm64' && 2 || 3 }} bash tools/release/build_all.sh "$RUNNER_TEMP/bundle"
+
+      - name: The programs, for the package job
+        run: |
+          mv build-results.txt "build-results-${{ matrix.share }}.txt"
+          { ls build-results-*.txt; while IFS='|' read -r src bdir opts; do case "$src" in ''|\#*) continue ;; esac
+              if [ -d "$bdir" ]; then find "$bdir" -maxdepth 1 -type f -perm -u+x; fi; done < tools/release/builds.txt; } > "$RUNNER_TEMP/programs.txt"
+          tar -czf "$RUNNER_TEMP/programs.tar.gz" -T "$RUNNER_TEMP/programs.txt"; cat "$RUNNER_TEMP/programs.txt"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: programs-${{ matrix.name }}-${{ matrix.share }}
+          path: ${{ runner.temp }}/programs.tar.gz
+          retention-days: 1
+          if-no-files-found: error
+
+  package:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        name: ${{ fromJSON(inputs.platforms) }}
+    runs-on: ${{ matrix.name == 'macos-arm64' && 'macos-15' || 'ubuntu-22.04' }}
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ inputs.tag }}
+      PKG: Polygonizer-${{ inputs.tag }}-${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Libraries
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then sudo apt-get update && sudo apt-get install -y libsdl2-2.0-0 libgl1 xvfb; else brew install sdl2; fi
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: programs-${{ matrix.name }}-*
+          path: ${{ runner.temp }}/programs
+
+      - name: Every program in its place
+        run: |
+          for t in "$RUNNER_TEMP"/programs/*/programs.tar.gz; do tar -xzf "$t"; done
+          cat build-results-*.txt > build-results.txt; cat build-results.txt
+          want=$(grep -vcE '^(#|$)' tools/release/builds.txt); have=$(grep -c '^ok' build-results.txt)
+          echo "$have of $want programs"; [ "$have" -eq "$want" ]
 
       - name: The package
         run: bash tools/make_arcade_kit.sh "$RUNNER_TEMP/$PKG/Polygonizer"

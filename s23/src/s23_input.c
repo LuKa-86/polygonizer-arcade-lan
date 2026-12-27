@@ -44,7 +44,7 @@ static const ss22_action actions[] = {
 };
 
 uint16_t s23_inputs;                          /* the pressed IN_* bits, for the I/O board */
-static void s23_send_inputs(uint16_t pressed, unsigned wheel, unsigned p1, unsigned p2) { (void)wheel; (void)p1; (void)p2; s23_inputs = pressed; }
+static void s23_send_inputs(uint16_t pressed, unsigned wheel, unsigned p1, unsigned p2) { (void)wheel; (void)p1; (void)p2; static int t = -1; if (t < 0) t = getenv("S23_PRESS") != NULL; if (!t) s23_inputs = pressed; }   /* (a test's script owns the buttons) */
 
 /* ANGLER KING (s23_game.io_asca3: the FCA-1 = ASCA-3 board, src/s23_h8.c): the rod is AIMED like the gun (pointer, either stick, the arrow keys:
  * the gun's 0..1023 range becomes Rod Yaw / Rod Pitch, MAME 0x0100..0xFFFF; the arm follows the rod, its yaw reversed as MAME's port is), the

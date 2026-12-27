@@ -7,8 +7,10 @@
  *   3 Mountain, + 4 its Time Trial (one rival)     0x1000A32C  the countdown, frames     0x1000D208  the race's time, frames
  *   0x1000A04B  laps completed (-1 on the grid)     0x1000A04F  the position, 1 = first     0x1000A088  the speed, km/h */
 #include "rr_achieve.h"
+#include "../../engine/eng_practice.h"
 static void rv_achieve(void)
 {
+    eng_hold(0, 0x1000A32C, 2, 1, rr_read, rr_write);   /* practice: the clock stands still */
     static const char *const name[4] = { "Short", "City", "Long", "Mountain" }, *const win[4] = { "win_short", "win_city", "win_long", "win_mountain" };
     const uint32_t state = rr_read(0x1000A332, 2), course = rr_read(0x1000A343, 1) & 7;
     const rr_ach_race_t r = { .select = state >= 0x12 && state <= 0x19, .clock = rr_read(0x1000A32C, 2), .elapsed = rr_read(0x1000D208, 2), .lap = (int8_t)rr_read(0x1000A04B, 1) };
@@ -18,6 +20,7 @@ static void rv_achieve(void)
         rl_ach_event("finish");
         if (rr_read(0x1000A04F, 1) == 1) { if (course & 4) rl_ach_event("tt_win"); else { rl_ach_event("win"); rl_ach_event(win[course & 3]); } }
     }
+    eng_leader(ev & RR_ACH_RACING, course & 4 ? 0 : (int)rr_read(0x1000A04F, 1));
     if (r.select) rl_ach_presence("Choosing a course");
     else if (ev & RR_ACH_OVER) rl_ach_presence("Between races");
     if (ev & RR_ACH_RACING) rr_ach_speed((int16_t)rr_read(0x1000A088, 2), 200, "speed_200");

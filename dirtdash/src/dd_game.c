@@ -221,11 +221,12 @@ static void autoplay(long n, uint16_t *p, unsigned *wheel, unsigned *gas, unsign
  * a headless run never reads the cfg, so every gate is unchanged. */
 #include "eng_ui.h"
 #include "eng_cfg.h"
+#include "../../engine/eng_practice.h"
 static const uint32_t timer_at[] = { 0x1C02, 0x2048, 0xA808 };
 static int no_timer = -1;
 static int dd_no_timer(void)
 {
-    if (no_timer < 0) { const char *e = getenv("DD_NOTIMER"); no_timer = e ? atoi(e) != 0 : eng_cfg_int("no_timer", 0) != 0; }
+    if (no_timer < 0) { const char *e = getenv("DD_NOTIMER"); no_timer = eng_practice_on() || e ? eng_practice_on() || atoi(e) != 0 : eng_cfg_int("no_timer", 0) != 0; }
     return no_timer;
 }
 static void dd_frame(long n)

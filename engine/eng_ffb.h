@@ -31,6 +31,7 @@ bool eng_ffb_capable(SDL_Joystick *js);
 /* every frame: the first of these candidates that takes a constant force (n = 0: none). A set that failed is not retried
  * until it changes (a device plugged in or out, a rebind). */
 bool eng_ffb_device_from(SDL_Joystick *const *js, int n);
+int eng_ffb_wheels(SDL_Joystick **out, int max);   /* the open wheels that are game controllers (set up in the launcher) */
 void eng_ffb_forget(SDL_JoystickID id);
 /* play a decoded command: strength 0-100 %, reverse = push the other way (an inverted steering axis
  * XOR the user's FFB direction setting) */

@@ -39,6 +39,7 @@
 
 #include "rl_achievements.h"
 #include "eng_poke.h"
+#include "eng_practice.h"
 const ss22_game *g_ss22_game;
 static bool ach_on;                                       /* Recomp Achievements: this run reports to RecompLauncher (ss22_game.achieve) */
 static char **g_argv;
@@ -258,6 +259,8 @@ static void update_inputs(void)
     for (int i = 0; i < npress; i++) if (n >= presses[i].from && n < presses[i].from + presses[i].len) p |= presses[i].bit;
     if (pedal_from >= 0 && n >= pedal_from) pedal1 = g_ss22_game->pedal_full[0];
     if (autoplay) g_ss22_game->autoplay(n, &p, &wheel, &pedal1, &pedal2);
+    { static const char *t; static int init; float x, y; if (!init) { init = 1; t = getenv("SS22_AIM"); }   /* TEST, with --press: SS22_AIM=x:y = the light gun there (0..1 across the 4:3 picture, past it in the widescreen sides) */
+      if (t && sscanf(t, "%f:%f", &x, &y) == 2) { g_ss22_gun_off = false; g_ss22_gun_x = (uint16_t)(int)(68 + x * 626); g_ss22_gun_y = (uint16_t)(43 + y * 241); } }
     ss22_snd_inputs(p, wheel, pedal1, pedal2);
 }
 
@@ -439,7 +442,8 @@ void rr_tick(void)
         ft_prev = t0;
     }
     rr_frame++;
-    if (ach_on) { g_ss22_game->achieve(); rl_ach_frame(); }
+    if (g_ss22_game->achieve) g_ss22_game->achieve();                         /* (its events go nowhere while ach_on is off; it lights the leader lamp too) */
+    if (ach_on) rl_ach_frame();
     link_host_frame(rr_frame, !ss22_host_active());
     if (g_ss22_link_on) ss22_link_frame(rr_frame);        /* --link: this frame's payload out, the predecessor's in */
 #ifdef RR_TRACE
@@ -532,7 +536,7 @@ void rr_tick(void)
 
 /* the window's host: the game's name, settings file and cabinet controls (engine/ss22_host.c) */
 static void in_init(void) { ss22_input_init(g_ss22_game->input); }
-static void in_update(void) { if (!start_on && !autoplay && !npress && pedal_from < 0 && !rep_f) ss22_input_update(); ss22_input_kick_frame(); }   /* the start script (or a --press / --autoplay script, or a --replay) has the cabinet for the whole run, keys included */
+static void in_update(void) { if (!start_on && !autoplay && (!npress || getenv("SS22_MOUSE")) /* (TEST: the pointer aims, the script presses) */ && pedal_from < 0 && !rep_f) { ss22_input_update(); if (npress) update_inputs(); } ss22_input_kick_frame(); }   /* the start script (or a --press / --autoplay script, or a --replay) has the cabinet for the whole run, keys included */
 static ss22_host_game host_game;
 
 static void link_before_restart(void) { ss22_eeprom_save(); ss22_snd_close(); ss22_host_close(); }   /* the safety net's restart */
@@ -685,7 +689,7 @@ int ss22_main(int argc, char **argv, const ss22_game *g)
         if (!video_on) { fprintf(stderr, "[%s] no picture: video could not start\n", g->tag); if (win_scale) return start_failed("the video (OpenGL window) could not start"); }
     }
     if (g_link_mute) eng_audio_set_volume(0);
-    if (g->achieve && (!rep_f || getenv("RL_ACH_TEST")) && (!link_host_on() || link_host_id() == 0)) {   /* not a replay; linked, the first cabinet reports */
+    if (g->achieve && !eng_practice_on() && (!rep_f || getenv("RL_ACH_TEST")) && (!link_host_on() || link_host_id() == 0)) {   /* not a replay; linked, the first cabinet reports */
         rl_ach_set_info(g->ach_id, POLYGONIZER_VERSION_STR);
         ach_on = rl_ach_init("", NULL, NULL) != 0 || getenv("RL_ACH_TEST");
     }

@@ -219,3 +219,19 @@ const s23_game_t s23_game = {
     .cg_chip = 0x400000,                          /* 4 MB texture tile chips (MAME region "textile" 0x1000000) */
     .wave = { "ff2wavel.2s", "ff2waveh.3s" },
 };
+
+/* RECOMP ACHIEVEMENTS (docs/achievements-checklist.md; the list: packaging/achievements/finfurl.json) */
+#include "s23_ach.h"
+#include "../../engine/eng_lamps.h"
+static void ach_frame(void)   /* 0xF17D0 the screen (1 race choice, 4 horse choice, 7 at the gate, 9 the race -- the demo's too, so only after a choice --, 0xD results, 0x10 game over), 0xF17CE position - 1 */
+{
+    static int chosen, riding, held; const int st = (int)s23_a16(0xF17D0), pos = (int)s23_a16(0xF17CE) + 1;
+    held = st == 4 ? held + 1 : 0; if (held == 30) { chosen = 1; riding = 0; }   /* (the demo passes through 4 in a few frames) */
+    if (chosen && st == 9 && !riding) { riding = 1; rl_ach_event("race_start"); rl_ach_presence("Riding a race"); }
+    eng_leader(riding, pos);
+    if (riding && st == 0xD) {
+        rl_ach_event("finish"); if (pos <= 3) rl_ach_event("top3"); if (pos == 1) rl_ach_event("win");
+        rl_ach_presence("Between races"); chosen = riding = 0;
+    }
+}
+const s23_ach_t s23_ach = { "finfurl", ach_frame };

@@ -13,6 +13,8 @@
  * chip's own rate, for comparing with MAME's -wavwrite.
  */
 #include <stdio.h>
+#include "eng_level.h"
+#include "eng_speakers.h"
 #include <stdlib.h>
 #include <string.h>
 #include "rr_game.h"
@@ -30,11 +32,11 @@
 #define OUT_HZ 48000
 #define RING 16384                            /* stereo frames, power of two */
 #define TARGET (OUT_HZ * 60 / 1000)           /* 60 ms */
-static int16_t ring[RING * 2];
+static int16_t ring[RING * 2], ring_rear[RING * 2];   /* ring_rear: the chip's rear pair, for POLY_SPEAKERS=5.1 */
 static atomic_uint r_head, r_tail;            /* written by producer / consumer */
 static SDL_AudioDeviceID dev;
 static double rs_pos;                         /* resampler: position in input samples */
-static int16_t rs_prev[2];
+static int16_t rs_prev[4];
 static float g_volume = 1.0f;
 /* OUTPUT GAIN. The C352's own output is quiet: measured against MAME's
  * -wavwrite over the same attract, ours is -40.1 dBFS RMS and MAME's -40.3,
@@ -60,7 +62,7 @@ static void audio_cb(void *u, Uint8 *stream, int len)
 {
     (void)u;
     int16_t *o = (int16_t *)stream;
-    int n = len / 4;
+    int n = len / (2 * spk_ch);
     unsigned t = atomic_load_explicit(&r_tail, memory_order_relaxed);
     unsigned h = atomic_load_explicit(&r_head, memory_order_acquire);
     if ((int)(h - t) > 4 * TARGET) { t = h - TARGET; latency_resets++; }   /* far behind: drop to the target once */
@@ -69,8 +71,8 @@ static void audio_cb(void *u, Uint8 *stream, int len)
         atomic_store(&primed, 1);
     }
     for (int i = 0; i < n; i++) {
-        if (t == h) { o[2*i] = o[2*i+1] = 0; underruns++; per_sec_ur++; continue; }
-        o[2*i] = ring[(t & (RING - 1)) * 2]; o[2*i+1] = ring[(t & (RING - 1)) * 2 + 1];
+        if (t == h) { memset(o + i * spk_ch, 0, (size_t)spk_ch * 2); underruns++; per_sec_ur++; continue; }
+        const unsigned q = (t & (RING - 1)) * 2; spk_put(o, i, ring[q], ring[q + 1], ring_rear[q], ring_rear[q + 1]);
         t++;
     }
     atomic_store_explicit(&r_tail, t, memory_order_release);
@@ -86,14 +88,15 @@ bool rr_audio_output_open(void)
 {
     if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) { fprintf(stderr, "[AUDIO] SDL audio: %s\n", SDL_GetError()); return false; }
     SDL_AudioSpec want = { 0 }, have;
-    want.freq = OUT_HZ; want.format = AUDIO_S16SYS; want.channels = 2; want.callback = audio_cb;
+    want.freq = OUT_HZ; want.format = AUDIO_S16SYS; want.channels = (Uint8)spk_open(OUT_HZ); want.callback = audio_cb;
     want.samples = 512;                          /* RR_AUDIO_SAMPLES: 480 = exactly 10 ms, for SDL's disk driver (it sleeps whole ms) */
     if (getenv("RR_AUDIO_SAMPLES")) want.samples = (Uint16)atoi(getenv("RR_AUDIO_SAMPLES"));
     dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
     if (!dev) { fprintf(stderr, "[AUDIO] no audio device: %s\n", SDL_GetError()); return false; }
     if (getenv("RR_OUTPUT_GAIN")) { g_out_gain = atof(getenv("RR_OUTPUT_GAIN")); if (g_out_gain < 0) g_out_gain = 0; }
+    g_out_gain *= eng_level();
     SDL_PauseAudioDevice(dev, 0);
-    fprintf(stderr, "[AUDIO] output %d Hz stereo, %d-sample buffer, gain x%.2f\n", have.freq, have.samples, g_out_gain);
+    fprintf(stderr, "[AUDIO] output %d Hz %s, %d-sample buffer, gain x%.2f\n", have.freq, spk_ch == 6 ? "5.1" : "stereo", have.samples, g_out_gain);
     return true;
 }
 void rr_audio_set_volume(int percent) { g_volume = (percent < 0 ? 0 : percent > 100 ? 100 : percent) / 100.0f; }
@@ -119,11 +122,12 @@ static void push_out(const int16_t *in4, int n)        /* in: n frames of the ch
             double v = soft_limit((a + (b - a) * f) * g_volume * g_out_gain);
             if (h - t < RING) ring[(h & (RING - 1)) * 2 + ch] = (int16_t)lrint(v);
         }
+        if (spk_ch == 6 && h - t < RING) for (int ch = 2; ch < 4; ch++) { const double a = i == 0 ? rs_prev[ch] : in4[(i - 1) * 4 + ch], b = in4[i * 4 + ch]; ring_rear[(h & (RING - 1)) * 2 + ch - 2] = (int16_t)lrint(soft_limit((a + (b - a) * f) * g_volume * g_out_gain)); }
         if (h - t < RING) h++;
         rs_pos += step;
     }
     rs_pos -= n;
-    rs_prev[0] = in4[(n - 1) * 4]; rs_prev[1] = in4[(n - 1) * 4 + 1];
+    memcpy(rs_prev, &in4[(n - 1) * 4], sizeof rs_prev);
     atomic_store_explicit(&r_head, h, memory_order_release);
 }
 
@@ -153,7 +157,7 @@ bool rr_audio_init(const char *dir)
     { void eng_ss_keep(void *, size_t);                 /* save states: the C352 (chip) is the machine's and is saved; the PC's side here is not */
       eng_ss_keep(&dev, sizeof dev); eng_ss_keep((void *)&r_head, sizeof r_head); eng_ss_keep((void *)&r_tail, sizeof r_tail);
       eng_ss_keep((void *)&primed, sizeof primed); eng_ss_keep(&ready, sizeof ready); eng_ss_keep(&dump, sizeof dump);
-      eng_ss_keep(&g_volume, sizeof g_volume); eng_ss_keep(&g_out_gain, sizeof g_out_gain); eng_ss_keep(ring, sizeof ring);
+      eng_ss_keep(&g_volume, sizeof g_volume); eng_ss_keep(&g_out_gain, sizeof g_out_gain); eng_ss_keep(ring, sizeof ring); eng_ss_keep(ring_rear, sizeof ring_rear); eng_ss_keep(&spk_ch, sizeof spk_ch); eng_ss_keep(&spk_a, sizeof spk_a);
       eng_ss_keep(&rs_pos, sizeof rs_pos); eng_ss_keep(rs_prev, sizeof rs_prev); }
     const rr_wave_t *w = g_rr_game->wav;
     wave = calloc(1, 0x400000);

@@ -216,7 +216,25 @@ static void tw_link_debug(uint32_t f)
  * (6552 and up in play) come after. The Display menu's "Effects" option smooths exactly these. */
 static const int fx_tiles[][2] = { { 0, 5600 } };
 
+/* RECOMP ACHIEVEMENTS (found 2026-12-26; docs/achievements-checklist.md): 0xE00120 is the screen (0xD the battle, 0xF / 0x11 its end; 0 in the demo),
+ * 0xE1C5F0 the enemy tanks that remain, as on the screen, 0xE09252 how many the enemy has lost in this battle. When the time runs out the player's
+ * force always loses (seen with 9 against 9), so a battle is won only by destroying them all */
+#include "eng_achieve.h"
+static void tw_achieve(void)
+{
+    static int was, l5, l10, won; const int st = (int)rr_read(0xE00120, 2); { const unsigned o = ss22_snd_outputs(); g_eng_lamps[ENG_LAMP_START] = (float)(o >> 1 & 1); g_eng_lamps[ENG_LAMP_TOP] = (float)(o >> 4 & 1) * 0.7f; }   /* the start lamp; the cannon (handle solenoid) as a flash */
+    if (st == 0xD && was != 0xD) { l5 = l10 = won = 0; rl_ach_event("game_start"); rl_ach_presence("In battle"); }
+    if (st == 0xD || (st == 0xF && was)) {
+        const int lost = (int)rr_read(0xE09252, 2);
+        eng_ach_mark(&l5, lost, 5, "enemy_5"); eng_ach_mark(&l10, lost, 10, "enemy_10");
+        if (!won && lost && !rr_read(0xE1C5F0, 2)) { won = 1; rl_ach_event("win"); }
+    }
+    if (st != 0xD && was == 0xD) rl_ach_presence("Between battles");
+    was = st;
+}
+/* end of achievements */
 static const ss22_game game = {
+    .ach_id = "tokyowar", .achieve = tw_achieve,
     .name = "Tokyo Wars", .tag = "TW", .lname = "tw", .logname = "tokyowar.log", .zip = "tokyowar.zip",
     .out_gain = 1.4,      /* the chip runs ~4x hotter than Rave Racer's (raw median RMS 2369 against 563): x6 put 15% of the samples above the limiter's knee; 1.4 lands on Rave Racer's level (~3400 RMS) */
     .board = &tw_board,

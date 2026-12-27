@@ -7,6 +7,8 @@
 #include <stdatomic.h>
 #include <SDL2/SDL.h>
 #include "audio_out.h"
+#include "eng_level.h"
+#include "eng_speakers.h"
 
 #define OUT_HZ 48000
 #define RING 16384                            /* stereo frames, power of two */
@@ -19,7 +21,7 @@
 static atomic_int g_target = TARGET_START;
 static int target_max = OUT_HZ * 140 / 1000;
 #define TARGET atomic_load_explicit(&g_target, memory_order_relaxed)
-static int16_t ring[RING * 2];
+static int16_t ring[RING * 2], ring_rear[RING * 2];   /* ring_rear: the chip's rear pair, for POLY_SPEAKERS=5.1 */
 static atomic_uint r_head, r_tail;
 static SDL_AudioDeviceID dev;
 static double rs_pos;                         /* resampler position in input samples */
@@ -47,13 +49,13 @@ static void audio_cb(void *u, Uint8 *stream, int len)
 {
     (void)u;
     int16_t *o = (int16_t *)stream;
-    int n = len / 4;
+    int n = len / (2 * spk_ch);
     unsigned t = atomic_load_explicit(&r_tail, memory_order_relaxed);
     unsigned h = atomic_load_explicit(&r_head, memory_order_acquire);
     if ((int)(h - t) > 4 * TARGET) { t = h - TARGET; latency_resets++; atomic_fetch_add(&reset_total, 1); }   /* far behind: drop to the target once */
     if (!atomic_load(&primed) && fade_phase != 1) {       /* waiting for the cushion (start-up, or after a dry spell: the fade-out first) */
         if ((int)(h - t) < TARGET) {
-            for (int i = 0; i < n; i++) { o[2*i] = o[2*i+1] = 0; }
+            memset(stream, 0, (size_t)len);
             last_out[0] = last_out[1] = 0;
             if (fade_phase == 0) { fade_phase = 2; fade_step = 0; }         /* the sound fades back in when it resumes */
             return;
@@ -65,7 +67,7 @@ static void audio_cb(void *u, Uint8 *stream, int len)
      * FADE samples, always to the end (even if the data comes back sooner: it waits in the ring), and only then is the data faded back in -- so every step
      * of the output stays small whatever the length of the gap. */
     for (int i = 0; i < n; i++) {
-        int16_t l = 0, r = 0;
+        int16_t l = 0, r = 0, rl = 0, rr = 0;
         if (fade_phase == 0 && t == h) {
             hold[0] = last_out[0]; hold[1] = last_out[1]; fade_phase = 1; fade_step = 0;
             const int tg = TARGET;                                    /* ran dry: a bigger cushion, refilled before the sound comes back */
@@ -77,14 +79,14 @@ static void audio_cb(void *u, Uint8 *stream, int len)
             l = (int16_t)(hold[0] * k); r = (int16_t)(hold[1] * k);
             if (++fade_step >= FADE) { fade_phase = 2; fade_step = 0; }
         } else if (t != h) {
-            l = ring[(t & (RING - 1)) * 2]; r = ring[(t & (RING - 1)) * 2 + 1];
+            l = ring[(t & (RING - 1)) * 2]; r = ring[(t & (RING - 1)) * 2 + 1]; rl = ring_rear[(t & (RING - 1)) * 2]; rr = ring_rear[(t & (RING - 1)) * 2 + 1];
             t++;
             if (fade_phase == 2) {
-                const float k = (float)fade_step / FADE; l = (int16_t)(l * k); r = (int16_t)(r * k);
+                const float k = (float)fade_step / FADE; l = (int16_t)(l * k); r = (int16_t)(r * k); rl = (int16_t)(rl * k); rr = (int16_t)(rr * k);
                 if (++fade_step >= FADE) { fade_phase = 0; fade_step = 0; }
             }
         }
-        o[2*i] = l; o[2*i+1] = r; last_out[0] = l; last_out[1] = r;
+        spk_put(o, i, l, r, rl, rr); last_out[0] = l; last_out[1] = r;
     }
     if (ur_now) atomic_fetch_add(&ur_total, ur_now);
     atomic_store_explicit(&r_tail, t, memory_order_release);
@@ -101,7 +103,7 @@ bool eng_audio_open(void)
     if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) { fprintf(stderr, "[AUDIO] SDL audio: %s\n", SDL_GetError()); return false; }
     SDL_AudioSpec want, have;
     memset(&want, 0, sizeof want);
-    want.freq = OUT_HZ; want.format = AUDIO_S16SYS; want.channels = 2; want.callback = audio_cb;
+    want.freq = OUT_HZ; want.format = AUDIO_S16SYS; want.channels = (Uint8)spk_open(OUT_HZ); want.callback = audio_cb;
 #ifdef _WIN32
     want.samples = 1024;                         /* WASAPI's callback thread is scheduled less tightly than ALSA's: a 10 ms buffer crackles when it is late (the 60 ms ring sets the latency, not this) */
 #else
@@ -112,8 +114,9 @@ bool eng_audio_open(void)
     if (!dev) { fprintf(stderr, "[AUDIO] no audio device: %s\n", SDL_GetError()); return false; }
     if (getenv("ENG_AUDIO_MAXMS")) { int ms = atoi(getenv("ENG_AUDIO_MAXMS")); if (ms < 60) ms = 60; if (ms > 300) ms = 300; target_max = OUT_HZ * ms / 1000; }
     if (getenv("ENG_OUTPUT_GAIN")) { g_out_gain = atof(getenv("ENG_OUTPUT_GAIN")); if (g_out_gain < 0) g_out_gain = 0; }
+    g_out_gain *= eng_level();
     SDL_PauseAudioDevice(dev, 0);
-    fprintf(stderr, "[AUDIO] output %d Hz stereo, %d-sample buffer, gain x%.2f\n", have.freq, have.samples, g_out_gain);
+    fprintf(stderr, "[AUDIO] output %d Hz %s, %d-sample buffer, gain x%.2f\n", have.freq, spk_ch == 6 ? "5.1" : "stereo", have.samples, g_out_gain);
     return true;
 }
 
@@ -155,7 +158,7 @@ void eng_audio_push(const int16_t *in4, int n)
         }
         for (int ch = 0; ch < 2; ch++) {
             const double v = soft_limit((s[0] * g_mix[ch][0] + s[1] * g_mix[ch][1] + s[2] * g_mix[ch][2] + s[3] * g_mix[ch][3]) * g_volume * g_out_gain);
-            if (h - t < RING) ring[(h & (RING - 1)) * 2 + ch] = (int16_t)lrint(v);
+            if (h - t < RING) { ring[(h & (RING - 1)) * 2 + ch] = (int16_t)lrint(v); if (spk_ch == 6) ring_rear[(h & (RING - 1)) * 2 + ch] = (int16_t)lrint(soft_limit(s[2 + ch] * g_volume * g_out_gain)); }
         }
         if (h - t < RING) h++;
         rs_pos += step;

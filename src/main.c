@@ -515,6 +515,8 @@ static void on_signal_quit(int sig) {
     running = false;
 }
 
+#include "pc_ach.h"
+void pc_ach_loaded(void) { eng_ach_loaded(); }   /* a loaded state (ui_menu.c) */
 int main(int argc, char* argv[]) {
     eng_args_strip(&argc, argv);    /* --set KEY=VALUE: a setting for this run (engine/eng_args.h, GitHub #85) */
     {   int o = 1;                  /* --fullscreen: the same as --set fullscreen=1 (Display > Window mode: fullscreen), this run only */
@@ -1566,6 +1568,7 @@ int main(int argc, char* argv[]) {
             { int eng_ss_point(int, int, uint32_t, uint32_t);   /* SAVE STATES (engine/eng_savestate.c): saved / loaded here, before the */
               eng_ss_point(1, 1, g_sys.frame_count, 0); }     /* frame runs -- a load replaces the memory and this frame goes on from it */
             double _t=perf_now(); game_frame(); g_perf_game += perf_now()-_t;  /* frame_count incremented below */
+            { static int open; if (!open) { open = 1; eng_ach_open("propcycl", !getenv("PROPCYCL_REPLAY")); } eng_ach_frame(pc_achieve); }
             { extern void flight_rec_tick(void);      flight_rec_tick();
               extern void flight_replay_report(void); flight_replay_report(); }
         }
@@ -1963,7 +1966,7 @@ int main(int argc, char* argv[]) {
             printf("  frame %d / %d\n", g_sys.frame_count, screenshot_frame);
     }
 
-    trace_finish();
+    trace_finish(); eng_ach_close();
     SDL_GL_DeleteContext(glctx);
     SDL_DestroyWindow(window);
     { extern double g_perf_w2r, g_perf_r2w, g_perf_fog;

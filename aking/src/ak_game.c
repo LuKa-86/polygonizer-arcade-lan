@@ -102,3 +102,17 @@ const s23_game_t s23_game = {
     .ccrl = "ag1ccrl.7f", .ccrh = "ag1ccrh.7e", .cg = { "ag1cgll.4m", "ag1cglm.4k", "ag1cgum.4j", "ag1cguu.4f" },
     .wave = { "ag1wavel.2c", "ag1waveh.2a" },
 };
+
+/* RECOMP ACHIEVEMENTS (docs/achievements-checklist.md; the list: packaging/achievements/aking.json) */
+#include "s23_ach.h"
+static void ach_frame(void)   /* 0x18A206 1 in a player's game (0 in the demo, which fishes too); 0x391DA4 the fishing (0 choosing and casting, 1 the lure in the water, 2 a fish on the line), 0x391DA8 1 = landed, 0x391DAC its length in cm, set a moment later */
+{
+    static int was, got, len; const int st = (int)s23_a16(0x391DA4), in = (int)s23_a16(0x391DA8), cm = (int)s23_a16(0x391DAC);
+    if (s23_a16(0x18A206) != 1) { was = got = len = 0; return; }
+    if (st == 1 && was != 1) { rl_ach_event("cast"); rl_ach_presence("Fishing"); }
+    if (st == 2 && was == 1) { rl_ach_event("hooked"); rl_ach_presence("Fighting a fish"); }
+    if (in == 1 && !got) rl_ach_event("landed");
+    if (in == 1 && cm != len && cm >= 400) rl_ach_event("four_metres");
+    was = st; got = in; len = cm;
+}
+const s23_ach_t s23_ach = { "aking", ach_frame };

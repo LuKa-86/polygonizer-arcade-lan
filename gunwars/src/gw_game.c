@@ -584,3 +584,16 @@ const s23_game_t s23_game = {
     .idle = { { 0x8000065Cu, GW_RAM(0x80333CB4u) }, { 0x8000098Cu, GW_RAM(0x80333CB4u) } },   /* the main loops' vblank waits: lw v0,-0x689C(gp); beqz (src/s23_cpu.c) */
     .link = &gw_link_ops,                         /* the cabinet link: the GMEN boards' 1394 bus between PCs (src/gw_link.c, LINK.md) */
 };
+
+/* RECOMP ACHIEVEMENTS (docs/achievements-checklist.md; the list: packaging/achievements/gunwars.json) */
+#include "s23_ach.h"
+static void ach_frame(void)   /* 0x333EEE the screen (4 the demo, 9 choosing, 0xC the match, 0xF its result), 0x3341AE the diamonds of the player's own team, red or blue, 0x334168 the other team's */
+{
+    static int was, d50, on; const int st = (int)s23_a16(0x333EEE), own = (int)s23_a16(0x3341AE), other = (int)s23_a16(0x334168);
+    if (st == 0xC && was != 0xC) { d50 = own; on = 1; rl_ach_event("game_start"); rl_ach_presence("In a match"); }
+    if (st == 0xC) eng_ach_mark(&d50, own, 50, "diamonds_50");
+    if (st == 0xF && on) { on = 0; rl_ach_event("finish"); if (own > other) rl_ach_event("win"); rl_ach_presence("Between matches"); }
+    if (st < 9) on = 0;
+    was = st;
+}
+const s23_ach_t s23_ach = { "gunwars", ach_frame };

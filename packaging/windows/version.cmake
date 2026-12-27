@@ -8,7 +8,8 @@ set(POLYGONIZER_VERSION 0.18.0)
 if(NOT POLYGONIZER_VERSION_SHOWN)
   set(POLYGONIZER_VERSION_SHOWN 1)
   foreach(f engine/eng_ui.c engine/ss22_host.c engine/link_host.c raverace/src/rr_ui.c raverace/src/rr_host.c s23/src/eng/eng_ui.c s23/src/s23_window.c
-            src/ui_menu.c src/main.c)
+            src/ui_menu.c src/main.c s23/src/s23_ach.c winrun/src/host/cs21_main.c driveyes/src/host/cs21_main.c cybsled/src/host/cs21_main.c
+            aircomb/src/host/cs21_main.c solvalou/src/host/cs21_main.c starblad/src/host/cs21_main.c)
     get_filename_component(f ${CMAKE_CURRENT_LIST_DIR}/../../${f} ABSOLUTE)
     set_property(SOURCE ${f} APPEND PROPERTY COMPILE_DEFINITIONS POLYGONIZER_VERSION_STR="${POLYGONIZER_VERSION}")
   endforeach()

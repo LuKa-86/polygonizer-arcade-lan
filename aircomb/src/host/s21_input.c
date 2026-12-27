@@ -238,7 +238,7 @@ void s21_input_update(void)
         if (mouse_fly && (mx != mlx || my != mly) && ss22_host_pointer(&nx, &ny, &inside) && inside) {
             moved += abs(mx - mlx) + abs(my - mly);
             if (moved > 40) mouse_on = 1;
-            mtx = 0x40 + (int)lround(nx * 0x80); mty = 0x08 + (int)lround(ny * 0xF0);
+            mtx = 0x40 + (int)lround((nx < 0 ? 0 : nx > 1 ? 1 : nx) * 0x80); mty = 0x08 + (int)lround(ny * 0xF0);
         }
         mlx = mx; mly = my;
         if (!mouse_fly) mouse_on = 0;

@@ -108,6 +108,18 @@ bool eng_ffb_device(SDL_Joystick *js)
     return true;
 }
 
+/* THE WHEELS SET UP IN THE LAUNCHER (Settings > Controllers) reach a game as game controllers, not as a raw steering binding: with no such binding, they are
+ * the candidates for eng_ffb_device_from. Pads are left out (they rumble). */
+int eng_ffb_wheels(SDL_Joystick **out, int max)
+{
+    int n = 0;
+    for (int i = 0; i < SDL_NumJoysticks() && n < max; i++) {
+        SDL_GameController *gc = SDL_IsGameController(i) ? SDL_GameControllerFromInstanceID(SDL_JoystickGetDeviceInstanceID(i)) : NULL;
+        if (gc && SDL_JoystickGetType(SDL_GameControllerGetJoystick(gc)) == SDL_JOYSTICK_TYPE_WHEEL) out[n++] = SDL_GameControllerGetJoystick(gc);
+    }
+    return n;
+}
+
 bool eng_ffb_device_from(SDL_Joystick *const *js, int n)
 {
     if (n <= 0) { eng_ffb_device(NULL); tried = 0; return false; }

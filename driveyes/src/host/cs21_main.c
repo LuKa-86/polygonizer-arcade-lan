@@ -145,6 +145,9 @@ static void save_and_close(void)                    /* the link's safety net res
     if (host_open) { ss22_host_close(); host_open = 0; }
 }
 #endif
+#ifdef S21_WITH_HOST
+#include "s21_ach.h"
+#endif
 extern int g_eng_disp_native_default;
 int main(int argc, char **argv)
 {
@@ -271,6 +274,10 @@ int main(int argc, char **argv)
 #else
     if (window || shots) { fprintf(stderr, "this build has no window or picture (cs21_trace): use cs21\n"); return 2; }
 #endif
+#ifdef S21_WITH_HOST
+    eng_ach_open(S21_ACH_ID, window && !rep_path && (!link_host_on() || link_host_id() == 0));
+    { extern void (*eng_ss_after_load)(void); eng_ss_after_load = eng_ach_loaded; }
+#endif
     for (int f = 0; f < frames; f++) {
 #ifdef S21_WITH_HOST
         if (!window && getenv("S21_SCRIPT")) {           /* tests: S21_SCRIPT="frame:X:Y:H:B:C:D;..." (hex) -- from that frame on the gas at X, the wheel at Y
@@ -373,6 +380,10 @@ int main(int argc, char **argv)
                                                                                  * otherwise stays over the test menu, which draws no 3D) */
           const int t = !(ti.dsw & 1); if (prev_test >= 0 && t != prev_test) s21_board_reset(); prev_test = t; }
         s21_run_frame();
+#ifdef S21_WITH_HOST
+        eng_poke_frame((uint32_t)f + 1, s21_ach_poke);         /* RR_POKE, a test switch (engine/eng_poke.h) */
+        eng_ach_frame(s21_achieve);
+#endif
 #ifdef S21_WITH_HOST
         link_host_frame((uint32_t)f + 1, !window);  /* linked: the log, the safety net, real-time pacing headless (engine/link_host.c) */
 #endif

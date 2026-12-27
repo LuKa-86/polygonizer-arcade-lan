@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "game": "crszone",
+  "source": "events",
+  "versions": ">=0.19.0",
+  "achievements": [
+    {"id": 1, "title": "Zone In", "description": "Start the mission", "points": 5, "type": "progression", "event": "game_start"},
+    {"id": 2, "title": "Clear!", "description": "Clear a section", "points": 10, "type": "progression", "event": "section_clear"},
+    {"id": 3, "title": "Suppressing Fire", "description": "Score 10,000 points", "points": 15, "event": "score_10000"},
+    {"id": 4, "title": "Sharpshooter", "description": "Score 25,000 points", "points": 25, "event": "score_25000"},
+    {"id": 5, "title": "Special Tactics", "description": "Score 50,000 points", "points": 50, "event": "score_50000"}
+  ]
+}

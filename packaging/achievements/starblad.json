@@ -1,0 +1,15 @@
+{
+  "format": 1,
+  "game": "starblad",
+  "source": "events",
+  "versions": ">=0.19.0",
+  "achievements": [
+    {"id": 1, "title": "GeoSword Launched", "description": "Start a mission", "points": 5, "type": "progression", "event": "game_start"},
+    {"id": 2, "title": "Into Hyperspace", "description": "Survive the first battle and jump to hyperspace", "points": 10, "type": "progression", "event": "hyperspace"},
+    {"id": 3, "title": "Rock Dodger", "description": "Get through the asteroid field", "points": 25, "type": "progression", "event": "asteroids"},
+    {"id": 4, "title": "Sharp Shooter", "description": "Score 25,000", "points": 10, "event": "score_25000"},
+    {"id": 5, "title": "Ace Gunner", "description": "Score 50,000", "points": 25, "event": "score_50000"},
+    {"id": 6, "title": "Star Gunner", "description": "Score 100,000", "points": 50, "event": "score_100000"},
+    {"id": 7, "title": "Fortress Escape", "description": "Complete the first mission", "points": 50, "type": "progression", "event": "mission_1"}
+  ]
+}

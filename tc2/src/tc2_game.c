@@ -61,9 +61,23 @@ const s23_game_t s23_game = {
     .c352_div = 1920,                             /* 88200 Hz */
     .ip = { [S23_SRC_VBLANK] = S23_IP(0), [S23_SRC_C361] = S23_IP(1), [S23_SRC_SUB] = S23_IP(1), [S23_SRC_C435] = S23_IP(2),
             [S23_SRC_C422] = S23_IP(3), [S23_SRC_TIMER] = S23_IP(5) },
-    .boot_size = 0x400000, .rom_boot = rom_boot, .rom_sub = rom_sub, .rom_io = rom_io, .io_rom_size = 0x4000, .c417_status = 0x008E, .depth_default = 1, .gun_x0 = 91, .gun_xw = 733, .gun_y0 = 38, .gun_yh = 247,
+    .boot_size = 0x400000, .rom_boot = rom_boot, .rom_sub = rom_sub, .rom_io = rom_io, .io_rom_size = 0x4000, .c417_status = 0x008E, .depth_default = 1, .no_hud_shift = 1 /* a shot's spark is flat like a HUD piece: it was pushed out of place near the sides */, .gun_x0 = 91, .gun_xw = 733, .gun_y0 = 38, .gun_yh = 247,
     .data_rom = { { "tss1mtah.2j", "tss1mtal.2h" }, { "tss1mtbh.2m", "tss1mtbl.2f" } },
     .npt = 3, .pt_rom = { { "tss1pt0h.7a", "tss1pt0l.7c" }, { "tss1pt1h.5a", "tss1pt1l.5c" }, { "tss1pt2h.4a", "tss1pt2l.4c" } },
     .ccrl = "tss1ccrl.7f", .ccrh = "tss1ccrh.7e", .cg = { "tss1cgll.4m", "tss1cglm.4k", "tss1cgum.4j", "tss1cguu.4f" },
     .wave = { "tss1wavel.2c", "tss1waveh.2a" },
 };
+
+/* RECOMP ACHIEVEMENTS (docs/achievements-checklist.md; the list: packaging/achievements/timecrs2.json) */
+#include "s23_ach.h"
+static void ach_frame(void)   /* 0x2F43DA 0 in play (2 title and continue), 0x2F43E8 the score, 0x2CEEAC the area of the stage, from 0 (0xFF choosing the mode) */
+{
+    s23_hold(0, 0x2F4402, 1);   /* practice: the clock stands still */
+    static int chosen, in, area, score[3]; const int play = s23_a16(0x2F43DA) == 0, a = (int)s23_a8(0x2CEEAC), sc = (int)s23_a32(0x2F43E8);
+    if (a == 0xFF) { chosen = 1; if (in) rl_ach_presence("Between games"); in = 0; }
+    if (chosen && play && a != 0xFF) { chosen = 0; in = 1; area = a; rl_ach_event("game_start"); rl_ach_presence("On the mission"); }
+    if (!in || !play) return;
+    eng_ach_mark(&area, a, 1, "area_clear");
+    eng_ach_mark(&score[0], sc, 3000, "score_3000"); eng_ach_mark(&score[1], sc, 10000, "score_10000"); eng_ach_mark(&score[2], sc, 30000, "score_30000");
+}
+const s23_ach_t s23_ach = { "timecrs2", ach_frame };
