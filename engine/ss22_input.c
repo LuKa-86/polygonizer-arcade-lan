@@ -398,8 +398,12 @@ void ss22_input_kick_frame(void)
 void ss22_input_motor(uint8_t b)
 {
     if (!game || !game->wheel_motor) return;
+    /* 0xFF, no force, frame after frame: the game has its motor off (the demo drive, which works the sum out all the same). In a race it
+     * comes up for a single frame now and then */
+    static int off; off = b == 0xFF ? off + 1 : 0;
+    if (off > 3) pad_force = force = 0;
     /* the torque sum while the game builds it (this frame or the last); the byte when it does not (menus, attract) */
-    if (game->torque.addr && tq_seen != ~0u && rr_frame - tq_seen <= 1) {
+    else if (game->torque.addr && tq_seen != ~0u && rr_frame - tq_seen <= 1) {
         double t = (tq_centre * ffb_centre + tq_roadv * ffb_road) / 100.0;
         if (t > game->torque.limit) t = game->torque.limit;
         if (t < -game->torque.limit) t = -game->torque.limit;
@@ -409,6 +413,7 @@ void ss22_input_motor(uint8_t b)
         { static int lg = -1; if (lg < 0) lg = getenv("SS22_TQLOG") != NULL;   /* SS22_TQLOG=1 (tests): the sum's force beside the byte's */
           if (lg) fprintf(stderr, "[TQ] f%u sum %+.3f byte %+.3f\n", (unsigned)rr_frame, force, eng_ffb_decode(b) / 63.0); }
     } else pad_force = force = eng_ffb_decode(b) / 63.0;
+    { static int lp = -1; if (lp < 0) lp = getenv("SS22_TQLOG") != NULL; if (lp) fprintf(stderr, "[PAD] f%u %s byte %02X pad %+.3f\n", (unsigned)rr_frame, game->torque.addr && tq_seen != ~0u && rr_frame - tq_seen <= 1 ? "race" : "idle", b, pad_force); }
     ffb_apply();
 }
 
