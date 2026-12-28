@@ -1210,14 +1210,16 @@ static int auto_next(int dir)
 static Uint64 run_since;                          /* when the game was started (the launcher waits for its window) */
 /* THE PLAYER'S ROMS FOLDER: Settings > ROMs folder, a folder dropped on this window, or --roms=PATH (RecompLauncher's Easy Setup: the folder, or any one
  * zip in it). A game reads its zips from there (engine/rom_where.h): nothing is copied. Which ones: games\<Game>\roms\needed.txt,
- * one name a line (tools/make_arcade_kit.sh). They are looked for in its subfolders too, in any mix of capitals. Paths are UTF-8 */
+ * one name a line (tools/make_arcade_kit.sh); "+" before a name: a companion set (an I/O board, a sound chip, a clone's parent). MAME keeps
+ * its chips there, other collections inside the game's own zip: handed to the game when it is there, called missing only once the game says a chip is. They are looked for in its subfolders too, in any mix of capitals. Paths are UTF-8 */
 typedef struct { char z[64], at[1024]; bool seven; } need_t;      /* at: where it is; seven: only as a .7z */
 static need_t need[160]; static int nneed = -1, n7z, walked; static bool roms_seen;
+static bool need_plus;                            /* the name being handed over has the "+" */
 static void needs(const game_t *g, void (*fn)(const char *z, void *u), void *u)
 {
     char p[MAX_PATH], z[128]; snprintf(p, sizeof p, "%sgames" PS "%s" PS "roms" PS "needed.txt", base, g->folder);
     FILE *l = fopen(p, "r"); if (!l) return;
-    while (fgets(z, sizeof z, l)) { z[strcspn(z, "\r\n")] = 0; if (*z && strlen(z) < 64 && !strpbrk(z, "/\\:")) fn(z, u); }
+    while (fgets(z, sizeof z, l)) { z[strcspn(z, "\r\n")] = 0; if (*z && strlen(z) < 64 && !strpbrk(z, "/\\:")) { need_plus = *z == '+'; fn(z + need_plus, u); } }
     fclose(l);
 }
 static need_t *need_of(const char *z) { for (int i = 0; i < nneed; i++) if (!_stricmp(need[i].z, z)) return &need[i]; return NULL; }
@@ -1307,10 +1309,12 @@ static bool unpacked(const game_t *g, bool *zips)
 }
 /* WHAT A GAME LACKS, for the screen that says so (SC_ROMS) */
 static struct { char z[64]; int st; } lack[8]; static int nlack, lack_game = -1, lack_mode, lack_btn; static char bad[64][48]; static int nbad; static char zips_env[8192];      /* st: 0 missing, 1 found, 2 only as .7z */
+static bool game_said;                            /* the game itself has found chips missing: now a companion that is not there counts */
 static void lack_fn(const char *z, void *u)
 {
     char p[MAX_PATH]; const game_t *g = u; if (nlack >= 8) return; snprintf(p, sizeof p, "%sgames" PS "%s" PS "roms" PS "%s", base, g->folder, z); const need_t *w = need_of(z);
-    const bool here = file_exists(p), there = w && w->at[0]; snprintf(lack[nlack].z, sizeof lack[0].z, "%s", z); lack[nlack++].st = here || there ? 1 : w && w->seven ? 2 : 0;
+    const bool here = file_exists(p), there = w && w->at[0]; if (need_plus && !here && !there && !game_said) return;
+    snprintf(lack[nlack].z, sizeof lack[0].z, "%s", z); lack[nlack++].st = here || there ? 1 : w && w->seven ? 2 : 0;
     if (there && strlen(zips_env) + strlen(w->at) + 2 < sizeof zips_env) { if (*zips_env) strcat(zips_env, "\n"); strcat(zips_env, w->at); }
 }
 static int lacking(const game_t *g) { if (!roms_seen) roms_scan(); nlack = 0; zips_env[0] = 0; needs(g, lack_fn, (void *)g); int n = 0; for (int i = 0; i < nlack; i++) n += lack[i].st != 1; return n; }
@@ -1345,7 +1349,7 @@ static bool roms_reported(int gi, int mi)               /* after it closed: did 
     char p[MAX_PATH], l[48]; report_path(&games[gi], p, sizeof p); FILE *f = fopen(p, "r"); if (!f) return false; nbad = 0;
     while (fgets(l, sizeof l, f)) { l[strcspn(l, "\r\n")] = 0; if (*l && nbad < 64) snprintf(bad[nbad++], sizeof bad[0], "%s", l); }
     fclose(f); remove(p); if (!nbad) return false;
-    roms_seen = false; lacking(&games[gi]); lack_game = gi; lack_mode = mi; lack_btn = 0; logm("%s: %d ROM files missing, the first %s", games[gi].name, nbad, bad[0]); return true;
+    roms_seen = false; game_said = true; lacking(&games[gi]); game_said = false; lack_game = gi; lack_mode = mi; lack_btn = 0; logm("%s: %d ROM files missing, the first %s", games[gi].name, nbad, bad[0]); return true;
 }
 static void roms_choose(void)                            /* Settings > ROMs folder: the system's own folder window */
 {

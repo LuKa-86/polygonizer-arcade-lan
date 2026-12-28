@@ -60,14 +60,14 @@ game lacks something, the launcher shows exactly which files are missing.
 By hand: put your MAME ROM zips in each game's roms folder. Do not unzip them; the game unpacks them
 itself the first time it starts.
    games\Ace Driver\roms        acedrive.zip  and  namcoc74.zip
-   games\Alpine Racer\roms      alpinerjc.zip
+   games\Alpine Racer\roms      alpinerjc.zip  (and alpinerd.zip, if your set keeps the shared files there)
    games\Alpine Racer 2\roms    alpinr2a.zip  (and alpinr2b.zip, if your set keeps the shared files there)
    games\Alpine Surfer\roms     alpines.zip
    games\Air Combat 22\roms     airco22b.zip
    games\Angler King\roms       aking.zip  and  namco_fca10.zip
    games\Aqua Jet\roms          aquajet.zip
    games\Armadillo Racing\roms  adillor.zip
-   games\Crisis Zone\roms       crszone.zip
+   games\Crisis Zone\roms       crszone.zip  and  namco_csz1.zip
    games\Cyber Commando\roms    cybrcomm.zip  and  namcoc74.zip
    games\Cyber Cycles\roms      cybrcycc.zip
    games\Cyber Sled\roms        cybsled.zip  and  namcoc67.zip  and  namcoc68.zip
@@ -82,7 +82,7 @@ itself the first time it starts.
    games\Rave Racer\roms        raverace.zip  and  namcoc74.zip
    games\Starblade\roms         starblad.zip  and  namcoc67.zip  and  namcoc68.zip
    games\Time Crisis\roms       timecris.zip
-   games\Time Crisis II\roms    timecrs2.zip
+   games\Time Crisis II\roms    timecrs2.zip  and  namco_tssio.zip
    games\Tokyo Wars\roms        tokyowar.zip
    games\Winning Run\roms       winrun.zip  and  namcoc65.zip
    games\Winning Run Suzuka GP\roms   winrungp.zip  and  namcoc65.zip

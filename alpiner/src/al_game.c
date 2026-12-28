@@ -15,6 +15,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
+#include "../../engine/rom_where.h"
 #include "ss22_game.h"
 #include "al_lifted.h"
 #include "lift_rt.h"
@@ -65,6 +67,15 @@ static void al_pick_set(void)
                 FILE *f = fopen(path, "rb");
                 if (f) { fclose(f); strcpy(set, probe[k][0]); named = 1; }
             }
+    /* the zips the launcher found in the player's own ROMs folder (engine/rom_where.h): they are not beside the game */
+    for (int k = 0; k < 2 && !named; k++) {
+        char path[1024]; const char *z = probe[k][1]; const size_t l = strlen(z);
+        for (int i = 0; !named && rom_given(i, path, sizeof path); i++) {
+            const size_t n = strlen(path); size_t j = 0;
+            while (n > l && j < l && tolower((unsigned char)path[n - l + j]) == z[j]) j++;
+            if (j == l && (path[n - l - 1] == '/' || path[n - l - 1] == '\\')) { strcpy(set, probe[k][0]); named = 1; }
+        }
+    }
     const eng_rom_t *p = prog_d; int np = 4;
     if (!strcmp(set, "alpinerc")) p = prog_c;
     else if (!strcmp(set, "alpinerjc")) { p = prog_jc; np = 2; }
