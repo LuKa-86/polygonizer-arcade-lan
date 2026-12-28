@@ -250,6 +250,7 @@ static void al_achieve(void)
 static ss22_game game = {
     .ach_id = "alpiner", .achieve = al_achieve,
     .name = "Alpine Racer", .tag = "AL", .lname = "al", .logname = "alpiner.log", .zip = "alpinerd.zip",
+    .more_zips = (const char *const[]){ "alpinerd.zip", NULL },      /* a split MAME set keeps the shared chips in the parent (Ver.D) zip */
     .board = &al_board,
     .dsp = { { {"ar1ptrl0.18k", "ar1ptrl1.16k", "ar1ptrl2.15k", "ar1ptrl3.14k"},
                {"ar1ptrm0.18j", "ar1ptrm1.16j", "ar1ptrm2.15j", "ar1ptrm3.14j"},
