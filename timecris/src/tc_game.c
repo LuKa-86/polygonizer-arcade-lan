@@ -165,8 +165,11 @@ static void autoplay(long n, uint16_t *p, unsigned *wheel, unsigned *pedal1, uns
 #define TC_W_LIVES 0x0791
 static uint16_t wram16(uint32_t a) { return (uint16_t)(g_ss22.wram[a] << 8 | g_ss22.wram[a + 1]); }
 static void wram16_set(uint32_t a, uint16_t v) { g_ss22.wram[a] = (uint8_t)(v >> 8); g_ss22.wram[a + 1] = (uint8_t)v; }
+static void story_go(long n);
+static bool starting;                                                       /* the start script is on its way to the Story (the menu's stage and area) */
 static void tc_frame(long n)
 {
+    story_go(n);
     static int inf_time = -1, inf_life, most_lives;
     static int lives_log = -1, last_mode = -1, last_lives = -1;
     if (inf_time < 0) { inf_time = getenv("TC_INF_TIME") != NULL; inf_life = getenv("TC_INF_LIFE") != NULL; }
@@ -191,22 +194,26 @@ static void tc_frame(long n)
 #define AIM_TIMED_X 381
 #define AIM_TIMED_Y 213
 #define AIM_STAGE_Y 147
+#define AIM_STORY_X 381
+#define AIM_STORY_Y 130
 static const uint16_t aim_stage_x[3] = { 193, 382, 569 };
 static bool start(const char *name, long n, uint16_t *p, unsigned *wheel, unsigned *pedal1, unsigned *pedal2)
 {
     (void)wheel; (void)pedal1; (void)pedal2;
+    const bool to_story = !strcmp(name, "story");                             /* the menu's stage and area: the Story mode, no stage screen */
     const int st = name[0] >= '1' && name[0] <= '3' && !name[1] ? name[0] - '1' : -1;
-    if (st < 0) return false;
+    if (st < 0 && !to_story) return false;
     if (n < 0) return true;                                                  /* the name is good */
     static long t0, last = -1;
     if (last < 0 || n < last) t0 = n + (rr_frame < 300 ? 300 - (long)rr_frame : 0);   /* a new run; from power-on, after the boot (by frame ~180) */
     last = n;
     const long t = n - t0;
     if (t < 0) return true;
-    if (t >= 900) return false;
+    if (t >= 900 || (to_story && !starting)) return false;
     g_ss22_gun_off = false;
     if ((t < 6) || (t >= 40 && t < 46) || (t >= 80 && t < 86)) *p |= IN_COIN;
-    if (t < 330) { g_ss22_gun_x = AIM_TIMED_X; g_ss22_gun_y = AIM_TIMED_Y; }  /* SELECT GAME MODE comes up ~120 frames after the first coin */
+    if (to_story) { g_ss22_gun_x = AIM_STORY_X; g_ss22_gun_y = AIM_STORY_Y; }
+    else if (t < 330) { g_ss22_gun_x = AIM_TIMED_X; g_ss22_gun_y = AIM_TIMED_Y; }  /* SELECT GAME MODE comes up ~120 frames after the first coin */
     else { g_ss22_gun_x = aim_stage_x[st]; g_ss22_gun_y = AIM_STAGE_Y; }     /* the stage screen, ~240 frames after that */
     if (t >= 140 && t % 40 < 4) *p |= IN_TRIGGER;                             /* a shot between the boxes hits nothing */
     return true;
@@ -220,16 +227,83 @@ static const eng_hud_mark hud_marks_none[] = { { 0, 0, 0 } };
  * menu's "Effects" option smooths exactly these. */
 static const int fx_tiles[][2] = { { 6976, 11600 } };
 
-/* THE STORY'S FIRST STAGE (Esc menu > Stages; practice): the game sets the stage number 0xE03B1A to 0 as the Story begins (0x19010; its own Timed Game
- * sets 0, 1 or 2 there and goes on the same way). gen/'s copy of that line asks here (tools/patch_gen.py). 0 = stage 1, as the arcade. */
-static int story = -1;
-static int story_stage(void) { if (story < 0) { const char *e = getenv("TC_STORY"); story = e ? atoi(e) : eng_cfg_int("story_stage", 0); if (story < 0 || story > 2) story = 0; } return story; }
+/* THE STORY'S FIRST STAGE AND AREA (Esc menu > Stages; practice): the game sets the stage 0xE03B1A to 0 as the Story begins (0x19010; its own Timed Game
+ * sets 0, 1 or 2 there and goes on the same way) and the area 0xE03B1C at 0x16290, and works the rest out from its table at 0x15F3E: four areas a stage,
+ * the last one the boss. gen/'s copies of those lines ask here (tools/patch_gen.py). 0, 0 = as the arcade. */
+static int story = -1, story_ar = -1;
+static int story_get(int *v, const char *env, const char *key, int n) { if (*v < 0) { const char *e = getenv(env); *v = e ? atoi(e) : eng_cfg_int(key, 0); if (*v < 0 || *v >= n) *v = 0; } return *v; }
+static int story_stage(void) { return story_get(&story, "TC_STORY", "story_stage", 3); }
+static int story_area(void) { return story_get(&story_ar, "TC_AREA", "story_area", 4); }
 uint32_t tc_story_stage(void) { return (uint32_t)story_stage(); }
-static int st_rows(void) { return 1; }
-static void st_text(int r, char *l, size_t ln, char *v, size_t vn) { (void)r; snprintf(l, ln, "Story starts at"); snprintf(v, vn, story_stage() ? "stage %d (practice)" : "stage %d (as the arcade)", story_stage() + 1); }
-static void st_change(int r, int dir) { (void)r; story = (story_stage() + (dir < 0 ? 2 : 1)) % 3; eng_cfg_set_int("story_stage", story); }
-static void st_notes(void (*line)(const char *, ...)) { line("Counts from the next Story game. No achievements from stage 2 or 3."); line("The game's own Timed Game also lets you pick a stage."); }
-static const eng_ui_page st_page = { NULL, 420, 140, 0, st_rows, NULL, NULL, st_text, st_change, st_notes };
+static bool in_story(void) { return !rr_read(0xE00798, 1) && rr_read(0xE03B1A, 2) < 3; }     /* not the Timed Game, not the demo or the lesson (stage 3) */
+uint32_t tc_story_area(void) { return in_story() ? (uint32_t)story_area() : 0; }
+/* The clock of a game that starts later on: only stage 1, area 1 sets the time a continue gives (0xE03B36, from its table at 0x4E7A0 by the operator's
+ * setting; 0xE03B3A the section's bonus, 0xE03B34 the two together): without it every continue gave no time at all. The clock itself starts full (60 s). */
+static void area_clock(void)
+{
+    static const uint16_t t[5] = { 3000, 2700, 2400, 2100, 1800 };          /* 0x4E7A0 */
+    const uint32_t d = rr_read(0xE01B48, 1), base = t[d > 4 ? 2 : d];
+    rr_write(0xE03B36, 2, base); rr_write(0xE03B3A, 2, 1200); rr_write(0xE03B34, 2, base + 1200 > 3600 ? 3600 : base + 1200);
+    rr_write(0xE03B32, 2, 0); rr_write(0xE00796, 2, 3600);
+}
+/* AT ONCE: a change in the menu (or its "Start here now") counts as the menu closes. In a Story game the play loops ask here (gen/, tools/patch_gen.py) and
+ * go to the Story's own beginning, 0x16288; anywhere else the start script puts in the coins and picks the Story. TC_JUMP=frame:stage:area (tests). */
+static bool go_now; static int at_stage = -1, at_area;
+static uint32_t played_at;                                                  /* the last frame a play loop ran; the screens between two of them (AREA CLEAR, a continue) last under 10 s */
+static bool in_game(void) { return played_at && rr_frame - played_at < 600 && rr_read(0xE03B1A, 2) < 3; }      /* (stage 3: the demo and the lesson) */
+int tc_area_jump(void)
+{
+    if (rr_read(0xE03B1A, 2) < 3) played_at = rr_frame;
+    if (!go_now || eng_ui_is_open() || !in_story()) return 0;
+    go_now = false; rr_write(0xE03B1A, 2, (uint32_t)story_stage());
+    return 1;
+}
+static void story_go(long n)
+{
+    static long jf = -2; static int js, ja;
+    if (jf == -2) { const char *e = getenv("TC_JUMP"); jf = -1; if (e) sscanf(e, "%ld:%d:%d", &jf, &js, &ja); }
+    if (n == jf) { story = js; story_ar = ja; go_now = true; }
+    if (at_stage < 0) { at_stage = story_stage(); at_area = story_area(); }
+    if (eng_ui_is_open()) return;
+    if (at_stage != story_stage() || at_area != story_area()) { at_stage = story_stage(); at_area = story_area(); go_now = true; }
+    if (!go_now || n < 450 || (in_game() && in_story())) return;             /* (the boot; a play loop takes it) */
+    go_now = false;
+    if (in_game()) eng_ui_set_hint("The stage and area count from your next Story game", 240);
+    else { starting = true; ss22_start_script("story"); }
+}
+uint32_t tc_area_start(uint32_t kind)       /* the table's 4th byte: 1 a stage's opening scene, 3 a boss's, 0 a section to play, 2 the lesson's */
+{
+    starting = false; if (in_story()) played_at = rr_frame;
+    if (in_story() && (story_stage() || story_area())) area_clock();
+    if (kind || !in_story() || !rr_read(0xE03B1C, 2)) return kind;
+    rr_write(0xE03B0C, 2, 2); rr_write(0xE0007C, 2, 1);      /* as the opening scene leaves them (0x165C0, 0x165C6) */
+    if (rr_read(0xE03B1A, 2) == 2 && rr_read(0xE03B1C, 2) == 2) {    /* stage 3, area 3: its first section has nobody in it and waits for an event of the area before: from the second (the table's row 95, 48, 109) */
+        rr_write(0xE03B1E, 2, 1); rr_write(0xE03B18, 2, 95); rr_write(0xE03B16, 2, 48); rr_write(0xE03B14, 2, 109);
+        rr_write(0xE03A5C, 2, 0x8000);                        /* the camera starts its own path afresh */
+    }
+    return 2;
+}
+static int st_rows(void) { return 3; }
+static bool st_val(int r) { return r < 2; }                                  /* (Start here now is a button) */
+static void st_text(int r, char *l, size_t ln, char *v, size_t vn)
+{
+    if (r == 2) { snprintf(l, ln, "Start here now"); *v = 0; return; }
+    snprintf(l, ln, r ? "Area" : "Stage");
+    if (r) snprintf(v, vn, story_area() == 3 ? "4 (the boss)" : "%d", story_area() + 1); else snprintf(v, vn, "%d", story_stage() + 1);
+}
+static void st_change(int r, int dir)
+{
+    if (r == 2) { if (!dir) { go_now = true; eng_ui_set_open(false); } }
+    else if (r) eng_cfg_set_int("story_area", story_ar = (story_area() + (dir < 0 ? 3 : 1)) % 4);
+    else eng_cfg_set_int("story_stage", story = (story_stage() + (dir < 0 ? 2 : 1)) % 3);
+}
+static void st_notes(void (*line)(const char *, ...))
+{
+    line(story_stage() || story_area() ? "Story games start at stage %d, area %d." : "Story games start at the beginning, as in the arcade.", story_stage() + 1, story_area() + 1);
+    line("Change it and close this menu: you go straight there.");
+    if (story_stage() || story_area()) line("This is for practice: no achievements.");
+}
+static const eng_ui_page st_page = { NULL, 420, 140, 0, st_rows, st_val, NULL, st_text, st_change, st_notes };
 static const eng_ui_page *st_menu_page(void) { return &st_page; }
 
 /* RECOMP ACHIEVEMENTS (found 2026-12-26; docs/achievements-checklist.md): 0xE03B1D is the area of the stage (0 the first; "AREA 1 CLEAR" as it goes to 1),
@@ -237,7 +311,7 @@ static const eng_ui_page *st_menu_page(void) { return &st_page; }
 #include "eng_achieve.h"
 static void tc_achieve(void)
 {
-    if (story_stage()) return;
+    if (story_stage() || story_area()) return;
     static int in, area, sect; const int s = (int)rr_read(0xE03B17, 1), a = (int)rr_read(0xE03B1D, 1);
     if (!in && !s && !a && rr_read(0xE03B1F, 1) == 1 && rr_read(0xE00733, 1) == 3) { in = 1; area = sect = 0; rl_ach_event("game_start"); rl_ach_presence("On the mission"); }
     if (!in) return;

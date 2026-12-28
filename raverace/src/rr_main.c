@@ -422,7 +422,7 @@ void rr_tick(void)
     if (windowed) {
         if (frame % 120 == 0) rr_hw_eeprom_save();     /* the test menu's settings and the records, once the game has changed them */
         do {
-            if (!rr_host_frame()) { perf_report(); rr_hw_eeprom_save(); if (ach_on) rl_ach_shutdown(); rr_audio_close(); rr_host_close(); fprintf(stderr, "[RR] window closed at frame %u\n", frame); exit(0); }
+            if (!rr_host_frame()) { perf_report(); rr_hw_eeprom_save(); if (ach_on) rl_ach_shutdown(); rr_audio_close(); rr_host_close(); fprintf(stderr, "[RR] window closed at frame %u\n", frame); if (rr_ui_restart_requested()) link_host_relaunch(); exit(0); }
             /* the Online menu lives in this loop: the built-in host and the lobby (HELLO/WELCOME, ROSTER, READY,
              * START) must keep running while it is open, or "Host a LAN game" never gets its own HELLO.
              * In a race session too, as a keepalive (pings, and the built-in host keeps relaying for the

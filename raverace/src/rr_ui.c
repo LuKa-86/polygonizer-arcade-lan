@@ -54,7 +54,7 @@
 
 static struct nk_context *ctx;
 static SDL_Window *uwin;
-static bool open_, quit_req;
+static bool open_, quit_req, restart_req;
 static int rebinding = -1;             /* the action waiting for a key, or -1 */
 static int editing = -1;               /* the Online page's text row being edited (O_SERVER/O_NAME), or -1 */
 static char edit_buf[128];             /* its text while editing */
@@ -129,7 +129,7 @@ static int n_ts(void) { return g_rr_game->twin_stick ? ts_count() + 1 : 0; }    
 static int nrows(int t)
 {
     switch (t) {
-    case T_FILE: return (rr_ui_state_save ? 6 : 4) + eng_more_ways();
+    case T_FILE: return (rr_ui_state_save ? 7 : 5) + eng_more_ways();
     case T_DISPLAY: return g_rr_game->n_fx_tex ? D_N : D_FX;
     case T_SCREEN: return crt_rows();
     case T_AUDIO: return 2;                 /* Volume, then the volume boxes (our fork: a row for the keys) */
@@ -173,7 +173,7 @@ static void row_text(int t, int r, char *label, size_t ln, char *value, size_t v
         if (rr_ui_state_save && r > 2) r -= 2;          /* (the rows after the two save-state rows) */
         if (r == 1) snprintf(label, ln, "Test mode: %s", rr_host_test_on() ? "ON" : "OFF");
         else if (r == 2) snprintf(label, ln, "Service button (press)");
-        else snprintf(label, ln, "%s", r == 0 ? "Resume" : r == 3 && eng_more_ways() ? "More ways to play" : "Exit");
+        else snprintf(label, ln, "%s", r == 0 ? "Resume" : r == 3 ? "Restart" : r == 4 && eng_more_ways() ? "More ways to play" : "Exit");
         break;
     case T_DISPLAY:
         switch (r) {
@@ -329,7 +329,7 @@ static void row_change(int t, int r, int dir)
         else if (dir == 0) {
             if (r == 0) close_menu();
             else if (r == 2) { rr_host_service_pulse(); close_menu(); }
-            else { if (r == 3 && eng_more_ways()) eng_more_ways_ask(); quit_req = true; }
+            else { if (r == 3) restart_req = true; else if (r == 4 && eng_more_ways()) eng_more_ways_ask(); quit_req = true; }
         }
         break;
     case T_DISPLAY:
@@ -555,6 +555,8 @@ static void chat_overlay(int ww, int wh)
     nk_end(ctx);
 }
 bool rr_ui_quit_requested(void) { return quit_req; }
+bool rr_ui_restart_requested(void) { return restart_req; }
+void rr_ui_cancel_quit(void) { quit_req = restart_req = false; close_menu(); }
 void rr_ui_set_open(bool on) { if (!on) { close_menu(); return; } open_ = true; rebinding = -1; if (row >= nrows(tab)) row = 0; }
 void rr_ui_input_begin(void) { if (ctx) { nk_input_begin(ctx); nkc_begin(); } }
 void rr_ui_input_end(void)   { if (ctx) nk_input_end(ctx); }

@@ -5980,7 +5980,7 @@ A_1628E: RR_INS(0x1628EU); /* moveq 0x0,D0 */
 A_16290: RR_INS(0x16290U); /* move.w D0w,(-0x44e4,A6) */
   P_16290_0: u49b00 = (RG2(0x2)) & 0xFFFFULL;
   P_16290_1: u10400 = (RG4(0x38) + 0xFFFFBB1CULL) & 0xFFFFFFFFULL;
-  P_16290_2: u10500 = ((u49b00 & 0xFFFFULL)) & 0xFFFFULL;
+  P_16290_2: { uint32_t tc_story_area(void); u10500 = tc_story_area(); }   /* tools/patch_gen.py */
   P_16290_3: MWR2((uint32_t)(u10400 & 0xFFFFFFFFULL), (u10500 & 0xFFFFULL));
   P_16290_4: RS1(0x44, (SX2((u49b00 & 0xFFFFULL)) < SX2(0x0ULL)));
   P_16290_5: RS1(0x45, ((u49b00 & 0xFFFFULL) == 0x0ULL));
@@ -7312,7 +7312,7 @@ A_16514: RR_INS(0x16514U); /* jsr 0x00015ef8.l */
   P_16514_1: MWR4((uint32_t)RG4(0x3C), 0x1651AULL);
   P_16514_2: { int j_ = rr_call_push(0x1651AU); RR_POLL(); L_15EF8(); if (rr_after_call(j_)) return; if (rr_ret_to >= 0x16288U && rr_ret_to <= 0x309E2U) { pc_ = rr_ret_to; goto resume_; } rr_jump(rr_ret_to, 0x16514U); return; }
   A_END_16514: ;
-A_1651A: RR_INS(0x1651AU); /* cmpi.w #0x2,D7w */
+A_1651A: RR_INS(0x1651AU); { uint32_t tc_area_start(uint32_t); RS2(0x1E, tc_area_start((uint32_t)(RG2(0x1E) & 0xFFFFU))); }   /* tools/patch_gen.py */ /* cmpi.w #0x2,D7w */
   P_1651A_0: u41700 = (RG2(0x1E)) & 0xFFFFULL;
   P_1651A_1: RS1(0x47, ((u41700 & 0xFFFFULL) < 0x2ULL));
   P_1651A_2: RS1(0x46, SBORROW((u41700 & 0xFFFFULL), 0x2ULL, 2));
@@ -7434,7 +7434,7 @@ A_16564: RR_INS(0x16564U); /* move.b #0x7,(0x0082401f).l */
   P_16564_4: RS1(0x46, 0x0ULL);
   P_16564_5: RS1(0x47, 0x0ULL);
   A_END_16564: ;
-A_1656C: RR_INS(0x1656CU); /* move.w #0x1,(-0x45f4,A6) */
+A_1656C: RR_INS(0x1656CU); { int tc_area_jump(void); if (tc_area_jump()) goto A_16288; }   /* tools/patch_gen.py */ /* move.w #0x1,(-0x45f4,A6) */
   P_1656C_0: u49b00 = (0x1ULL) & 0xFFFFULL;
   P_1656C_1: u10400 = (RG4(0x38) + 0xFFFFBA0CULL) & 0xFFFFFFFFULL;
   P_1656C_2: u10500 = ((u49b00 & 0xFFFFULL)) & 0xFFFFULL;
@@ -7964,7 +7964,7 @@ A_166C0: RR_INS(0x166C0U); /* move.w (-0x44e4,A6),(-0x44de,A6) */
   P_166C0_8: RS1(0x46, 0x0ULL);
   P_166C0_9: RS1(0x47, 0x0ULL);
   A_END_166C0: ;
-A_166C6: RR_INS(0x166C6U); /* jsr 0x000141ae.l */
+A_166C6: RR_INS(0x166C6U); { int tc_area_jump(void); if (tc_area_jump()) goto A_16288; }   /* tools/patch_gen.py */ /* jsr 0x000141ae.l */
   P_166C6_0: RS4(0x3C, RG4(0x3C) - 0x4ULL);
   P_166C6_1: MWR4((uint32_t)RG4(0x3C), 0x166CCULL);
   P_166C6_2: { int j_ = rr_call_push(0x166CCU); RR_POLL(); L_141AE(); if (rr_after_call(j_)) return; if (rr_ret_to >= 0x16288U && rr_ret_to <= 0x309E2U) { pc_ = rr_ret_to; goto resume_; } rr_jump(rr_ret_to, 0x166C6U); return; }
@@ -8319,7 +8319,7 @@ A_16796: RR_INS(0x16796U); /* jsr 0x0001bd74.l */
   P_16796_1: MWR4((uint32_t)RG4(0x3C), 0x1679CULL);
   P_16796_2: { int j_ = rr_call_push(0x1679CU); RR_POLL(); L_1BD74(); if (rr_after_call(j_)) return; if (rr_ret_to >= 0x16288U && rr_ret_to <= 0x309E2U) { pc_ = rr_ret_to; goto resume_; } rr_jump(rr_ret_to, 0x16796U); return; }
   A_END_16796: ;
-A_1679C: RR_INS(0x1679CU); /* jsr 0x000141ae.l */
+A_1679C: RR_INS(0x1679CU); { int tc_area_jump(void); if (tc_area_jump()) goto A_16288; }   /* tools/patch_gen.py */ /* jsr 0x000141ae.l */
   P_1679C_0: RS4(0x3C, RG4(0x3C) - 0x4ULL);
   P_1679C_1: MWR4((uint32_t)RG4(0x3C), 0x167A2ULL);
   P_1679C_2: { int j_ = rr_call_push(0x167A2U); RR_POLL(); L_141AE(); if (rr_after_call(j_)) return; if (rr_ret_to >= 0x16288U && rr_ret_to <= 0x309E2U) { pc_ = rr_ret_to; goto resume_; } rr_jump(rr_ret_to, 0x1679CU); return; }
@@ -10253,7 +10253,7 @@ A_16CCA: RR_INS(0x16CCAU); /* clr.w (-0x44f4,A6) */
   P_16CCA_5: RS1(0x46, 0x0ULL);
   P_16CCA_6: RS1(0x47, 0x0ULL);
   A_END_16CCA: ;
-A_16CCE: RR_INS(0x16CCEU); /* move.w #0x1,(-0x45f4,A6) */
+A_16CCE: RR_INS(0x16CCEU); { int tc_area_jump(void); if (tc_area_jump()) goto A_16288; }   /* tools/patch_gen.py */ /* move.w #0x1,(-0x45f4,A6) */
   P_16CCE_0: u49b00 = (0x1ULL) & 0xFFFFULL;
   P_16CCE_1: u10400 = (RG4(0x38) + 0xFFFFBA0CULL) & 0xFFFFFFFFULL;
   P_16CCE_2: u10500 = ((u49b00 & 0xFFFFULL)) & 0xFFFFULL;

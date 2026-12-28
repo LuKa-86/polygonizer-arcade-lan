@@ -932,7 +932,11 @@ bool rr_host_frame(void)
               }
           }
       } }
-    if (rr_ui_quit_requested()) return false;
+    if (rr_ui_quit_requested()) {
+        const char *one = getenv("N22_ONE_PC");
+        if (!(rr_ui_restart_requested() && one && one[0] && link_host_on())) return false;
+        rr_ui_cancel_quit(); link_host_restart_all();                      /* a set on one PC is one machine: it restarts together */
+    }
     { const int want = (!g_cfg_fullscreen || rr_ui_is_open()) ? SDL_ENABLE : SDL_DISABLE;   /* fullscreen hides the pointer for the game, but the menu needs it */
       if (SDL_ShowCursor(SDL_QUERY) != want) SDL_ShowCursor(want); }
     if (!paused && !rr_ui_is_open() && !rr_input_replaying()) {

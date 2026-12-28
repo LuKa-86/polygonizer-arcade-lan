@@ -1534,7 +1534,9 @@ int main(int argc, char* argv[]) {
               #undef WARP_SET32
               if (!seq) { wf = -1;
                           fprintf(stderr, "[WARPDBG] WARPED at f=%u\n", g_sys.frame_count); } } }
-        if (g_paused) {
+        const bool menu_stop = !headless && ui_is_open();   /* the Esc menu stops the game and its sound, as in the other games */
+        { extern void audio_hold(int); audio_hold(menu_stop); }
+        if (g_paused || menu_stop) {
             /* Hold the game where it is. The renderer still runs below, so the
              * paused frame keeps being drawn and the window stays live; only
              * the simulation is frozen. The pause camera moves meanwhile. */
@@ -1574,7 +1576,7 @@ int main(int argc, char* argv[]) {
             { extern void flight_rec_tick(void);      flight_rec_tick();
               extern void flight_replay_report(void); flight_replay_report(); }
         }
-        audio_hle_tick();
+        if (!menu_stop) audio_hle_tick();
         /* PROPCYCL_SNDCMDLOG=<path>: the six sound-command words the 68K
          * writes to the MCU every frame, so ours can be diffed against
          * MAME's own stream (tools/overnight/cap_sound.lua's CPU half). */

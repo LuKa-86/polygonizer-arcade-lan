@@ -350,7 +350,9 @@ int main(int argc, char **argv)
 #ifdef S21_WITH_HOST
     glgate_summary();
     if (window) {
+        const bool restart = ss22_host_restart_requested();   /* File > Restart (a set on one PC restarts together instead: engine/ss22_host.c) */
         save_and_close();
+        if (restart) link_host_relaunch();
     }
 #endif
     return 0;

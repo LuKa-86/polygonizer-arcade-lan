@@ -435,7 +435,9 @@ int main(int argc, char **argv)
 #ifdef S21_WITH_HOST
     glgate_summary();
     if (window) {
+        const bool restart = ss22_host_restart_requested();   /* File > Restart (a set on one PC restarts together instead: engine/ss22_host.c) */
         save_and_close();
+        if (restart) link_host_relaunch();
     }
     if (!window && getenv("S21_NV_OUT") && s21_nvram_save(getenv("S21_NV_OUT"))) fprintf(stderr, "[cs21] NVRAM saved to %s\n", getenv("S21_NV_OUT"));
 #endif

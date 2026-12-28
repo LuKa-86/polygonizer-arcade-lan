@@ -319,6 +319,11 @@ static uint32_t cam_stop_at;                                    /* the frame to 
 static void photo_apply(void);
 static void gw_camera_overlay(s23_render_list *l)
 {
+    /* THE PHOTO AS A FIGHTER'S HEAD (hold the trigger on the NamCam screen; models 0x0A3A-0x0A41, one a cabinet): in a match the main program places
+     * it itself (0x80075634), left and right swapped against the body the C435 places (x -1500 / +1499, the turn too), so the face hung beside the
+     * neck at the respawn: swapped back here. The NamCam screen's own head (0x8007D010: always at 0, -0x200, 0x1700) is right as it is */
+    for (int i = 0; i < l->count; i++) { s23_render_entry *h = &l->e[i];
+        if (h->type == S23_RE_MODEL && h->model >= 0x0A3A && h->model <= 0x0A41 && !(h->v[0] == 0 && h->v[1] == -0x200)) h->mirror_x = 1; }
     static int off = -1; if (off < 0) { const char *e = getenv("GW_CAMFRAME"); off = e && *e == '0'; }
     extern uint32_t rr_frame;
     /* the camera step has short stretches with 3D in it: the webcam stays on until 3 s after it last ended (no on / off flicker) */

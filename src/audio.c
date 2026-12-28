@@ -101,3 +101,10 @@ void audio_stats(unsigned *callbacks, unsigned *underruns)
     if (callbacks) *callbacks = g_cb_count;
     if (underruns) *underruns = g_underruns;
 }
+
+/* Silence while the Esc menu is open (main.c), and on again after it. Called every frame. */
+void audio_hold(int on)
+{
+    static int held;
+    if (g_dev && on != held) SDL_PauseAudioDevice(g_dev, held = on);
+}
