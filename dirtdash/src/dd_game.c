@@ -141,6 +141,33 @@ static int dd_stick_lock(int dir)
     if (against > 5) { const int c = (int)(150 + (LOCK_CATCH - 150) * ((against > 20 ? 20 : against) - 5) / 15); if (c > lock) lock = c; }
     return lock;
 }
+/* THE SELECT SCREENS WITH A STICK (Esc menu > Dirt Dash > Menu stick; `menu_step` in dd_controls.cfg): the course and car cursors follow the wheel's position,
+ * a course every 128 counts and a car every 192 -- a thumbstick crosses all 1022 in a fifth of a second and springs back when let go. So a push is one step,
+ * held it goes on twice a second, and let go it stays. 0xE01860 is the screen (4 the courses, 6 the cars; 3..8 from the first to the start), 0xE01869 the
+ * course, 0xE0B315 the car (a third of a turn each: 0, 85, 170). Past the wheel's end it goes round the other way: five courses back is the same course.
+ * A real wheel is not touched. */
+static int dd_menu_step(void);
+static int dd_menu_wheel(int dir, int now)
+{
+    static int prev, held, want, wait, way;
+    const int scr = dd_wram16(0xE01860u);
+    if (scr < 3 || scr > 8 || !dd_menu_step()) { prev = dir; held = wait = 0; return -1; }
+    if (scr != 4 && scr != 6) { prev = dir; held = wait = 0; return now; }
+    const int cars = scr == 6, n = cars ? 3 : 5, count = cars ? 192 : 128, cur = cars ? g_ss22.wram[0xB315] / 85 : g_ss22.wram[0x1869];
+    if (wait) {                                                              /* a step under way: a little further if the cursor has not followed */
+        if (cur == want || --wait == 0) wait = 0;
+        else if (wait < 24 && now + way * 8 > 0 && now + way * 8 < 0x3FF) now += way * 8;
+    }
+    held = dir && dir == prev ? held + 1 : 0;
+    const bool step = dir && (dir != prev || (held >= 36 && (held - 36) % 30 == 0));
+    prev = dir;
+    if (step) {
+        want = (cur + dir + n) % n; way = dir; wait = 30;
+        now += dir * count;
+        if (now < 1 || now > 0x3FE) now -= dir * count * n;
+    }
+    return now;
+}
 static const ss22_input_game input = {
     actions, (int)(sizeof actions / sizeof *actions),
     0x001, 0x3FF, 0x1FF, 12,
@@ -154,6 +181,7 @@ static const ss22_input_game input = {
      * gains (0x022DB4). Clamped to +-0x200, then /8 with a 4-frame dither (0x022F14) into the motor byte. Terms 0 and 2 centre. */
     .torque = { 0xE00148u, 4, 0x5, 0x200 },
     .stick_lock = dd_stick_lock,
+    .menu_wheel = dd_menu_wheel,
     .stick_turn = 1,                        /* Stick turn speed: Wheel-like (the cabinet steers with a wheel / handlebar) */
 };
 
@@ -238,6 +266,22 @@ static void autoplay(long n, uint16_t *p, unsigned *wheel, unsigned *gas, unsign
      * (b defaults to a). For comparing how a stage handles, and for MAME to be given the same inputs. */
     static long da = -99999, db;
     if (da == -99999) { const char *e = getenv("DD_DRIVE"); da = 0; db = 0; if (e) { char *q; da = strtol(e, &q, 10); db = *q == ':' ? strtol(q + 1, NULL, 10) : da; } else da = -99999 - 1; }
+    /* DD_FOLLOW=<car 0..5>: drive the course along the path that computer car took (the cars: 0xE02814 + 0x100 each, laid out as the player's) */
+    { static int fol = -2; static int32_t (*tr)[2]; static int nt, at; static double w;
+      if (fol == -2) { const char *e = getenv("DD_FOLLOW"); fol = e ? atoi(e) : -1; if (fol >= 0) tr = malloc(sizeof *tr * 60000); }
+      if (fol >= 0 && tr && n >= 1200) {
+          const uint32_t c = 0xE02814u + 0x100u * (uint32_t)fol;
+          const int32_t cx = (int32_t)rr_read(c, 4), cz = (int32_t)rr_read(c + 4, 4), x = (int32_t)rr_read(0xE02014u, 4), z = (int32_t)rr_read(0xE02018u, 4);
+          if (nt < 60000 && (!nt || hypot((double)cx - tr[nt - 1][0], (double)cz - tr[nt - 1][1]) > 200)) { tr[nt][0] = cx; tr[nt][1] = cz; nt++; }
+          const double v = dd_wram16(0xE01832u), near_ = 9000 + v * 90;                   /* (1345 units are a metre) */
+          while (at + 1 < nt && hypot((double)tr[at][0] - x, (double)tr[at][1] - z) < near_) at++;
+          double err = remainder(atan2((double)tr[at][0] - x, -((double)tr[at][1] - z)) * 57.29578 - dd_wram16(0xE02024u) * 360.0 / 65536, 360.0);
+          const double lim = dd_stick_lock(err < 0 ? -1 : 1); double to = err * 14; to = to > lim ? lim : to < -lim ? -lim : to;
+          w += to > w + 42 ? 42 : to < w - 42 ? -42 : to - w;
+          *p = keep; *wheel = (unsigned)(512 + (int)w); *gas = fabs(err) > 25 && v > 90 ? 0u : 320u; *brake = fabs(err) > 35 && v > 110 ? 256u : 0u;
+          if (n % 300 == 0) fprintf(stderr, "[FOLLOW] f%ld speed %.0f at %d of %d, error %.0f\n", n, v, at, nt, err);
+          return;
+      } }
     if (da != -99999 - 1) {
         if (n >= 900) *p = keep;                                         /* no View pulses in the race: the camera stays put (only the --press ones stay) */
         *wheel = (unsigned)(512 + (n < 2100 ? da : db));
@@ -277,6 +321,9 @@ static void dd_frame(long n)
     dd_slide_frame();
     { static int lg = -1; if (lg < 0) lg = getenv("DD_STEERLOG") != NULL;       /* DD_STEERLOG=1 (tests) */
       if (lg && n % 10 == 0) fprintf(stderr, "[STEER] f%ld speed word %d still %d slide %.0f lock %d %d\n", n, dd_wram16(0xE01832u), dd_still, dd_slide, dd_stick_lock(-1), dd_stick_lock(1)); }
+    { static int lg = -1, was; const int now = dd_wram16(0xE01860u) << 16 | g_ss22.wram[0x1869] << 8 | g_ss22.wram[0xB315]; if (lg < 0) lg = getenv("DD_MENULOG") != NULL;       /* DD_MENULOG=1 (tests) */
+      if (lg && now != was) fprintf(stderr, "[MENU] f%ld screen %d course %d car %d wheel %d\n", n, now >> 16, now >> 8 & 255, (now & 255) / 85, dd_wram16(0xE000C0u));
+      was = now; }
     static uint16_t last[3]; static int have;
     if (!dd_no_timer()) { have = 0; return; }
     for (int i = 0; i < 3; i++) {
@@ -293,14 +340,21 @@ static int dd_steer_help(void)
     if (steer_help < 0) { const char *e = getenv("DD_STEERHELP"); steer_help = e ? atoi(e) != 0 : eng_cfg_int("steer_help", 1) != 0; }
     return steer_help;
 }
-static int  pg_rows(void) { return 2; }
+static int menu_step = -1;
+static int dd_menu_step(void)
+{
+    if (menu_step < 0) { const char *e = getenv("DD_MENUSTEP"); menu_step = e ? atoi(e) != 0 : eng_cfg_int("menu_step", 1) != 0; }
+    return menu_step;
+}
+static int  pg_rows(void) { return 3; }
 static void pg_text(int r, char *l, size_t ln, char *v, size_t vn)
 {
     if (r == 1) { snprintf(l, ln, "Steering help"); snprintf(v, vn, "%s", dd_steer_help() ? "ON (stick and keys)" : "OFF (full lock at any speed)"); return; }
+    if (r == 2) { snprintf(l, ln, "Menu stick"); snprintf(v, vn, "%s", dd_menu_step() ? "ONE STEP A PUSH" : "AS THE WHEEL (arcade)"); return; }
     snprintf(l, ln, "Time limit");
     snprintf(v, vn, "%s", dd_no_timer() ? "OFF (race with no clock)" : "ON (as the arcade)");
 }
-static void pg_change(int r, int dir) { (void)dir; if (r == 1) { steer_help = !dd_steer_help(); eng_cfg_set_int("steer_help", steer_help); return; } no_timer = !dd_no_timer(); eng_cfg_set_int("no_timer", no_timer); }
+static void pg_change(int r, int dir) { (void)dir; if (r == 2) { menu_step = !dd_menu_step(); eng_cfg_set_int("menu_step", menu_step); return; } if (r == 1) { steer_help = !dd_steer_help(); eng_cfg_set_int("steer_help", steer_help); return; } no_timer = !dd_no_timer(); eng_cfg_set_int("no_timer", no_timer); }
 static void pg_notes(void (*line)(const char *, ...))
 {
     line("OFF: the TIME counter stops falling, so a race never");
@@ -308,8 +362,9 @@ static void pg_notes(void (*line)(const char *, ...))
     line("Checkpoints and new stages still set the time.");
     line("Steering help: at speed a stick turns the wheel only as far");
     line("as the tyres hold. A real steering wheel is not changed.");
+    line("Menu stick: a push moves the course or car by one.");
 }
-static const eng_ui_page dd_page = { NULL, 380, 170, 0, pg_rows, NULL, NULL, pg_text, pg_change, pg_notes };
+static const eng_ui_page dd_page = { NULL, 380, 196, 0, pg_rows, NULL, NULL, pg_text, pg_change, pg_notes };
 static const eng_ui_page *dd_menu_page(void) { return &dd_page; }
 
 /* The dust, mud and spray puffs of the 2D sprite layer, by the first tile of each sprite (found by listing every sprite of whole races on all five stages,
@@ -321,6 +376,7 @@ static const int fx_tiles[][2] = { { 584, 774 }, { 1788, 2079 } };
 /* The headlight glow is drawn 1:1 (not stretched), so smoothing alone cannot touch the ragged edge of its bitmap: these also get a light blur. */
 static const int soft_tiles[][2] = { { 1788, 2079 } };
 
+#include "dd_romfix.h"
 static const ss22_game game = {
     .name = "Dirt Dash", .tag = "DD", .lname = "dd", .logname = "dirtdash.log", .zip = "dirtdash.zip",
     .out_gain = 2.4,      /* the chip runs ~2.5x hotter than Rave Racer's (raw median RMS 1393 against 563): x6 pinned a race against the limiter; 2.4 lands on Rave Racer's level (~3400 RMS) */
@@ -329,7 +385,7 @@ static const ss22_game game = {
     .dsp = { { {"dt1ptrl0.18k", "dt1ptrl1.16k", "dt1ptrl2.15k"},
                {"dt1ptrm0.18j", "dt1ptrm1.16j", "dt1ptrm2.15j"},
                {"dt1ptru0.18f", "dt1ptru1.16f", "dt1ptru2.15f"} }, 3, dd_c25_exec,     /* the region is three planes of three chips (Prop Cycle's shape) */
-               .spin_pc = 0x45BB, .spin_op = 0x2000 },   /* the upload routine's LAC *0 / BNEZ poll of polygon-RAM word 0 (~36% of all retired steps) */
+               .spin_pc = 0x45BB, .spin_op = 0x2000, .fix_rom = dd_fix_pointrom },   /* the upload routine's LAC *0 / BNEZ poll of polygon-RAM word 0 (~36% of all retired steps) */
     .snd = { "dt1dataa.8k", { "dt1wavea.2l", "dt1waveb.1l" }, { 0, 0x800000 }, 0x1000000, 0xFDFF, { 1, 2 },   /* MAME's c352 region: dt1wavea.2l at 0, dt1waveb.1l at 0x800000 */
              /* MAME's dirtdash(): m_c352->add_route(3, "road", 0.5). The tyres' skid and the road noise play on outputs 2 and 3 alone
               * (the same signal on both; MAME wires only 3) -- without this speaker a drift is silent */

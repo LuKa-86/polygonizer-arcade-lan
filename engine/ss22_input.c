@@ -601,19 +601,28 @@ static void fakesticks_frame(void)
     SDL_JoystickUpdate();
 #endif
 }
-/* TEST: SS22_FAKEPAD=F:N = a made-up game pad: the right trigger held from frame 1300, the left stick at its right edge for N frames from F, then let go */
+/* TEST: SS22_FAKEPAD=F:N = a made-up game pad: the right trigger held from frame 1300, the left stick at its right edge for N frames from F, then let go.
+ * Or a list F:N:what,...: what = l / r (the stick at an edge), g (the right trigger), c (the coin button), and no trigger of its own. */
 static void fakepad_frame(void)
 {
 #if SDL_VERSION_ATLEAST(2, 24, 0)
-    static SDL_Joystick *js; static long at = -1, from, len;
+    static SDL_Joystick *js; static long at = -1, from, len; static const char *list;
     if (at < 0) {
         const char *e = getenv("SS22_FAKEPAD"); at = 0;
         if (!e || sscanf(e, "%ld:%ld", &from, &len) != 2) return;
+        if (strpbrk(e, "lrgc")) list = e;
         js = SDL_JoystickOpen(SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER, SDL_CONTROLLER_AXIS_MAX, SDL_CONTROLLER_BUTTON_MAX, 0));
         fprintf(stderr, "[INPUT] SS22_FAKEPAD: %s\n", js ? "attached" : SDL_GetError());
     }
     if (!js) return;
     extern uint32_t rr_frame; at = (long)rr_frame;
+    if (list) {
+        int x = 0, g = -32768, c = 0; char w; long f, n;
+        for (const char *s = list; s && sscanf(s, "%ld:%ld:%c", &f, &n, &w) == 3; s = strchr(s, ',') ? strchr(s, ',') + 1 : NULL)
+            if (at >= f && at < f + n) { if (w == 'l') x = -32767; else if (w == 'r') x = 32767; else if (w == 'g') g = 32767; else c = 1; }
+        SDL_JoystickSetVirtualAxis(js, SDL_CONTROLLER_AXIS_LEFTX, (Sint16)x); SDL_JoystickSetVirtualAxis(js, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, (Sint16)g);
+        SDL_JoystickSetVirtualButton(js, SDL_CONTROLLER_BUTTON_BACK, (Uint8)c); SDL_JoystickUpdate(); return;
+    }
     SDL_JoystickSetVirtualAxis(js, SDL_CONTROLLER_AXIS_LEFTX, at >= from && at < from + len ? 32767 : 0);
     SDL_JoystickSetVirtualAxis(js, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, at >= 1300 ? 32767 : -32768);
     SDL_JoystickUpdate();
@@ -1290,11 +1299,13 @@ void ss22_input_update(void)
 
     /* Standard gamepads: a stick out of its deadzone steers, and wins over the keys. */
     bool stick = false;
+    static int menu_dir; int menu_x = 0;                 /* menu_wheel: the stick counts as pushed past half its way, until it is back within a third */
     unsigned stick_wheel = centre;
     for (int i = 0; i < MAX_DEV; i++) {
         SDL_GameController *c = pads[i].gc;
         if (!c) continue;
         const int lx = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTX);
+        if (abs(lx) > abs(menu_x)) menu_x = lx;
         if (lx > PAD_DEADZONE || lx < -PAD_DEADZONE) {
             const double t = pow(((lx < 0 ? -lx : lx) - PAD_DEADZONE) / (32767.0 - PAD_DEADZONE), steer_levels[steer_level].curve);
             const int way = lx < 0 ? -1 : 1, span = game->stick_lock ? game->stick_lock(way) : game->wheel_key_span;
@@ -1326,7 +1337,11 @@ void ss22_input_update(void)
       else if (stick_drove && dir == 0) {                /* let go: back to centre at the stick's pace, not the keys' (PORT_KEYDELTA counts a */
           wheel = ramp(wheel, centre, stick_rate());       /* frame, ~0.35 s: the car kept steering after the stick was released) */
           if (wheel == centre) stick_drove = false;
-      } else { stick_drove = false; wheel = ramp(wheel, wt, (unsigned)game->wheel_step); } }
+      } else { stick_drove = false; wheel = ramp(wheel, wt, (unsigned)game->wheel_step); }
+      menu_dir = menu_x > 16384 ? 1 : menu_x < -16384 ? -1 : abs(menu_x) < 11000 ? 0 : menu_dir;
+      static int menu_at = -1;                           /* where the select screen left it */
+      menu_at = game->menu_wheel ? game->menu_wheel(menu_dir ? menu_dir : dir, menu_at < 0 ? (int)centre : menu_at) : -1;
+      if (menu_at >= 0) wheel = (unsigned)menu_at; }
 
     /* A raw wheel is absolute while it is moving; when centred, keyboard/pad remain usable. */
     { static bool raw_drove;

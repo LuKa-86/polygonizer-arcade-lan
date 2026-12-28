@@ -84,6 +84,7 @@ static bool load_pointrom(const char *dir)
             }
             fclose(f);
         }
+    if (c->fix_rom) c->fix_rom(b + n);
     for (uint32_t i = 0; i < n; i++) {
         uint32_t v = (uint32_t)b[2 * (size_t)n + i] << 16 | (uint32_t)b[n + i] << 8 | b[i];
         g_ss22_pointrom[i] = (int32_t)(v << 8) >> 8;         /* signed24 */

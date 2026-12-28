@@ -60,6 +60,7 @@ typedef struct {
     const uint16_t *tank_bits;
     int stick_turn;                          /* Controls > Stick turn speed's default: 0 Quick, 1 Wheel-like (a wheel or handlebar cabinet) */
     int (*stick_lock)(int dir);              /* how far a stick or a held key turns the wheel now, toward dir (-1 / +1); NULL = wheel_key_span always */
+    int (*menu_wheel)(int dir, int now);     /* a select screen that reads the wheel: where a stick or a key pushed toward dir (-1 / 0 / +1) puts it, from `now`; -1 = drive as usual */
 } ss22_input_game;
 
 void ss22_input_init(const ss22_input_game *g);         /* after the settings file is loaded: the key bindings, the pads */
