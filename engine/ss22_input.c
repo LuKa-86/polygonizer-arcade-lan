@@ -601,6 +601,24 @@ static void fakesticks_frame(void)
     SDL_JoystickUpdate();
 #endif
 }
+/* TEST: SS22_FAKEPAD=F:N = a made-up game pad: the right trigger held from frame 1300, the left stick at its right edge for N frames from F, then let go */
+static void fakepad_frame(void)
+{
+#if SDL_VERSION_ATLEAST(2, 24, 0)
+    static SDL_Joystick *js; static long at = -1, from, len;
+    if (at < 0) {
+        const char *e = getenv("SS22_FAKEPAD"); at = 0;
+        if (!e || sscanf(e, "%ld:%ld", &from, &len) != 2) return;
+        js = SDL_JoystickOpen(SDL_JoystickAttachVirtual(SDL_JOYSTICK_TYPE_GAMECONTROLLER, SDL_CONTROLLER_AXIS_MAX, SDL_CONTROLLER_BUTTON_MAX, 0));
+        fprintf(stderr, "[INPUT] SS22_FAKEPAD: %s\n", js ? "attached" : SDL_GetError());
+    }
+    if (!js) return;
+    extern uint32_t rr_frame; at = (long)rr_frame;
+    SDL_JoystickSetVirtualAxis(js, SDL_CONTROLLER_AXIS_LEFTX, at >= from && at < from + len ? 32767 : 0);
+    SDL_JoystickSetVirtualAxis(js, SDL_CONTROLLER_AXIS_TRIGGERRIGHT, at >= 1300 ? 32767 : -32768);
+    SDL_JoystickUpdate();
+#endif
+}
 static bool tank_capture(const SDL_Event *e, void *u) { (void)u; return ts_capture_event(e); }
 
 static void pg_text(int r, char *l, size_t ln, char *v, size_t vn)
@@ -1242,7 +1260,7 @@ static void spring_frame(void)
 void ss22_input_update(void)
 {
     const uint8_t *k = SDL_GetKeyboardState(NULL);
-    uint16_t p = 0;
+    uint16_t p = 0; fakepad_frame();
     int left = 0, right = 0, pk[2] = { 0, 0 };
     const uint32_t mb = game->light_gun || (game->trackball && SDL_GetRelativeMouseMode()) ? SDL_GetMouseState(NULL, NULL) : 0;   /* a trackball's buttons: only while the mouse is the game's */
     if (game->light_gun) aim_update(k);
@@ -1266,7 +1284,7 @@ void ss22_input_update(void)
 
     const int dir = right - left;
     const unsigned centre = (unsigned)((game->wheel_min + game->wheel_max) / 2);
-    const unsigned wt = (unsigned)((int)centre + dir * game->wheel_key_span);
+    const unsigned wt = (unsigned)((int)centre + dir * (dir && game->stick_lock ? game->stick_lock(dir) : game->wheel_key_span));
     for (int i = 0; i < 2; i++)
         pedal[i] = ramp(pedal[i], pk[i] ? (unsigned)game->pedal_max[i] : 0, (unsigned)game->pedal_step);
 
@@ -1279,7 +1297,8 @@ void ss22_input_update(void)
         const int lx = SDL_GameControllerGetAxis(c, SDL_CONTROLLER_AXIS_LEFTX);
         if (lx > PAD_DEADZONE || lx < -PAD_DEADZONE) {
             const double t = pow(((lx < 0 ? -lx : lx) - PAD_DEADZONE) / (32767.0 - PAD_DEADZONE), steer_levels[steer_level].curve);
-            stick_wheel = (unsigned)((int)centre + (lx < 0 ? -1 : 1) * (int)(t * game->wheel_key_span));
+            const int way = lx < 0 ? -1 : 1, span = game->stick_lock ? game->stick_lock(way) : game->wheel_key_span;
+            stick_wheel = (unsigned)((int)centre + way * (int)(t * span));
             stick = true;
         }
         for (int k = 0; k < 2; k++) {                      /* RT gas, LT brake -- or the trigger bound to the pedal, still analogue */

@@ -9,6 +9,7 @@
  * dirtdash.zip is the whole set (the DSP BIOS, c71.bin, is built into the engine: engine/c25/c71_bios.c); the program is its dirtdasha/ sub-folder (World DT2 Ver.A), NOT
  * dirtdashj/ (Japan).
  */
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -104,6 +105,42 @@ static const ss22_action actions[] = {
     { "Shift down",            "shift_down",  SDL_SCANCODE_Q,      SDL_SCANCODE_LALT,     IN_SHIFTDN, 0,                   SS22_PAD(SDL_CONTROLLER_BUTTON_X) | SS22_PAD(SDL_CONTROLLER_BUTTON_LEFTSHOULDER) },
     { "Motion stop",           "motion_stop", SDL_SCANCODE_M,      SDL_SCANCODE_UNKNOWN,  IN_MOTION,  0,                   SS22_PAD(SDL_CONTROLLER_BUTTON_B) },
 };
+/* STEERING HELP (Esc menu > Dirt Dash; `steer_help` in dd_controls.cfg): the game adds steering of its own past two thirds of the lock (0x155C4: each
+ * count more there turns the car two or three times as much, to throw it into a slide). A cabinet's heavy wheel seldom gets there, a stick at its edge
+ * always does. Measured on the city stage from the car's positions, the wheel held 30..40 frames: past a certain lock the car's path bends no further,
+ * only the tail comes out (165 km/h: 22 degrees of turn at 150 counts and at 511, the slide 11 and 31). So a stick or a key goes as far as the lock
+ * that still turns the car more, by speed, and further against a slide (the cabinet's motor pulls the wheel that way). A real wheel is never
+ * touched, nor are the menus: a coin during the demo drive leaves its last speed standing, so it counts only while the car moves on the map. */
+#define LOCK_FULL   0x1FF
+#define LOCK_CATCH  340            /* just short of the game's own extra steering, on every stage */
+static const struct { int kmh, lock; } lock_at[] = { { 60, LOCK_FULL }, { 80, 330 }, { 100, 230 }, { 125, 190 }, { 165, 150 } };
+#define LOCK_N ((int)(sizeof lock_at / sizeof *lock_at))
+static double dd_slide;            /* degrees from where the car goes to where it points, + = turned in to the right (dd_slide_frame) */
+static int dd_still = 99;         /* frames since the car last moved */
+static int dd_steer_help(void);
+static int dd_wram16(uint32_t a) { const uint8_t *m = g_ss22.wram + (a - 0xE00000u); return (int16_t)(m[0] << 8 | m[1]); }
+static void dd_slide_frame(void)   /* once a frame: the car's place on the map is 0xE02014 / 0xE02018 (long), its heading 0xE02024 (65536 a turn) */
+{
+    static int32_t lx, lz;
+    const int32_t x = (int32_t)rr_read(0xE02014u, 4), z = (int32_t)rr_read(0xE02018u, 4);
+    const double dx = (double)x - lx, dz = (double)z - lz, d = dx * dx + dz * dz; lx = x; lz = z;
+    dd_still = d > 0 ? 0 : dd_still + (dd_still < 99);
+    if (d == 0 && dd_still <= 3) return;                                      /* (a frame without a step, now and then) */
+    if (d < 100.0 * 100 || d > 3000.0 * 3000) { dd_slide = 0; return; }          /* (under ~20 km/h; put somewhere else) */
+    dd_slide = remainder(dd_wram16(0xE02024u) * 360.0 / 65536 - atan2(dx, -dz) * 57.29578, 360.0);
+}
+static int dd_stick_lock(int dir)
+{
+    if (!dd_steer_help()) return LOCK_FULL;
+    const int v = dd_still > 3 ? 0 : dd_wram16(0xE01832u) * 100 / 134;                               /* km/h, as the speedometer */
+    int lock = v <= lock_at[0].kmh ? LOCK_FULL : lock_at[LOCK_N - 1].lock;
+    for (int i = 1; i < LOCK_N; i++)
+        if (v > lock_at[i - 1].kmh && v <= lock_at[i].kmh)
+            lock = lock_at[i - 1].lock + (lock_at[i].lock - lock_at[i - 1].lock) * (v - lock_at[i - 1].kmh) / (lock_at[i].kmh - lock_at[i - 1].kmh);
+    const double against = -dd_slide * dir;                                       /* steering against a slide: up to LOCK_CATCH from 20 degrees on */
+    if (against > 5) { const int c = (int)(150 + (LOCK_CATCH - 150) * ((against > 20 ? 20 : against) - 5) / 15); if (c > lock) lock = c; }
+    return lock;
+}
 static const ss22_input_game input = {
     actions, (int)(sizeof actions / sizeof *actions),
     0x001, 0x3FF, 0x1FF, 12,
@@ -116,6 +153,7 @@ static const ss22_input_game input = {
      * bump offset (0xE076AC), + the wheel's speed (0xE00144) x a damping, + a surface kick (0xE076AE); per road, a table row of
      * gains (0x022DB4). Clamped to +-0x200, then /8 with a 4-frame dither (0x022F14) into the motor byte. Terms 0 and 2 centre. */
     .torque = { 0xE00148u, 4, 0x5, 0x200 },
+    .stick_lock = dd_stick_lock,
     .stick_turn = 1,                        /* Stick turn speed: Wheel-like (the cabinet steers with a wheel / handlebar) */
 };
 
@@ -203,6 +241,10 @@ static void autoplay(long n, uint16_t *p, unsigned *wheel, unsigned *gas, unsign
     if (da != -99999 - 1) {
         if (n >= 900) *p = keep;                                         /* no View pulses in the race: the camera stays put (only the --press ones stay) */
         *wheel = (unsigned)(512 + (n < 2100 ? da : db));
+        /* DD_FLICK=<from>:<lock>:<frames>[:<frames>]: a stick pushed over to that lock (999 = its edge, with Steering help) and let go, or then
+         * pushed the other way, at the Wheel-like pace */
+        { static long ff = -1, fl, fh, fc; if (ff < 0) { const char *e = getenv("DD_FLICK"); ff = 0; if (e) sscanf(e, "%ld:%ld:%ld:%ld", &ff, &fl, &fh, &fc); }
+          if (ff) { static long at; long to = n >= ff && n < ff + fh ? fl : n >= ff + fh && n < ff + fh + fc ? -fl : 0; if (to == 999 || to == -999) to = (to < 0 ? -1 : 1) * dd_stick_lock(to < 0 ? -1 : 1); at += to > at + 42 ? 42 : to < at - 42 ? -42 : to - at; *wheel = (unsigned)(512 + at); } }
         *gas = n >= 1300 ? 320u : 0u;
         *brake = 0;
         return;
@@ -232,6 +274,9 @@ static int dd_no_timer(void)
 static void dd_frame(long n)
 {
     (void)n;
+    dd_slide_frame();
+    { static int lg = -1; if (lg < 0) lg = getenv("DD_STEERLOG") != NULL;       /* DD_STEERLOG=1 (tests) */
+      if (lg && n % 10 == 0) fprintf(stderr, "[STEER] f%ld speed word %d still %d slide %.0f lock %d %d\n", n, dd_wram16(0xE01832u), dd_still, dd_slide, dd_stick_lock(-1), dd_stick_lock(1)); }
     static uint16_t last[3]; static int have;
     if (!dd_no_timer()) { have = 0; return; }
     for (int i = 0; i < 3; i++) {
@@ -242,20 +287,29 @@ static void dd_frame(long n)
     }
     have = 1;
 }
-static int  pg_rows(void) { return 1; }
+static int steer_help = -1;
+static int dd_steer_help(void)
+{
+    if (steer_help < 0) { const char *e = getenv("DD_STEERHELP"); steer_help = e ? atoi(e) != 0 : eng_cfg_int("steer_help", 1) != 0; }
+    return steer_help;
+}
+static int  pg_rows(void) { return 2; }
 static void pg_text(int r, char *l, size_t ln, char *v, size_t vn)
 {
-    (void)r; snprintf(l, ln, "Time limit");
+    if (r == 1) { snprintf(l, ln, "Steering help"); snprintf(v, vn, "%s", dd_steer_help() ? "ON (stick and keys)" : "OFF (full lock at any speed)"); return; }
+    snprintf(l, ln, "Time limit");
     snprintf(v, vn, "%s", dd_no_timer() ? "OFF (race with no clock)" : "ON (as the arcade)");
 }
-static void pg_change(int r, int dir) { (void)r; (void)dir; no_timer = !dd_no_timer(); eng_cfg_set_int("no_timer", no_timer); }
+static void pg_change(int r, int dir) { (void)dir; if (r == 1) { steer_help = !dd_steer_help(); eng_cfg_set_int("steer_help", steer_help); return; } no_timer = !dd_no_timer(); eng_cfg_set_int("no_timer", no_timer); }
 static void pg_notes(void (*line)(const char *, ...))
 {
     line("OFF: the TIME counter stops falling, so a race never");
     line("ends on time -- drive a course as long as you like.");
     line("Checkpoints and new stages still set the time.");
+    line("Steering help: at speed a stick turns the wheel only as far");
+    line("as the tyres hold. A real steering wheel is not changed.");
 }
-static const eng_ui_page dd_page = { NULL, 380, 120, 0, pg_rows, NULL, NULL, pg_text, pg_change, pg_notes };
+static const eng_ui_page dd_page = { NULL, 380, 170, 0, pg_rows, NULL, NULL, pg_text, pg_change, pg_notes };
 static const eng_ui_page *dd_menu_page(void) { return &dd_page; }
 
 /* The dust, mud and spray puffs of the 2D sprite layer, by the first tile of each sprite (found by listing every sprite of whole races on all five stages,
