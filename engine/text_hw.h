@@ -36,7 +36,7 @@ int  text_load_regs(text_state *st, const uint8_t *cg, const uint8_t *pal, const
  * gate_mode = 0: transparent where the layer draws nothing, no gamma (the
  *   composed frame is gamma-corrected once at read-back), and alpha left in
  *   the alpha channel for the caller to blend against the real frame. */
-void text_render(const text_state *st, const fog_state *fog,
+long text_render(const text_state *st, const fog_state *fog,
                  uint8_t *rgba, int gate_mode);
 
 #endif /* TEXT_HW_H */

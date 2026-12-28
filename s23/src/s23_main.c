@@ -84,7 +84,7 @@ void s23_on_exit(void)
     fprintf(stderr, "[S23] %llu instructions, %u frames, %llu interrupts, %u traps, %u FP exceptions (FCSR %08X); replay: %lu device reads replayed, %lu not in the recording\n",
             (unsigned long long)ins_total, rr_frame, (unsigned long long)rr_n_irq, rr_n_traps, rr_n_fpe, (unsigned)RG4(0x1210), s23_env_hits, s23_env_miss);
 }
-void s23_on_trap(void) { if (getenv("S23_STOP_ON_TRAP")) { s23_on_exit(); exit(3); } }
+void s23_on_trap(void) { static int on = -1; if (on < 0) on = getenv("S23_STOP_ON_TRAP") != NULL; if (on) { s23_on_exit(); exit(3); } }   /* asked once: 500 GP comes here 1.6 million times in six frames */
 
 /* a frame is complete (the start of vertical blank): S23_SHOT=path:frame writes the text layer as a PPM there */
 void s23_text_render(uint32_t *rgba);

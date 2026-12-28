@@ -370,40 +370,55 @@ static bool build_text(int text_palbase, bool shadow_enabled, bool *any_shadow)
     for (int k = 0; k < 3; k++) for (int c = 0; c < 3; c++) mix[k][c] = mixer_b(0x08 + k * 3 + c);
     bool any = false; *any_shadow = false; shd_grey = true;
     static uint8_t occ[NW * NH];                       /* where either layer draws: the widescreen HUD's pieces are found in it */
+    /* the same inputs as last time (most frames): both layers stand as they are */
+    static uint64_t was; static bool was_any, was_shadow, was_grey, have;
+    uint64_t h = 14695981039346656037ULL;
+    #define MIX(p, n) do { const uint8_t *b_ = (const uint8_t *)(p); for (size_t i_ = 0; i_ + 8 <= (size_t)(n); i_ += 8) { uint64_t w_; memcpy(&w_, b_ + i_, 8); h = (h ^ w_) * 1099511628211ULL; h ^= h >> 32; } } while (0)
+    uint8_t pen[256][4];                               /* the 256 pens of the layer */
+    for (int i = 0; i < 256; i++) { pen_rgb(text_palbase + i, pen[i]); pen[i][3] = 255; }
+    const uint32_t key[8] = { (uint32_t)sx, (uint32_t)sy, shadow_enabled, 0, 0, 0, 0, 0 };
+    uint8_t m16[16] = { 0 }; memcpy(m16, mix, sizeof mix);
+    MIX(key, sizeof key); MIX(m16, sizeof m16); MIX(pen, sizeof pen); MIX(g_rr.text, sizeof g_rr.text); MIX(g_rr.cgram, sizeof g_rr.cgram);
+    #undef MIX
+    if (have && h == was) {
+        *any_shadow = was_shadow; shd_grey = was_grey;
+        if (g_eng_hud_e) eng_hud_text_scan(occ);
+        return was_any;
+    }
     memset(occ, 0, sizeof occ);
     memset(shd_rgba, 0xff, sizeof shd_rgba);
+    memset(txt_rgba, 0, sizeof txt_rgba);
     for (int y = 0; y < NH; y++) {
         const int ty = (y + sy) & 0x3ff, trow = ty >> 4, cy = ty & 15;
-        uint8_t *d = txt_rgba + (size_t)y * NW * 4, *sd = shd_rgba + (size_t)y * NW * 4;
-        for (int x = 0; x < NW; x++, d += 4, sd += 4) {
-            d[3] = 0;
-            const int tx = (x + sx) & 0x3ff;
-            const int ti = (trow * 64 + (tx >> 4)) * 2;
+        for (int x0 = -(sx & 15); x0 < NW; x0 += 16) { /* a tile at a time */
+            const int ti = (trow * 64 + (((x0 + sx) & 0x3ff) >> 4)) * 2;
             const uint16_t w = (uint16_t)(g_rr.text[ti] << 8 | g_rr.text[ti + 1]);
-            const int code = w & 0x3ff;
-            int cx = tx & 15;
-            if (w & 0x400) cx = 15 - cx;
-            const int ccy = (w & 0x800) ? 15 - cy : cy;
-            const uint32_t off = (uint32_t)code * 128 + (uint32_t)ccy * 8 + (uint32_t)(cx >> 1);
-            const uint8_t byte = off < 0x1e000 ? g_rr.cgram[off] : g_rr.text[off - 0x1e000];
-            const int pix = (cx & 1) ? (byte & 0xf) : (byte >> 4);
-            if (pix == 0xf) continue;
-            const uint8_t p8 = (uint8_t)((w >> 12) << 4 | pix);
-            if (shadow_enabled && p8 >= 0xfc && p8 <= 0xfe) {
-                const uint8_t *m = mix[p8 - 0xfc];
-                sd[0] = m[0]; sd[1] = m[1]; sd[2] = m[2];
-                sd[3] = m[0];                          /* our fork: a grey shadow's multiplier, for the prioverchar-aware pass */
-                if (m[0] != m[1] || m[0] != m[2]) shd_grey = false;
-                *any_shadow = true;
+            const uint32_t off = (uint32_t)(w & 0x3ff) * 128 + (uint32_t)((w & 0x800) ? 15 - cy : cy) * 8;
+            const uint8_t *src = off < 0x1e000 ? g_rr.cgram + off : g_rr.text + (off - 0x1e000);
+            uint64_t blank; memcpy(&blank, src, 8);
+            if (blank == ~0ULL) continue;              /* a clear row of the tile */
+            for (int i = 0; i < 16; i++) {
+                const int x = x0 + i, cx = (w & 0x400) ? 15 - i : i;
+                if (x < 0 || x >= NW) continue;
+                const uint8_t byte = src[cx >> 1];
+                const int pix = (cx & 1) ? (byte & 0xf) : (byte >> 4);
+                if (pix == 0xf) continue;
+                const uint8_t p8 = (uint8_t)((w >> 12) << 4 | pix);
                 occ[(size_t)y * NW + x] = 1;
-                continue;
+                if (shadow_enabled && p8 >= 0xfc && p8 <= 0xfe) {
+                    const uint8_t *m = mix[p8 - 0xfc]; uint8_t *sd = shd_rgba + ((size_t)y * NW + x) * 4;
+                    sd[0] = m[0]; sd[1] = m[1]; sd[2] = m[2];
+                    sd[3] = m[0];                      /* our fork: a grey shadow's multiplier, for the prioverchar-aware pass */
+                    if (m[0] != m[1] || m[0] != m[2]) shd_grey = false;
+                    *any_shadow = true;
+                    continue;
+                }
+                memcpy(txt_rgba + ((size_t)y * NW + x) * 4, pen[p8], 4);
+                any = true;
             }
-            pen_rgb(text_palbase + p8, d);
-            d[3] = 255;
-            occ[(size_t)y * NW + x] = 1;
-            any = true;
         }
     }
+    was = h; have = true; was_any = any; was_shadow = *any_shadow; was_grey = shd_grey;
     if (g_eng_hud_e) eng_hud_text_scan(occ);
     return any;
 }
@@ -412,9 +427,15 @@ static bool build_text(int text_palbase, bool shadow_enabled, bool *any_shadow)
 static void upload(GLuint *tex, const uint8_t *px, int w, int h, uint8_t **last)
 {
     const size_t n = (size_t)w * h * 4;
-    if (*tex && *last && !memcmp(*last, px, n)) return;
+    int y0 = 0, y1 = h;                                /* the rows that changed: a running clock is a few lines of the 480 */
+    if (*tex && *last) {
+        const size_t r = (size_t)w * 4;
+        while (y0 < h && !memcmp(*last + (size_t)y0 * r, px + (size_t)y0 * r, r)) y0++;
+        if (y0 == h) return;
+        while (!memcmp(*last + (size_t)(y1 - 1) * r, px + (size_t)(y1 - 1) * r, r)) y1--;
+    }
     if (!*last) *last = malloc(n);
-    if (*last) memcpy(*last, px, n);
+    if (*last) memcpy(*last + (size_t)y0 * w * 4, px + (size_t)y0 * w * 4, (size_t)(y1 - y0) * w * 4);
     if (!*tex) {
         glGenTextures(1, tex);
         glBindTexture(GL_TEXTURE_2D, *tex);
@@ -425,7 +446,7 @@ static void upload(GLuint *tex, const uint8_t *px, int w, int h, uint8_t **last)
         glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, px);
     } else {
         glBindTexture(GL_TEXTURE_2D, *tex);
-        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, px);
+        glTexSubImage2D(GL_TEXTURE_2D, 0, 0, y0, w, y1 - y0, GL_RGBA, GL_UNSIGNED_BYTE, px + (size_t)y0 * w * 4);
     }
 }
 

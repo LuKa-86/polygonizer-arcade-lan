@@ -85,11 +85,11 @@ int text_load_frame_into(text_state *st, const char *dir, int frame,
     return 1;
 }
 
-void text_render(const text_state *st, const fog_state *fog,
+long text_render(const text_state *st, const fog_state *fog,
                  uint8_t *rgba, int gate_mode)
 {
     memset(rgba, 0, (size_t)TW * TH * 4);
-    if (!st || !st->valid) return;
+    if (!st || !st->valid) return 0;
 
     const uint8_t *cg = st->cgram;
     const uint8_t *textram = cg + 0x1E000;
@@ -110,6 +110,57 @@ void text_render(const text_state *st, const fog_state *fog,
         for (long i = 0; i < (long)TW * TH; i++) {
             rgba[i*4] = b0; rgba[i*4+1] = b1; rgba[i*4+2] = b2; rgba[i*4+3] = 255;
         }
+    }
+
+    if (!gate_mode) {                      /* the games: a pixel's colour depends only on its tile's palette and its pen, so 256 colours are made once
+                                            * and the layer goes tile by tile, a row of clear pixels skipped whole (the loop below, for the gate) */
+        uint8_t lut[256][4]; uint8_t drawn[256];                          /* drawn: 0 = nothing, 1 = a pixel, 2 = one that is not see-through altogether */
+        for (int k = 0; k < 256; k++) {
+            drawn[k] = 0;
+            if ((k & 15) == 15) continue;                                 /* transparent pen */
+            int pen = (palbase | k) & 0x7FFF, p8 = pen & 0xFF, dark = -1;
+            if (g_spot_on) {
+                const int sp = g_spotram[((k << 2) | ((palbase >> 8) & 3)) & 0x3FF] & 0xFF;
+                if (sp < 0x80) { pen = (palbase | sp) & 0x7FFF; p8 = sp; }
+                else { dark = (fog->spot_factor * (sp & 0x7F)) >> 7; p8 = sp; }
+            }
+            if (!dark) continue;
+            int r = 0, g = 0, b = 0, a = 255;
+            if (dark > 0) a = dark > 255 ? 255 : dark;
+            else {
+                r = pal[pen]; g = pal[pen + 0x8000]; b = pal[pen + 0x10000];
+                if (fade_en) {
+                    r = (r * (0xFF - fade_f) + fog->screen_fade[0] * fade_f) / 0xFF;
+                    g = (g * (0xFF - fade_f) + fog->screen_fade[1] * fade_f) / 0xFF;
+                    b = (b * (0xFF - fade_f) + fog->screen_fade[2] * fade_f) / 0xFF;
+                }
+                if (alpha_f && ((p8 & 0xF) == (fog->text_alpha_mask & 0xF) || (fog->text_alpha_lo <= p8 && p8 <= fog->text_alpha_hi))) a = 0xFF - alpha_f;
+            }
+            lut[k][0] = (uint8_t)r; lut[k][1] = (uint8_t)g; lut[k][2] = (uint8_t)b; lut[k][3] = (uint8_t)a;
+            drawn[k] = lut[k][3] ? 2 : 1;
+        }
+        long px = 0;
+        static const uint8_t clear[8] = { 255, 255, 255, 255, 255, 255, 255, 255 };
+        for (int y = 0; y < TH; y++) {
+            if (g_rowscroll) sx = (g_rowscroll[y < 4 ? 0 : y - 4] - 0x35C) & 0x3FF;
+            const int ty = (y + sy) & 0x3FF, trow = ty >> 4, cy = ty & 15;
+            for (int x = 0; x < TW; ) {
+                const int tx = (x + sx) & 0x3FF, c0 = tx & 15, n = 16 - c0 < TW - x ? 16 - c0 : TW - x, ti = (trow * 64 + (tx >> 4)) * 2;
+                const int d = (textram[ti] << 8) | textram[ti + 1];
+                const uint8_t *rb = cg + (d & 0x3FF) * 128 + ((d & 0x800) ? 15 - cy : cy) * 8;
+                if (memcmp(rb, clear, 8)) {
+                    uint8_t *o = rgba + ((long)y * TW + x) * 4;
+                    const int hi = (d >> 12) << 4;
+                    for (int i = 0; i < n; i++, o += 4) {
+                        const int cx = (d & 0x400) ? 15 - (c0 + i) : c0 + i;
+                        const int k = hi | ((cx & 1) ? (rb[cx >> 1] & 0xF) : (rb[cx >> 1] >> 4));
+                        if (drawn[k]) { memcpy(o, lut[k], 4); px += drawn[k] >> 1; }
+                    }
+                }
+                x += n;
+            }
+        }
+        return px;
     }
 
     for (int y = 0; y < TH; y++) {
@@ -181,6 +232,7 @@ void text_render(const text_state *st, const fog_state *fog,
             rgba[o+2] = (uint8_t)b; rgba[o+3] = (uint8_t)out_a;
         }
     }
+    return (long)TW * TH;
 }
 
 /* Point a text_state at the board's RAM: `cg` is the 0x20000-byte CGRAM with the 0x2000-byte text RAM as its tail (the

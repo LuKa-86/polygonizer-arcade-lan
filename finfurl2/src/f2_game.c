@@ -243,8 +243,11 @@ static void f2_detail(void)
         if (v != want && (v == t[i].orig || v == 0x800123B4u)) be_wr(p, 4, want); }
 }
 void f2_graph_sample(void); int f2_graph_on(void); void f2_graph_set(int on); void f2_graph_init(void);   /* src/f2_graph.c */
+/* the GMEN board runs at least once a frame. Alone it only ran when the main program touched it, so after a loading pause it had 24 frames
+ * to make up in one go: a stutter of 100 ms. Linked, the link already runs it every slice, in its own order */
 static void f2_vblank(void)
 {
+    int f2_link_nodes(void); if (!f2_link_nodes()) f2_gmen_run(s23_cycles_now());
     f2_detail(); f2_graph_sample();
     static int was; const int now = (s23_inputs & F2_IN_GRAPH) != 0; if (now && !was) f2_graph_set(!f2_graph_on()); was = now;
 }

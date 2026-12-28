@@ -563,7 +563,11 @@ static void gw_list_hook(void *lv)
 }
 
 extern const s23_link_ops gw_link_ops;
+/* the GMEN board runs at least once a frame. Alone it only ran when the main program touched it, so after a loading pause it had 24 frames
+ * to make up in one go: a stutter of 100 ms. Linked, the link already runs it every slice, in its own order */
+static void gw_vblank(void) { int gw_link_nodes(void); if (!gw_link_nodes()) gw_gmen_run(s23_cycles_now()); }
 const s23_game_t s23_game = {
+    .vblank_inputs = gw_vblank,
     .normal_signed = 1,                           /* the light on rounded surfaces (s23_game.h) */
     .gun_x0 = 0, .gun_xw = 0x3FF, .gun_y0 = 0, .gun_yh = 0x3FF,   /* the aim drives the gun's turn (above) */
     .title = "Gunmen Wars", .tag = "gunwars", .window_title = "Gunmen Wars", .mame_set = GW_SETNAME,

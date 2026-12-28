@@ -168,6 +168,7 @@ static void gun_flash_filter(void)
     if (!gun_flash && run && run <= 2) g_fog.screen_fade_factor = 0;
 }
 
+
 void ss22_prepare(const ss22_regs *r)
 {
     if (!frames) {
@@ -464,6 +465,14 @@ static uint8_t *shd_buf, *only_buf;                 /* the shade (holes filled),
 static GLuint   shd_tex;
 static bool     shade_split;                        /* this layer holds a full-screen shade and the HUD may move */
 
+/* a drawn text pixel (occ) within 3 of x, y */
+static bool near_hud(const uint8_t *occ, int x, int y)
+{
+    const int x0 = x < 3 ? 0 : x - 3, x1 = x + 3 >= SPR_W ? SPR_W - 1 : x + 3, y0 = y < 3 ? 0 : y - 3, y1 = y + 3 >= SPR_H ? SPR_H - 1 : y + 3;
+    for (int j = y0; j <= y1; j++) for (int i = x0; i <= x1; i++) if (occ[j * SPR_W + i]) return true;
+    return false;
+}
+
 static void text_hud_scan(const uint8_t *rgba)
 {
     static uint8_t occ[SPR_W * SPR_H];
@@ -489,21 +498,6 @@ static void text_hud_scan(const uint8_t *rgba)
      * y 96..97, every jungle frame with the HUD moved), and only if the HUD run lies INSIDE the shade -- walking out along the row on both sides, past the
      * HUD's pixels and its 1-2 px drop shadow (translucent black too: copied, it drew a dark line), both reach clean shade, not a transparent pixel --
      * the nearer of the two. A shade that covers only part of the screen (the right-edge gradient at a race start) stays as it was beside the HUD. */
-    static uint8_t near_hud[SPR_W * SPR_H], tmp[SPR_W * SPR_H];
-    for (long i = 0; i < (long)SPR_W * SPR_H; i++) { const uint8_t *q = rgba + i * 4; tmp[i] = q[3] && !is_shade(q); }
-    for (int y = 0; y < SPR_H; y++)                      /* dilate by 3: along the row, then along the column */
-        for (int x = 0; x < SPR_W; x++) {
-            uint8_t v = 0;
-            for (int k = x - 3; k <= x + 3 && !v; k++) if (k >= 0 && k < SPR_W) v = tmp[y * SPR_W + k];
-            near_hud[y * SPR_W + x] = v;
-        }
-    memcpy(tmp, near_hud, sizeof tmp);
-    for (int y = 0; y < SPR_H; y++)
-        for (int x = 0; x < SPR_W; x++) {
-            uint8_t v = 0;
-            for (int k = y - 3; k <= y + 3 && !v; k++) if (k >= 0 && k < SPR_H) v = tmp[k * SPR_W + x];
-            near_hud[y * SPR_W + x] = v;
-        }
     for (int y = 0; y < SPR_H; y++) {
         const uint8_t *row = rgba + (size_t)y * SPR_W * 4;
         uint8_t *sr = shd_buf + (size_t)y * SPR_W * 4;
@@ -522,7 +516,7 @@ static void text_hud_scan(const uint8_t *rgba)
                 const int step = side ? 1 : -1;
                 int xx = x + step;
                 while (xx >= 0 && xx < SPR_W && row[(size_t)xx * 4 + 3] && !is_shade(row + (size_t)xx * 4)) xx += step;      /* across the HUD */
-                while (xx >= 0 && xx < SPR_W && is_shade(row + (size_t)xx * 4) && near_hud[y * SPR_W + xx]) xx += step;      /* and its drop shadow */
+                while (xx >= 0 && xx < SPR_W && is_shade(row + (size_t)xx * 4) && near_hud(occ, xx, y)) xx += step;      /* and its drop shadow */
                 if (xx >= 0 && xx < SPR_W && is_shade(row + (size_t)xx * 4)) src[side] = xx;                                 /* clean shade, or none */
             }
             if (src[0] >= 0 && src[1] >= 0) {
@@ -590,7 +584,10 @@ static void draw_text(void)
     if (!txt_buf && !(txt_buf = malloc((size_t)SPR_W * SPR_H * 4))) return;
     static uint64_t last_hash; static bool have_last, txt_dirty, tex_masked; static long last_px;
     uint64_t h = 1469598103934665603ULL;
-#define MIX(p, n) do { const uint8_t *_b = (const uint8_t *)(p); for (size_t _i = 0; _i < (size_t)(n); _i++) { h ^= _b[_i]; h *= 1099511628211ULL; } } while (0)
+    /* eight bytes at a time (it runs over 230 KB a frame); the shift carries a word's top bits down, or two words that differ only there would cancel */
+#define MIX(p, n) do { const uint8_t *_b = (const uint8_t *)(p); size_t _i = 0; const size_t _n = (size_t)(n); \
+        for (; _i + 8 <= _n; _i += 8) { uint64_t _w; memcpy(&_w, _b + _i, 8); h = (h ^ _w) * 1099511628211ULL; h ^= h >> 32; } \
+        for (; _i < _n; _i++) { h ^= _b[_i]; h *= 1099511628211ULL; } } while (0)
     MIX(tst.cgram, 0x20000); MIX(tst.pal, 0x18000); MIX(tst.attr, sizeof tst.attr);
     if (g_text_rowscroll) MIX(g_text_rowscroll, 480 * sizeof *g_text_rowscroll);
     MIX(g_fog.poly_fade, sizeof g_fog.poly_fade); MIX(g_fog.gamma, sizeof g_fog.gamma);
@@ -602,16 +599,20 @@ static void draw_text(void)
       if (fade_en) { MIX(g_fog.screen_fade, 3); MIX(&g_fog.screen_fade_factor, 1); } }
 #undef MIX
     long px;
+    /* the two scans serve the wide picture only (a HUD that moves out, a shade that reaches the sides): 5 ms a frame of a changing HUD, so not for 4:3 */
+    static bool hud_scanned, shade_scanned;
     if (have_last && h == last_hash) px = last_px;
     else {
-        text_render(&tst, &g_fog, txt_buf, 0);
-        px = 0;
-        for (long i = 0; i < (long)SPR_W * SPR_H; i++) if (txt_buf[i * 4 + 3]) px++;
+        px = text_render(&tst, &g_fog, txt_buf, 0);
         last_hash = h; have_last = true; last_px = px; txt_dirty = true;
+        hud_scanned = shade_scanned = false;
+    }
+    if (!hud_scanned && (g_eng_hud_e || !(hud_cfg && hud_cfg->marks))) {
         if (hud_cfg && hud_cfg->marks) text_hud_scan(txt_buf);                 /* the layer's pieces (the text; a shade apart), for widescreen */
         else shade_split = false;
-        text_shade_scan(txt_buf);                                              /* a full-screen shade in the layer, for widescreen */
+        hud_scanned = true; txt_dirty = true;
     }
+    if (!shade_scanned && g_scene_x0 < -0.5f) { text_shade_scan(txt_buf); shade_scanned = true; }   /* a full-screen shade in the layer, for widescreen */
     { static int want = -1;                              /* ENG_TXTEDGE=<n>: the text layer's outermost pixel columns of update n (what a full-screen shade looks like) */
       if (want < 0) { const char *e = getenv("ENG_TXTEDGE"); want = e ? atoi(e) : 0; }
       if (want && frames == want) {
