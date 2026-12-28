@@ -552,8 +552,8 @@ of `gunwars.cfg`); the game's **Network** page in its Esc menu edits them. The l
 <details>
 <summary><b>Show the version history</b></summary>
 
-- **0.20.0** (December 2026): race your own ghost car in five racing games, start Time Crisis 1 and 2 at a later stage, Gunmen Wars
-  in English, steering help in Dirt Dash. MAME sets that keep some files in a second zip are accepted. Smoother play in the Super
+- **0.20.0** (December 2026): race your own ghost car in five racing games, start Time Crisis 1 and 2 at any stage and area, Gunmen Wars
+  in English, steering help in Dirt Dash. File > Restart in every game. MAME sets that keep some files in a second zip are accepted. Smoother play in the Super
   System 22 games, Rave Racer and 500 GP.
 - **0.19.0** (December 2026): black screens and very low frame rates in full screen fixed (Windows). Light guns reach the whole
   widescreen picture. Photo mode, side artwork, cabinet lights, a no-time-limit practice setting, one volume for every game, 5.1 sound,
@@ -722,7 +722,7 @@ of Bandai Namco Entertainment Inc. You need your own legally obtained copy of ea
 - **[PantaRei1983](https://github.com/PantaRei1983)** for namco2x-decompile-custom,
   merged into Polygonizer: the ports of Ridge Racer, Panic Park, Downhill Bikers and 500 GP, the 3D texture filters
   and 2D effect smoothing, and a run of game fixes (Prop Cycle's attract mode and replays among them).
-- **Claude** (Anthropic's AI, through Claude Code) wrote the fork's changes, the new ports and the launcher.
+- **[Claude](https://github.com/claude)** (Anthropic's AI, through [Claude Code](https://claude.com/claude-code)) wrote the fork's changes, the new ports and the launcher.
 - [MAME](https://www.mamedev.org) served as the reference for how the boards behave, and [Ghidra](https://ghidra-sre.org)
   made the analysis of the games' programs possible.
 - Namco, for the games and the cabinets.
