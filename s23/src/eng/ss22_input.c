@@ -372,11 +372,13 @@ static bool ffb_device(void)
 static bool steers(void);
 static bool spring(void) { return game && !game->wheel_motor && !game->light_gun && steers(); }
 
+static double pad_force;                                         /* what a pad feels instead of the wheel */
+static bool pad_crash_only;                                      /* Controls > Pad rumble (a game with ->motor) */
 static void ffb_apply(void)
 {
     if (!game->wheel_motor) return;
     if (ffb_device()) eng_ffb_force_f(force, ffb_strength, joy_steer.invert != ffb_invert);
-    else eng_ffb_pad(force, ffb_strength);                                   /* no FFB wheel: the pads rumble with it */
+    else eng_ffb_pad(game->motor ? pad_force : force, ffb_strength);                                   /* no FFB wheel: the pads rumble with it */
 }
 
 void ss22_input_motor(uint8_t b)
@@ -389,6 +391,16 @@ void ss22_input_motor(uint8_t b)
         if (t < -game->torque.limit) t = -game->torque.limit;
         force = t / game->torque.limit;
     } else force = eng_ffb_decode(b) / 63.0;
+    ffb_apply();
+}
+
+void ss22_input_motor_parts(double centre, double road, double kick)
+{
+    if (!game || !game->wheel_motor) return;
+    force = (centre * ffb_centre + road * ffb_road) / 100.0 + kick;
+    if (force > 1) force = 1;
+    if (force < -1) force = -1;
+    pad_force = pad_crash_only ? kick : road * ffb_road / 300.0 + kick;
     ffb_apply();
 }
 
@@ -503,7 +515,7 @@ static void axis_label(int kind, char *v, size_t vn)
 }
 
 static int nsw(void) { return (game->test_bit ? 1 : 0) + (game->service_bit ? 1 : 0); }
-static int nffb(void) { return game->wheel_motor ? (game->torque.addr ? 4 : 2) : spring() ? 2 : 0; }   /* Force feedback, FFB direction[, FFB centering, FFB road effects] */
+static int nffb(void) { return game->wheel_motor ? (game->motor ? 5 : game->torque.addr ? 4 : 2) : spring() ? 2 : 0; }   /* Force feedback, FFB direction[, FFB centering, FFB road effects[, Pad rumble]] */
 static int gun_flash_on = 0;                                     /* light-gun games: draw the shot flash (gun_flash in the cfg; ss22_gl.c hides it when 0) */
 static int aim_speed = 150;                                      /* the stick / D-pad / arrow-key crosshair speed, percent (aim_speed in the cfg; was 100, a bit slow) */
 static int aim_dz = 12;                                          /* the sticks' deadzone for aiming, % of full deflection (aim_deadzone in the cfg, as
@@ -580,6 +592,7 @@ static void pg_text_raw(int r, char *l, size_t ln, char *v, size_t vn)
     if (r == 1 && nffb()) { snprintf(l, ln, "FFB direction"); snprintf(v, vn, "%s", ffb_invert ? "reversed" : "normal"); return; }
     if (r == 2 && nffb() > 2) { snprintf(l, ln, "FFB centering"); snprintf(v, vn, "%d%%", ffb_centre); return; }
     if (r == 3 && nffb() > 2) { snprintf(l, ln, "FFB road effects"); snprintf(v, vn, "%d%%", ffb_road); return; }
+    if (r == 4 && nffb() > 4) { snprintf(l, ln, "Pad rumble"); snprintf(v, vn, "%s", pad_crash_only ? "Crashes only" : "Everything"); return; }
     r -= nffb();
     if (r == 0 && ngun()) { snprintf(l, ln, "Gun shot flash"); if (gun_flash_on == 100) snprintf(v, vn, "100%% (as the arcade)"); else if (gun_flash_on) snprintf(v, vn, "%d%%", gun_flash_on); else snprintf(v, vn, "OFF (no white flash)"); return; }
     if (r == 1 && ngun()) { snprintf(l, ln, "Gun border"); if (g_eng_disp.gun_border) snprintf(v, vn, "%d%%", g_eng_disp.gun_border); else snprintf(v, vn, "OFF"); return; }
@@ -646,6 +659,7 @@ static void pg_change_raw(int r, int dir)
         return;
     }
     if (r == 1 && nffb()) { ffb_invert = !ffb_invert; eng_cfg_set_int("ffb_invert", ffb_invert); return; }
+    if (r == 4 && nffb() > 4) { pad_crash_only = !pad_crash_only; eng_cfg_set_int("pad_rumble", pad_crash_only); return; }
     if ((r == 2 || r == 3) && nffb() > 2) {                      /* 0-200 %: Left/Right 10% steps, Enter cycles */
         int *g = r == 2 ? &ffb_centre : &ffb_road;
         *g = dir ? *g + 10 * dir : (*g + 10) % 210;
@@ -741,6 +755,7 @@ void ss22_input_init(const ss22_input_game *g)
         ffb_invert = eng_cfg_int("ffb_invert", 0) != 0;
         ffb_centre = eng_cfg_int("ffb_centering", 100);
         ffb_road = eng_cfg_int("ffb_road", 100);
+        pad_crash_only = eng_cfg_int("pad_rumble", 0) != 0;
         if (ffb_centre < 0) ffb_centre = 0;
         if (ffb_centre > 200) ffb_centre = 200;
         if (ffb_road < 0) ffb_road = 0;
@@ -1172,6 +1187,7 @@ void ss22_input_update(void)
     if (game->service_bit && service_frames > 0) { p |= game->service_bit; service_frames--; }
     spring_frame();
     game->send(p, wheel, pedal[0], pedal[1]);
+    if (game->motor) game->motor();
 }
 
 void ss22_input_neutral(void)
@@ -1180,6 +1196,6 @@ void ss22_input_neutral(void)
     const unsigned centre = (unsigned)((game->wheel_min + game->wheel_max) / 2);
     wheel = centre; pedal[0] = pedal[1] = 0; g_ss22_axis_y = centre;
     if (spring() && ffb_strength && ffb_device()) eng_ffb_force_f(0.0, ffb_strength, false);
-    force = 0; ffb_apply();                                  /* the next byte from the game restores the force */
+    force = pad_force = 0; ffb_apply();                                  /* the next byte from the game restores the force */
     game->send(game->test_bit && test_latch ? game->test_bit : 0, wheel, pedal[0], pedal[1]);
 }

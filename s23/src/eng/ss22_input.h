@@ -57,6 +57,7 @@ typedef struct {
     bool pad_axis_buttons;                   /* a pad button on an axis action works (500 GP's A = throttle) -- off by default: Angler
                                               * King's Reel row has a pad button that must not drive the reel */
     int stick_turn;                          /* Controls > Stick turn speed's default: 0 Quick, 1 Wheel-like (a wheel or handlebar cabinet) */
+    void (*motor)(void);                     /* with wheel_motor: called once a running game frame, after `send`; it calls ss22_input_motor_parts (Race On!) */
 } ss22_input_game;
 extern unsigned g_ss22_axis_y;
 
@@ -69,6 +70,8 @@ void ss22_input_neutral(void);                          /* release everything (t
  * higher A-D side), bits 2-7 = 63 - the strength with the bit order reversed; 0xFF = no force. The 68K sends one a frame, its
  * steering torque (work RAM 0xE00148) / 8, clamped to 62 -- what the FFB plugin reads out of MAME, here from the real link. */
 void ss22_input_motor(uint8_t b);
+void ss22_input_motor_parts(double centre, double road, double kick);   /* the same in three parts, positive = toward the wheel's lower side: the spring, the
+                                                     * road, a crash. The Controls page sets the first two; a pad feels the road at a third, so a crash stands out */
 void ss22_input_motor_force(double f);              /* the motor's force from the board directly, -1..1 (Motocross Go!'s AMC) */
 /* the crosshair: where the gun is aimed in the 4:3 game picture, 0..1 each way; false = off-screen (nothing to draw) */
 bool ss22_input_aim(float *nx, float *ny);

@@ -66,6 +66,11 @@ static void be_wr(uint8_t *p, int n, uint32_t v) { for (int i = n - 1; i >= 0; i
  * good), "C01" / "C06", "H.."; a reply of E00 to each command passes the self-test. $RO_STRLOG=1 logs the traffic. */
 static uint8_t str_rx[64]; static int str_rn, str_rp;          /* the board's replies waiting for the game */
 static uint8_t str_cmd[64]; static int str_cn;                 /* the command being received */
+/* The command, one a frame (built by main 0x80018BA8, sent by 0x80018AAC): FF FF, the wheel's centre (low byte, then high: 0x200), the spring's strength 0-7F, 0,
+ * friction 0-7F, 0, a push -7F..7F, 0. FF FF FF 01 = the start-up one. In a race (main 0x8002BBC0) the spring grows with the cornering, the push is
+ * the road (by its surface and the speed) and a crash swings the centre and the push for 10 frames. A positive push is toward the wheel's
+ * LOWER side: in a crash it goes with the centre (recorded 2026-12-29) */
+static uint8_t str_force[10]; static uint32_t str_force_at;
 static uint16_t str_ctl;                                       /* the control register */
 static void str_irq(void) { s23_irq_set(S23_SRC_RS232, ((str_ctl & 0x10) && str_rp < str_rn) || (str_ctl & 0x20)); }
 static void str_reply(const char *s) { while (*s && str_rn < (int)sizeof str_rx) str_rx[str_rn++] = (uint8_t)*s++; }
@@ -73,6 +78,7 @@ static void str_byte(uint8_t b)
 {
     static int lg = -1; if (lg < 0) lg = getenv("RO_STRLOG") != NULL;
     if (str_cn < (int)sizeof str_cmd) str_cmd[str_cn++] = b;
+    if (str_cn == 10 && str_cmd[0] == 0xFF && str_cmd[1] == 0xFF && str_cmd[2] != 0xFF) { extern uint32_t rr_frame; memcpy(str_force, str_cmd, 10); str_force_at = rr_frame; }
     if (lg) { extern uint32_t rr_frame; fprintf(stderr, "[STR] f%u game sends %02X '%c'\n", rr_frame, b, b >= 32 && b < 127 ? b : '.'); }
 }
 static int str_read(uint32_t p, int size, uint32_t *v)
@@ -205,7 +211,23 @@ static void ro_send_inputs(uint16_t pressed, unsigned w, unsigned p1, unsigned p
     wheel = w; gas = p1; brake = p2;
     if (!scripted) s23_inputs = pressed;
 }
+/* ponytail: the spring gives its full strength at a quarter of the wheel's travel (128) -- the real board's slope is not known; Controls > FFB centering tunes it.
+ * The friction is left to the wheel itself */
+static void ro_motor(void)
+{
+    extern uint32_t rr_frame; double spring = 0, push = 0; bool crash = false;
+    if (str_force_at && rr_frame - str_force_at <= 3) {                /* (nothing sent for a while: no force) */
+        const int c = str_force[3] << 8 | str_force[2]; double off = ((int)ro_analog(0) - c) / 128.0;
+        if (off > 1) off = 1;
+        if (off < -1) off = -1;
+        spring = off * str_force[4] / 127.0; push = (int8_t)str_force[8] / 127.0; crash = c != 0x200;
+    }
+    static int lg = -1; if (lg < 0) lg = getenv("RO_FFBLOG") != NULL;
+    if (lg && str_force_at) fprintf(stderr, "[ROFFB] f%u spring %+.2f push %+.2f%s\n", rr_frame, spring, push, crash ? " CRASH" : "");
+    ss22_input_motor_parts(spring, crash ? 0 : push, crash ? push : 0);
+}
 static const ss22_input_game ro_input = {
+    .wheel_motor = true, .motor = ro_motor,
     .actions = ro_actions, .n = (int)(sizeof ro_actions / sizeof *ro_actions),
     .wheel_min = 0x001, .wheel_max = 0x3FF, .wheel_key_span = 0x1FF, .wheel_step = 12,
     .pedal_max = { 0x3FF, 0x3FF }, .pedal_step = 24,
