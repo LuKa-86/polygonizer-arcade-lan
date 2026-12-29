@@ -236,9 +236,13 @@ void eng_crash_kick(int frames)                               /* once a game fra
 void eng_crash_signals(bool racing, int speed, int wall, int car, bool fly)
 {
     static int was_wall, was_car, air, was_speed; int k = 0;
+    if (air && air < 300) racing = true;                          /* a jump begun in a race ends in it: in the air, steering straight, the motor has no force to give,
+                                                                   * which reads as "no race" (Dirt Dash) -- the jump was forgotten and its landing never felt */
     if (racing && ((wall && !was_wall) || was_speed - speed >= 9)) k = 12;
     else if (racing && car && !was_car) k = 9;
-    else if (racing && !fly && air >= 6) k = air >= 30 ? 12 : 8;
+    else if (racing && !fly && air >= 6) k = air >= 48 ? 28 : 16 + air / 4;   /* a landing: 0.3 to 0.5 s, by the time in the air (8 frames were over before a pad's
+                                                                          * motor was up to speed: "it doesn't register jumps") */
+    else if (racing && fly && air == 5) k = 6;                            /* the take-off, once it is a jump and not a bump */
     eng_crash_kick(k);
     air = racing && fly ? air + 1 : 0; was_wall = wall; was_car = car; was_speed = speed;
 }
@@ -251,7 +255,7 @@ void eng_crash_frame(bool racing, int speed, int height)
     else if (racing && air >= 16 && since < 3) since++;
     else air = since = 0;
     const bool hit = racing && was_speed - speed >= 9, land = racing && since && peak >= first * 4 && fall * 5 < peak * 4;   /* (a steady slope is no jump) */
-    eng_crash_kick(hit ? 12 : land ? 8 : 0);
+    eng_crash_kick(hit ? 12 : land ? 20 : 0);
     if (land) air = since = 0;
     static int lg = -1; if (lg < 0) lg = getenv("ENG_CRASHLOG") != NULL;     /* tests */
     if (lg && (hit || land)) fprintf(stderr, "[CRASH] f%u %s, speed %d to %d, fall %d to %d\n", n, hit ? "hit" : "landing", was_speed, speed, peak, fall);

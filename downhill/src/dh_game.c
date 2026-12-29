@@ -127,12 +127,12 @@ static void dh_controls_frame(void)
         s23_analog_in[6] = bar;
     }
     /* the crank: counts a frame (the encoder's running count, 8 bits on the board) */
-    int cadence = (in & DH_IN_PEDAL) ? 8 : 0;
-    if (pad_rt) cadence = 1 + pad_rt * 13 / 32767;
+    float cadence = (in & DH_IN_PEDAL) ? 8 : 0;
+    if (pad_rt) { const float t = (float)pad_rt / 32767; cadence = 0.5f + 13.5f * t * t; }   /* fine at a light press, the top speed from about 9/10 of the travel */
     static int env = -2; if (env == -2) { const char *e = getenv("DH_PEDAL"); env = e ? atoi(e) : -1; }   /* tests: a fixed cadence */
-    if (env >= 0) cadence = env;
-    s23_rotary_in[0] = (uint16_t)(s23_rotary_in[0] + cadence);
-    s23_rotary_rate[0] = (float)cadence;            /* the board reads the counts since its last read (s23_game.rotary_diff) */
+    if (env >= 0) cadence = (float)env;
+    s23_rotary_in[0] = (uint16_t)(s23_rotary_in[0] + (int)cadence);
+    s23_rotary_rate[0] = cadence;            /* the board reads the counts since its last read (s23_game.rotary_diff) */
 }
 static uint16_t dh_analog(int ch)
 {
@@ -164,7 +164,10 @@ static void dh_send_inputs(uint16_t pressed, unsigned wheel, unsigned p1, unsign
     static int scripted = -1;
     if (scripted < 0) scripted = getenv("S23_PRESS") != NULL || getenv("S23_REPLAY") != NULL;
     pad_rt = dh_pad_axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT);
-    if (pad && dh_pad_axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT) > 16000) pressed |= DH_IN_BRAKE_L | DH_IN_BRAKE_R;   /* left trigger: both brakes */
+    /* left trigger: the brakes are two switches, and the game ignores short taps, but the two bite differently -- after 100 frames from 99 km/h: right 85,
+     * left 58, both 35 (measured 2026-12-29) -- so a light press is the right one, a deeper one the left, a full one both */
+    const int lt = pad ? dh_pad_axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT) : 0;
+    pressed |= lt > 22000 ? DH_IN_BRAKE_L | DH_IN_BRAKE_R : lt > 11000 ? DH_IN_BRAKE_L : lt > 3000 ? DH_IN_BRAKE_R : 0;
     if (!scripted) s23_inputs = pressed;
 }
 static const ss22_input_game dh_input = {
@@ -172,7 +175,7 @@ static const ss22_input_game dh_input = {
     .wheel_min = 0x001, .wheel_max = 0x3FF, .wheel_key_span = 0x1FF, .wheel_step = 42,   /* (keys: ~12 frames to the lock, as before) */
     .notes = { "Enter, then press the new key (Esc cancels)",
                "Left / Right = handlebar, Up = pedal, Z / X = left / right brake (Down: both), 1 = START, 5 = coin",
-               "Pads: left stick = handlebar, right trigger (or A) = pedal, LB / RB = brakes (left trigger: both), Start = START" },
+               "Pads: left stick = handlebar, right trigger (or A) = pedal, left trigger = brakes, LB / RB = one brake, Start = START" },
     .send = dh_send_inputs, .test_bit = DH_IN_TEST, .service_bit = DH_IN_SERVICE,
     .light_gun = false,
     .stick_turn = 1,                        /* Stick turn speed: Wheel-like (the cabinet steers with a wheel / handlebar) */
@@ -391,7 +394,7 @@ static void dh_layers(s23_render_list *l)
     static int off = -1; if (off < 0) { const char *e = getenv("DH_LAYERS"); off = e && *e == '0'; }      /* tests: DH_LAYERS=0 */
     if (off) return;
     if (!l->count) { nk = 0; return; }
-    int x0 = 640, y0 = 480, x1 = 0, y1 = 0, full = 0;
+    int x0 = 640, y0 = 480, x1 = 0, y1 = 0, full = 0, win = 0;
     for (int i = 0; i < l->count && !full; i++) {
         const s23_render_entry *e = &l->e[i];
         if (e->vp_size_x == 320 && (e->vp_offset_y == 32 || e->vp_offset_y == 40)) { full = 1; break; }   /* (the race's and the ranking's own view) */
@@ -406,6 +409,7 @@ static void dh_layers(s23_render_list *l)
             continue;
         }
         if (!e->vp_size_x || !e->vp_size_y) continue;
+        win |= e->vp_size_x != 320 || e->vp_size_y != 240;
         const int cx = 320 + e->vp_offset_x, cy = 240 - e->vp_offset_y;
         if (cx - e->vp_size_x < x0) x0 = cx - e->vp_size_x;
         if (cx + e->vp_size_x > x1) x1 = cx + e->vp_size_x;
@@ -418,6 +422,8 @@ static void dh_layers(s23_render_list *l)
     if (x1 > 640) x1 = 640;
     if (y1 > 480) y1 = 480;
     if (x0 >= x1 || y0 >= y1) return;
+    if (!win && (x0 > 0 || y0 > 0 || x1 < 640 || y1 < 480)) { nk = 0; return; }   /* no window at all: a page of its own on black (the credits after the name entry
+                                                                                   * kept the name entry page under them, and a trail of the flying letters) */
     while (nk && x0 <= dh_k[nk - 1].x0 && y0 <= dh_k[nk - 1].y0 && x1 >= dh_k[nk - 1].x1 && y1 >= dh_k[nk - 1].y1) nk--;   /* wholly covered now: gone */
     const int own = l->count;
     for (int j = 0; j < nk; j++) for (int i = 0; i < dh_k[j].n && l->count < S23_RENDER_MAX; i++) { l->e[l->count] = dh_k[j].e[i]; l->e[l->count++].under = (uint8_t)(nk - j); }

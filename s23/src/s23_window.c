@@ -186,7 +186,7 @@ int s23_window_open(int scale, int fullscreen)
       } }
     win = SDL_CreateWindow(eng_version_title(s23_game.window_title), wpos, wpos,
                            eng_disp_win_w(g_eng_disp.scale), eng_disp_win_h(g_eng_disp.scale),
-                           SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | (g_eng_disp.winmode ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0));
+                           SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | (getenv("S23_HIDEWIN") ? SDL_WINDOW_HIDDEN : g_eng_disp.winmode ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0));   /* $S23_HIDEWIN: tests, nothing on the screen */
     if (!win) { fprintf(stderr, "[HOST] window: %s\n", SDL_GetError()); return 0; }
     glc = SDL_GL_CreateContext(win);
     if (!glc) { fprintf(stderr, "[HOST] OpenGL: %s\n", SDL_GetError()); return 0; }

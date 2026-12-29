@@ -196,11 +196,11 @@ static void text_checker(uint16_t *mix, uint8_t *half)
     static uint8_t cell[240][320];                       /* the cells as the game drew them (the fill below must not feed back) */
     for (int cy = 0; cy < 240; cy++) for (int cx = 0; cx < 320; cx++) cell[cy][cx] = (mix[cy * 2 * 640 + cx * 2] & 0x8000) != 0;
     #define TC_ON(cx, cy) cell[cy][cx]
-    for (int cy = 1; cy < 239; cy++)
-        for (int cx = 1; cx < 319; cx++) {
+    for (int cy = 0; cy < 240; cy++)
+        for (int cx = 0; cx < 320; cx++) {
             const int on = TC_ON(cx, cy);
-            if (TC_ON(cx - 1, cy) == on || TC_ON(cx + 1, cy) == on || TC_ON(cx, cy - 1) == on || TC_ON(cx, cy + 1) == on) continue;
-            const uint16_t pen = on ? 0 : mix[cy * 2 * 640 + (cx - 1) * 2];
+            if ((cx > 0 && TC_ON(cx - 1, cy) == on) || (cx < 319 && TC_ON(cx + 1, cy) == on) || (cy > 0 && TC_ON(cx, cy - 1) == on) || (cy < 239 && TC_ON(cx, cy + 1) == on)) continue;
+            const uint16_t pen = on ? 0 : mix[cy * 2 * 640 + (cx ? cx - 1 : 1) * 2];
             for (int dy = 0; dy < 2; dy++) for (int dx = 0; dx < 2; dx++) {
                 const int k = (cy * 2 + dy) * 640 + cx * 2 + dx;
                 if (!on) mix[k] = pen;
@@ -208,6 +208,24 @@ static void text_checker(uint16_t *mix, uint8_t *half)
             }
         }
     #undef TC_ON
+}
+/* widescreen: a checker plate over the whole 4:3 text layer (dots or smoothed: 48 columns at BOTH edges repeating every 4 pixels, on most of
+ * the rows) goes on over the sides -- Race On!'s GAME OVER left them bright. wrap = s23_game.wide_text_wrap's table */
+static void plate_wide(const uint16_t *mix, uint8_t wrap[2][480][4])
+{
+    uint8_t is[480]; int n = 0;                          /* (not static: that would change the save states' layout) */
+    for (int y = 0; y < 480; y++) {
+        const uint16_t *r = &mix[y * 640]; int ok = 1, any = 0;
+        #define TC_PEN(x) ((r[x] & 0x8000) ? r[x] : 0)
+        for (int k = 0; k < 2 && ok; k++) for (int x = k ? 584 : 4; x < (k ? 632 : 52) && ok; x++) { ok = TC_PEN(x) == TC_PEN(x + 4); any |= r[x] & 0x8000; }
+        #undef TC_PEN
+        n += is[y] = ok && any;
+    }
+    if (n < 400) return;
+    for (int y = 0; y < 480; y++) if (is[y]) for (int k = 0; k < 2; k++) {
+        const int b = k ? 632 : 4;
+        wrap[k][y][0] = 4; wrap[k][y][1] = (uint8_t)b; wrap[k][y][2] = (uint8_t)(b >> 8); wrap[k][y][3] = 255;
+    }
 }
 static void effects(poly *p, int color_for_alpha, int type_bit21, int h, int nofog)
 {
@@ -1041,7 +1059,9 @@ static void build(s23_built *b)
             int pl = 0, bl = 0, pr = 0, br = 0;
             { int u = (row[0] & 0x8000) != 0; for (int x = 1; x < 48 && u; x++) u = row[x] == row[0]; if (u) { pl = 1; bl = 0; } }
             { int u = (row[639] & 0x8000) != 0; for (int x = 638; x > 639 - 48 && u; x--) u = row[x] == row[639]; if (u) { pr = 1; br = 639; } }
-            if ((y < wrap_y0 && !(y >= s23_game.wide_text_wrap_top[0] && y < s23_game.wide_text_wrap_top[1])) || pl || pr) {
+            /* lettering close to one edge (Downhill Bikers' FREE PLAY, 35 columns from the right): 8 columns of the other side's pen will do */
+            if (pl != pr) { const int e = pl ? 632 : 0; int u = 1; for (int x = e; x < e + 8 && u; x++) u = row[x] == row[pl ? 0 : 639]; if (u) { if (pl) { pr = 1; br = 639; } else { pl = 1; bl = 0; } } }
+            if (!fs->list.count || (y < wrap_y0 && !(y >= s23_game.wide_text_wrap_top[0] && y < s23_game.wide_text_wrap_top[1])) || pl || pr) {
                 const int per[2] = { pl, pr }, base[2] = { bl, br };
                 for (int k = 0; k < 2; k++) { b->wrap[k][y][0] = (uint8_t)per[k]; b->wrap[k][y][1] = (uint8_t)base[k]; b->wrap[k][y][2] = (uint8_t)(base[k] >> 8); b->wrap[k][y][3] = per[k] ? 255 : 0; }
                 continue;
@@ -1058,6 +1078,7 @@ static void build(s23_built *b)
             const int per[2] = { pl, pr }, base[2] = { bl, br };
             for (int k = 0; k < 2; k++) { b->wrap[k][y][0] = (uint8_t)per[k]; b->wrap[k][y][1] = (uint8_t)base[k]; b->wrap[k][y][2] = (uint8_t)(base[k] >> 8); b->wrap[k][y][3] = per[k] ? 255 : 0; }
         }
+        if (s23_game.text_checker) { memset(b->wrap, 0, sizeof b->wrap); plate_wide(b->mix, b->wrap); }
     } else { memset(b->band, 0, sizeof b->band); memset(b->wrap, 0, sizeof b->wrap); }
 }
 

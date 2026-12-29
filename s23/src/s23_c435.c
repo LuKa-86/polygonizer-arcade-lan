@@ -427,7 +427,7 @@ void s23_c435_pio(uint16_t w)
         default: known = 0;
         }
         break;
-    case 0x8000: { static long a = -2, b; if (a == -2) { S23_SS_ENV(a); S23_SS_ENV(b); const char *e = getenv("S23_STLOG"); a = -1; if (e) sscanf(e, "%ld:%ld", &a, &b); } if (a >= 0 && (long)rr_frame >= a && (long)rr_frame <= b) fprintf(stderr, "[ST] f%u M %04X h %04X %04X %04X %04X %04X\n", rr_frame, c435.buffer[1], h, c435.buffer[2], c435.buffer[3], c435.buffer[4], c435.buffer[5]); } render_model(); break;
+    case 0x8000: { static long a = -2, b; if (a == -2) { S23_SS_ENV(a); S23_SS_ENV(b); const char *e = getenv("S23_STLOG"); a = -1; if (e) sscanf(e, "%ld:%ld", &a, &b); } if (a >= 0 && (long)rr_frame >= a && (long)rr_frame <= b) fprintf(stderr, "[ST] f%u M %04X h %04X %04X %04X %04X %04X @%08X\n", rr_frame, c435.buffer[1], h, c435.buffer[2], c435.buffer[3], c435.buffer[4], c435.buffer[5], dma_at); } render_model(); break;
     case 0xC000:                                  /* FLUSH (MAME c435_flush): with a zero length, header bit 13 raises the C451 interrupt, clear lowers it.
                                                    * Wired on Evolution 2 (IRQ3, status 0x100000B0 bit 0); on System 23 the game table maps it to no pin */
         if ((h & 0xF) == 0) s23_irq_set(S23_SRC_C451, (h >> 13) & 1);

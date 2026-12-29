@@ -321,22 +321,59 @@ static void ro_list_hook(void *list)
     if (off || l->count || !pic) return;
     l->img_on = 1; l->img_x0 = 189; l->img_x1 = 451; l->img_y0 = 5; l->img_y1 = 266; fit(pic, l->img, 128, 128, 128, 1.f);
 }
-static int nc_rows(void) { return 2; }
+/* ---- DRAW DISTANCE (Options; a deliberate change, "arcade" = the lifted function untouched) -----------------------------------------
+ * Every frame FUN_8005104c walks the course's blocks: a block is drawn if it lies inside the view's four planes (FUN_80050e30), in one of
+ * three detail versions by its distance. FUN_8004fca8 (from FUN_8005166c) sets the view up from a small record: a0 = its height to its
+ * width (12288 / 16384), a1 = the angle across (65536 = a turn), a2 = how far, a3 and a fifth argument on the stack = the distances where the detail drops. The race's record
+ * (0x8033C8D0) says 74.5 degrees and 70400: the 4:3 picture's own, so in widescreen blocks came on inside the picture's sides, and at any
+ * width far ones in plain sight (the user: "scenery pop in the far distance on widescreen"). Here the angle follows the picture and the
+ * distances the option; the detail distances are divided by the angle in there, so they are scaled back up with it. The mirror has a
+ * record of its own (0x8033C830), left alone. The road list holds 256 blocks (the arcade's race uses 4 to 6). */
+#include "lift_rt.h"
+#include <math.h>
+#define RO_VIEW_RACE 0x8033C8D0u
+void L_8004FCA8_at(uint32_t pc);
+static int ro_draw = -1;                                      /* 0 = arcade, 1 = far, 2 = farthest */
+static int ro_draw_now(void)
+{
+    if (ro_draw < 0) { const char *e = getenv("RO_DRAW"); ro_draw = e ? atoi(e) : eng_cfg_int("draw_distance", 2); if (ro_draw < 0 || ro_draw > 2) ro_draw = 2; }
+    return ro_draw;
+}
+void ro_view_hook(void)
+{
+    const uint32_t sp = (uint32_t)RG8(0xE8);
+    if (ro_draw_now() && (uint32_t)RG8(0x80) == RO_VIEW_RACE) {
+        int s23_gl_wide(void); const int ex = s23_gl_wide();
+        static const double far_[3] = { 1, 1.5, 2.5 };
+        const double k = far_[ro_draw], h = (double)(uint16_t)RG8(0x28) * 3.14159265358979 / 65536.0, w = ex > 0 ? atan(tan(h) * (320.0 + ex) / 320.0) : h;
+        const double det = k * w / h;
+        if (ex > 0) RS8(0x20, RG8(0x20) * 320 / (uint32_t)(320 + ex));      /* (as high as before) */
+        RS8(0x28, (uint64_t)(w * 65536.0 / 3.14159265358979));
+        RS8(0x30, (uint64_t)((double)(uint32_t)RG8(0x30) * k));
+        RS8(0x38, (uint64_t)((double)(uint32_t)RG8(0x38) * det));
+        rr_write(sp + 0x10, 4, (uint32_t)((double)rr_read(sp + 0x10, 4) * det));
+    }
+    L_8004FCA8_at(0x8004FCA8u);
+}
+static int nc_rows(void) { return 3; }
 extern int s23_stencil_checker;                                  /* ../s23/src/s23_render.c (s23_game.stencil_blend) */
 static void nc_text(int r, char *l, size_t ln, char *v, size_t vn)
 {
     static const char *names[4] = { "Auto", "Webcam", "Photo file", "Off" };
+    if (r == 2) { static const char *far_name[3] = { "arcade", "far", "farthest" }; snprintf(l, ln, "Draw distance"); snprintf(v, vn, "%s", far_name[ro_draw_now()]); return; }
     if (r == 1) { snprintf(l, ln, "See-through graphics"); snprintf(v, vn, "%s", s23_stencil_checker ? "checker (as the board draws it)" : "smooth (as a CRT shows it)"); return; }
     snprintf(l, ln, "NamCam photo"); snprintf(v, vn, "%s", names[src_now()]);
 }
 static void nc_change(int r, int dir)
 {
+    if (r == 2) { ro_draw = (ro_draw_now() + (dir < 0 ? 2 : 1)) % 3; eng_cfg_set_int("draw_distance", ro_draw); return; }
     if (r == 1) { s23_stencil_checker = !s23_stencil_checker; eng_cfg_set_int("seethrough_checker", s23_stencil_checker); return; }
     namcam_src = (src_now() + (dir < 0 ? 3 : 1)) & 3; eng_cfg_set_int("namcam_source", namcam_src);
 }
 static void nc_notes(void (*line)(const char *, ...))
 {
     photo_load();
+    line("Draw distance: how far the scenery reaches (arcade = as the cabinet).");
     line("NamCam: your picture, taken after you pick your car.");
     line("Auto = photo.jpg/.png/.bmp beside the .exe, else webcam.");
     line("Photo file: %s   Webcam: %s", photo_name[0] ? photo_name : "none", ro_cam_failed() ? "none found" : "ready");

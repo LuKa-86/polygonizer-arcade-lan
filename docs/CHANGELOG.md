@@ -4,7 +4,7 @@ The [releases page](https://github.com/LuKa-86/polygonizer-arcade-lan/releases) 
 
 - **0.21.0** (December 2026): the launcher finds your ROMs and knows them by their contents, its settings are in clear sections, and the same
   keys work every test menu. Pad rumble for crashes and landings only. Panic Park's stick and d-pad put right, Downhill Bikers' view windows and
-  sound, Race On! in widescreen, Tokyo Wars' crew voices and widescreen layout, and smoother play in the Super System 22 and Ridge Racer games.
+  sound, Race On! in widescreen with a draw distance setting, Tokyo Wars' crew voices and widescreen layout, and smoother play in the Super System 22 and Ridge Racer games.
 - **0.20.0** (December 2026): race your own ghost car in five racing games, start Time Crisis 1 and 2 at any stage and area, Gunmen Wars
   in English, steering help in Dirt Dash. File > Restart in every game. MAME sets that keep some files in a second zip are accepted. Smoother play in the Super
   System 22 games, Rave Racer and 500 GP.
