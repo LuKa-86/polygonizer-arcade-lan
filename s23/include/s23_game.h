@@ -134,6 +134,7 @@ typedef struct {
                                                    * a row whose edge repeats (160 pixels of it) repeats it (the dithered strip over the race HUD); the plain
                                                    * full-row bands are not used (the tread bars with their titles stay 4:3) */
     int wide_text_wrap_y0;
+    int wide_text_wrap_top[2];                    /* ...and the rows from [0] up to (not including) [1] too (Downhill Bikers: COURSE PREVIEW's tyre tread bar) */
     int rec_analog;                               /* the session recording (<tag>_last.rec) keeps this many analog inputs (s23_analog_in[0..]) too, " A v0 v1 .."
                                                    * after the F line's fields, and a replay sets them (s23_rec_analog_replay = 1). 500 GP: throttle, brake, bank */
     int (*wide_text_wrap_fn)(const void *list);   /* optional: this frame's wide_text_wrap_y0 (>= 0: wrap on, from that row down the repeat search too), -1 = no

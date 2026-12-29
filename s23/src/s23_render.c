@@ -1041,7 +1041,7 @@ static void build(s23_built *b)
             int pl = 0, bl = 0, pr = 0, br = 0;
             { int u = (row[0] & 0x8000) != 0; for (int x = 1; x < 48 && u; x++) u = row[x] == row[0]; if (u) { pl = 1; bl = 0; } }
             { int u = (row[639] & 0x8000) != 0; for (int x = 638; x > 639 - 48 && u; x--) u = row[x] == row[639]; if (u) { pr = 1; br = 639; } }
-            if (y < wrap_y0 || pl || pr) {
+            if ((y < wrap_y0 && !(y >= s23_game.wide_text_wrap_top[0] && y < s23_game.wide_text_wrap_top[1])) || pl || pr) {
                 const int per[2] = { pl, pr }, base[2] = { bl, br };
                 for (int k = 0; k < 2; k++) { b->wrap[k][y][0] = (uint8_t)per[k]; b->wrap[k][y][1] = (uint8_t)base[k]; b->wrap[k][y][2] = (uint8_t)(base[k] >> 8); b->wrap[k][y][3] = per[k] ? 255 : 0; }
                 continue;

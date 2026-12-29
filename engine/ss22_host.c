@@ -216,6 +216,9 @@ static void present(void)
     { static int on = -1; if (on < 0) on = getenv("ENG_FTIME") != NULL;
       double ms = (d1.tv_sec - d0.tv_sec) * 1e3 + (d1.tv_nsec - d0.tv_nsec) * 1e-6;
       if (on && ms > 40.0) fprintf(stderr, "[FTIME-DRAW] ss22_draw %.1f ms\n", ms); }   /* the engine's draw (quads, sprites, text, post) vs the swap below */
+    { static long ev = -1, k; static const char *to;    /* tests: ENG_WIDESHOT=<n>:<file%05ld.ppm>, what the engine drew (widescreen too), every n-th shown frame */
+      if (ev < 0) { const char *e = getenv("ENG_WIDESHOT"); to = e && strchr(e, ':') ? strchr(e, ':') + 1 : NULL; ev = to ? atol(e) : 0; }
+      if (ev > 0 && ++k % ev == 0) { char p[256]; snprintf(p, sizeof p, to, k); eng_gl_write_ppm(p, vw, vh); } }
     if (shot_pending) {                              /* F12: what the engine drew, before it is scaled to the window */
         shot_pending = false;
         char p[96]; time_t t = time(NULL); struct tm tm; localtime_r(&t, &tm); static int n;

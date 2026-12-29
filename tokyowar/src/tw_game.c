@@ -133,9 +133,11 @@ static const ss22_input_game input = {
     .test_nav = { "wheel_left", "wheel_right", "pedal_forward", "start" },
 };
 
-/* widescreen: the battle HUD is up while the tank-count labels are on screen (text cells row 2: col 1 on the left, col 29 on the right). Its
+/* widescreen: the battle HUD is up while the tank-count labels are on screen (text cells row 2: from col 3 on the left, col 31 on the right). Its
  * counts, icons and gauges are text tiles; the radar is a polygon in a sub-window viewport. */
-static const eng_hud_mark hud_marks[] = { { 2, 1, 0x92D0 }, { 2, 29, 0x82D0 } };
+static const eng_hud_mark hud_marks[] = { { 2, 3, 0x920C }, { 2, 31, 0x821C },       /* the T of TEAM, the E of ENEMY: as the green force */
+                                          { 2, 3, 0x820C }, { 2, 31, 0x921C } };     /* ...and as the white (the colours swap). Not the counts beside them:
+                                                                                      * their first digit is a 1 only down to 10 tanks */
 
 static const ss22_press_name presses[] = {
     {"coin", IN_COIN}, {"start", IN_START}, {"service", IN_SERVICE}, {"test", IN_TEST}, {"ltrig", IN_LTRIG}, {"rtrig", IN_RTRIG} };
@@ -247,7 +249,7 @@ static const ss22_game game = {
              .aux = { { "Seat shaker", 0.5f }, { "Seat speaker", 1.0f } } },   /* MAME tokyowar(): output 2 to the bass shaker at 0.5, output 3 to the seat's speaker (the crew's voice) */
     .video = { { "tw1cg0.8d", "tw1cg1.10d", "tw1cg2.12d", "tw1cg3.13d", "tw1cg4.14d", "tw1cg5.16d", "tw1cg6.18d", "tw1cg7.19d" },
                "tw1ccrl.3d", "tw1ccrh.1d", { "tw1scg0.12f", "tw1scg1.10f", "tw1scg2.8f", "tw1scg3.7f" }, 4, 4 * 0x200000, 0x00,
-               .hud = { hud_marks, 2, 0x10, -1, .bake_all_without_hud = true },
+               .hud = { hud_marks, 4, 0x10, -1, .bake_all_without_hud = true },
                .fx = fx_tiles, .n_fx = 1 },
     .input = &input,
     .roms = k_roms, .n_roms = NROMS,

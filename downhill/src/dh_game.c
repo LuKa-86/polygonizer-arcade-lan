@@ -259,8 +259,9 @@ static void dh_bio(s23_render_list *l)
 /* WIDESCREEN (16:9 on): the flat 2D pictures end at the 4:3 edges. Two kinds of direct quad that reach an edge are continued into the side
  * strip, by copies of a slice at that edge as wide as the texture's own period there (else one 16-pixel tile): the pages' backdrops and the
  * panels framing a model window (texture page 0xA000, palette 0x5100: the attract's cream and blue-striped pages, the selections) -- the
- * panels then mask the model's overflow in the strips too -- and the race HUD bar (page 0x9000, palette 0x7400, at the bottom). Not the
- * tread bars with their titles, not the dark gradient pages (the warning, GAME OVER), and nothing in a frame whose bike pictures (page
+ * panels then mask the model's overflow in the strips too -- and the race HUD bar (page 0x9000, palette 0x7400, at the bottom). The TYRE TREAD
+ * bars (page 0xB000, palette 0x1400; 0x9000, 0x1000; 0x8000, 0x4500) repeat every 48 pixels and carry the page's title: their slice is the nearest
+ * one inward, in step with the pattern, that has no lettering (it equals its neighbour). Not the dark gradient pages (the warning, GAME OVER), and nothing in a frame whose bike pictures (page
  * 0x1000) reach an edge (the Results' scrolling tiles). 4:3 is untouched. */
 static const uint8_t *dh_tex; static const uint32_t *dh_tm; static const uint8_t *dh_ta;
 static int dh_texel(uint32_t u, uint32_t v)            /* the pen at texel u, v (MAME texture_lookup, without the palette) */
@@ -291,8 +292,11 @@ static void dh_wide_fill(s23_render_list *l, int ex)
         int x0 = 9999, x1 = -9999, y0 = 9999, y1 = -9999;
         for (int k = 0; k < 4; k++) { if (DQ_X(e, k) < x0) x0 = DQ_X(e, k); if (DQ_X(e, k) > x1) x1 = DQ_X(e, k); if (DQ_Y(e, k) < y0) y0 = DQ_Y(e, k); if (DQ_Y(e, k) > y1) y1 = DQ_Y(e, k); }
         if (x1 - x0 < 16 || (x0 > 0 && x1 < 640)) continue;
+        bool tread;
         { const int tb_ = (e->d[2] & 0xF) << 12 | ((e->d[2] >> 7) & 1) << 16, pal_ = e->d[2] & 0x7F00;
-          if (!((tb_ == 0xA000 && pal_ == 0x5100) || (tb_ == 0x9000 && pal_ == 0x7400 && y0 >= 400))) continue; }
+          tread = (tb_ == 0xB000 && pal_ == 0x1400) || (tb_ == 0x9000 && pal_ == 0x1000) ||
+                  (tb_ == 0x8000 && pal_ == 0x4500 && y1 - y0 == 64);
+          if (!(tread || (tb_ == 0xA000 && pal_ == 0x5100) || (tb_ == 0x9000 && pal_ == 0x7400 && y0 >= 400))) continue; }
         int ok = 1, ua = 0, ub = 0, va = 0, vb = 0;            /* an upright rectangle, u along x only, v along y only */
         for (int k = 0; k < 4 && ok; k++) {
             const int x = DQ_X(e, k), y = DQ_Y(e, k);
@@ -308,6 +312,7 @@ static void dh_wide_fill(s23_render_list *l, int ex)
             if (side == 0 ? x0 > 0 : x1 < 640) continue;
             const int edge = side == 0 ? x0 : x1, dir = side == 0 ? 1 : -1;   /* inward from the edge */
             int per = 0;
+            if (tread) per = 48;
             for (int P = 8; P <= 256 && !per; P += 8) {   /* the texture's period inward from the edge, in pixels */
                 int same = 1;
                 for (int yy = y0; yy < y1 && same; yy += 3) {
@@ -326,7 +331,20 @@ static void dh_wide_fill(s23_render_list *l, int ex)
             if (per > x1 - x0) per = x1 - x0;
             /* the slice: edge .. edge + dir * per, copied outward k times */
             const int sa = side == 0 ? x0 : x1 - per, sb = sa + per;
-            const int usa = ua + (int)(dudx * (float)(sa - x0)), usb = ua + (int)(dudx * (float)(sb - x0));
+            int src = sa;                                  /* where the slice's picture is taken */
+            for (int s = sa, ok_ = 0; tread && !ok_ && s >= x0 && s + per <= x1; s += dir * per) {
+                const int nb = s + dir * per;              /* its neighbour inward */
+                if (nb < x0 || nb + per > x1) break;
+                ok_ = 1;
+                for (int yy = y0; yy < y1 && ok_; yy += 3) {
+                    const int vv = va + (int)((float)(vb - va) * (float)(yy - y0) / (float)(y1 - y0));
+                    for (int q = 0; q < per && ok_; q++)
+                        ok_ = dh_texel((uint32_t)(ua + (int)(dudx * (float)(s + q - x0))), (uint32_t)vv + tb)
+                           == dh_texel((uint32_t)(ua + (int)(dudx * (float)(nb + q - x0))), (uint32_t)vv + tb);
+                }
+                if (ok_) src = s;
+            }
+            const int usa = ua + (int)(dudx * (float)(src - x0)), usb = ua + (int)(dudx * (float)(src + per - x0));
             for (int k = 1; k * per < ex + per && l->count < S23_RENDER_MAX; k++) {
                 const int sh = side == 0 ? -k * per : k * per;
                 if (side == 0 ? sb + sh <= -ex : sa + sh >= 640 + ex) break;
@@ -436,7 +454,7 @@ const s23_game_t s23_game = {
     .vp_clip_asym = 1,                            /* the race view down to the bottom line (include/s23_game.h) */
     .backup_ready = dh_backup_ready, .list_hook = dh_list_hook, .snd_gain = 450,
     .wide_fill = 1,                               /* 16:9: full-screen picture models into the side strips (include/s23_game.h) */
-    .wide_text_wrap = 1, .wide_text_wrap_y0 = 392,  /* 16:9: the text layer's black lines and the HUD's dithered strip (include/s23_game.h) */
+    .wide_text_wrap = 1, .wide_text_wrap_y0 = 392, .wide_text_wrap_top = { 32, 96 },  /* 16:9: the text layer's black lines, the HUD's dithered strip and the preview's tread bar (include/s23_game.h) */
     .direct_uv_edge = 1,                          /* the full-screen pictures without the next texel along their edges (include/s23_game.h) */
     .poly_solid = dh_poly_solid,                  /* the letters in one colour: palette pen 0x80 + their tx (include/s23_game.h) */
     .uv_edge = 1,                                 /* the title logo's right and bottom edge without the next texels (include/s23_game.h) */
