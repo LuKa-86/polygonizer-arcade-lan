@@ -362,6 +362,7 @@ const s23_game_t s23_game = {
     .text_checker = 1,                            /* GAME OVER: its text-layer checker plate drawn see-through (the same Options row) */
     .stencil_blend = 1,                          /* GAME OVER's screen-door checker drawn see-through (Options: See-through graphics) */
     .pal_state46 = 1,                            /* each car's paint palette from the C435 state 4.6 */
+    .mirror_keep = 1,                             /* the cars in the rear-view mirror on the same side as the road */
     .irq_prompt = 1, .vp_front0 = 1,             /* THE LAYERS: the viewport word's low 3 bits, lower in front. The game sends each stretch's word from the
                                                   * C435's interrupt ("stretch done"): taken at once it belongs to the models after it, late it fell among them.
                                                   * This puts right the course and car cards over the brick wall, the camera sign over its arrows, the photo box and

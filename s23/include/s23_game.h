@@ -236,6 +236,9 @@ typedef struct {
     int pt_straight;                            /* 1 = Race On!'s point ROMs: the "l" chip is the HIGH half and neither is byte-swapped (each 32-bit
                                                    * word = l[0] l[1] h[0] h[1]): its model table then reads 0x00001D81 ... as the other games' */
     const char *ccrl, *ccrh, *cg[4];              /* texture tile maps and tiles */
+    int mirror_keep;                              /* 1 = a model whose header has neither bit 12 (right way round) nor bit 13 (left-right flipped) keeps the last one's:
+                                                   * Race On!'s rear-view mirror sends its road flipped and its cars with neither -- unflipped, they drove in the barriers
+                                                   * on the wrong side (cabinet video: a truck passed on the right is on the mirror's right). Not in MAME */
     int ccrl_half;                                /* 1 = the low tile map (ccrl) is a 2 MB chip, mirrored (Panic Park; GORgON always): MAME textilemapl 0x200000 */
     const char *spr[4];                           /* GORgON: the sprite tile ROMs (4 MB each, 32x32 8-bit tiles), NULL elsewhere */
     int spr_alpha;                                /* GORgON sprites in the C404's alpha bank: 1 = pens AT OR ABOVE the alpha pen take the sprite's alpha (Final

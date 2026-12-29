@@ -1046,8 +1046,14 @@ static void build(s23_built *b)
                 for (int k = 0; k < 2; k++) { b->wrap[k][y][0] = (uint8_t)per[k]; b->wrap[k][y][1] = (uint8_t)base[k]; b->wrap[k][y][2] = (uint8_t)(base[k] >> 8); b->wrap[k][y][3] = per[k] ? 255 : 0; }
                 continue;
             }
-            for (int s = 0; s <= 160 && !pl; s += 8) for (int P = 1; P <= 128 && !pl; P++) { int same = 1; for (int x = s; x < s + 160 && same; x++) same = row[x] == row[x + P]; if (same) { pl = P; bl = s; } }
-            for (int s = 0; s <= 160 && !pr; s += 8) for (int P = 1; P <= 128 && !pr; P++) { int same = 1; for (int x = 639 - s; x > 479 - s && same; x--) same = row[x] == row[x - P]; if (same) { pr = P; br = 640 - s - P; } }
+            uint16_t nr[640];                             /* an empty pixel keeps its pen number: all empty ones count as the same */
+            for (int x = 0; x < 640; x++) nr[x] = (row[x] & 0x8000) ? row[x] : 0;
+            /* the run is 160 columns, and for a long period three of them: two shapes 92 pixels apart are no pattern (Downhill Bikers' name entry: bits of the
+             * letter ring stood in the side strip) */
+            for (int s = 0; s <= 160 && !pl; s += 8) for (int P = 1; P <= 128 && !pl; P++) { const int n = P > 53 ? 3 * P : 160; if (s + n + P > 640) break;
+                int same = 1; for (int x = s; x < s + n && same; x++) same = nr[x] == nr[x + P]; if (same) { pl = P; bl = s; } }
+            for (int s = 0; s <= 160 && !pr; s += 8) for (int P = 1; P <= 128 && !pr; P++) { const int n = P > 53 ? 3 * P : 160; if (s + n + P > 640) break;
+                int same = 1; for (int x = 639 - s; x > 639 - s - n && same; x--) same = nr[x] == nr[x - P]; if (same) { pr = P; br = 640 - s - P; } }
             if (!pl && pr) { pl = pr; bl = br; } else if (!pr && pl) { pr = pl; br = bl; }
             const int per[2] = { pl, pr }, base[2] = { bl, br };
             for (int k = 0; k < 2; k++) { b->wrap[k][y][0] = (uint8_t)per[k]; b->wrap[k][y][1] = (uint8_t)base[k]; b->wrap[k][y][2] = (uint8_t)(base[k] >> 8); b->wrap[k][y][3] = per[k] ? 255 : 0; }

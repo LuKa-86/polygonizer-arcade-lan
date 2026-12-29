@@ -339,6 +339,11 @@ static void render_model(void)                    /* 8: a model of the point ROM
       if (lg && (b[0] & 0x80) && scaling_z != scaling && n++ < 3000) fprintf(stderr, "[SCALE] f%u model %d 4.4 %04X 4.5 %04X 4.9 %04X\n", rr_frame, e->model, scaling, model_blend_factor, scaling_z); }
     e->transpose = (b[0] >> 6) & 1;
     e->mirror_x = (b[0] >> 13) & 1;
+    if (s23_game.mirror_keep) {                       /* (s23_game.h mirror_keep) */
+        static int flip;
+        if (e == s23_render[s23_render_cur].e) flip = 0;   /* a new frame's list starts the right way round */
+        if (b[0] & 0x3000) flip = e->mirror_x; else e->mirror_x = flip;
+    }
     e->model_blend_factor = model_blend_factor;
     e->tx = (b[0] & 0x200) ? tx : 0; e->ty = (b[0] & 0x200) ? ty : 0;
     e->pal46 = s23_game.pal_state46 == 2 && !(b[0] & 0x800) ? 0 : pal46;   /* 2: only a model whose header asks for it (bit 11) */

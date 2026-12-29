@@ -258,7 +258,8 @@ static void dh_bio(s23_render_list *l)
 
 /* WIDESCREEN (16:9 on): the flat 2D pictures end at the 4:3 edges. Two kinds of direct quad that reach an edge are continued into the side
  * strip, by copies of a slice at that edge as wide as the texture's own period there (else one 16-pixel tile): the pages' backdrops and the
- * panels framing a model window (texture page 0xA000, palette 0x5100: the attract's cream and blue-striped pages, the selections) -- the
+ * panels framing a model window (texture page 0xA000, palette 0x5100: the attract's cream and blue-striped pages, the selections; page 0xB000,
+ * palette 0x7800: the name entry, whose side panels hide the ends of the letter wheel) -- the
  * panels then mask the model's overflow in the strips too -- and the race HUD bar (page 0x9000, palette 0x7400, at the bottom). The TYRE TREAD
  * bars (page 0xB000, palette 0x1400; 0x9000, 0x1000; 0x8000, 0x4500) repeat every 48 pixels and carry the page's title: their slice is the nearest
  * one inward, in step with the pattern, that has no lettering (it equals its neighbour). Not the dark gradient pages (the warning, GAME OVER), and nothing in a frame whose bike pictures (page
@@ -296,7 +297,7 @@ static void dh_wide_fill(s23_render_list *l, int ex)
         { const int tb_ = (e->d[2] & 0xF) << 12 | ((e->d[2] >> 7) & 1) << 16, pal_ = e->d[2] & 0x7F00;
           tread = (tb_ == 0xB000 && pal_ == 0x1400) || (tb_ == 0x9000 && pal_ == 0x1000) ||
                   (tb_ == 0x8000 && pal_ == 0x4500 && y1 - y0 == 64);
-          if (!(tread || (tb_ == 0xA000 && pal_ == 0x5100) || (tb_ == 0x9000 && pal_ == 0x7400 && y0 >= 400))) continue; }
+          if (!(tread || (tb_ == 0xA000 && pal_ == 0x5100) || (tb_ == 0xB000 && pal_ == 0x7800) || (tb_ == 0x9000 && pal_ == 0x7400 && y0 >= 400))) continue; }
         int ok = 1, ua = 0, ub = 0, va = 0, vb = 0;            /* an upright rectangle, u along x only, v along y only */
         for (int k = 0; k < 4 && ok; k++) {
             const int x = DQ_X(e, k), y = DQ_Y(e, k);
@@ -327,7 +328,7 @@ static void dh_wide_fill(s23_render_list *l, int ex)
                 }
                 if (same) per = P;
             }
-            if (!per) per = 16;
+            if (!per) per = tb == 0xB000 ? 8 : 16;         /* (the name entry's stripes: 8, clear of the arrow tips 14 pixels in) */
             if (per > x1 - x0) per = x1 - x0;
             /* the slice: edge .. edge + dir * per, copied outward k times */
             const int sa = side == 0 ? x0 : x1 - per, sb = sa + per;
