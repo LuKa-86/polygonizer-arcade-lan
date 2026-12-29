@@ -355,6 +355,32 @@ void ro_view_hook(void)
     }
     L_8004FCA8_at(0x8004FCA8u);
 }
+/* FUN_80050338, called next: the view's edges on the ground, up to 6 of { normal x, -, z, a point on it, offset, kind }. The normals are whole
+ * 1/128ths, and an edge between two far corners is laid through one of THEM: the rounding moves it at the camera by up to 1/128 of the
+ * distance, inwards too -- 460 units in the arcade's demo, 1150 at 2.5 times as far: road and cars beside the camera gone (the wooden
+ * bridge). Every edge is moved out by as much as the rounding can be. */
+void L_80050338_at(uint32_t pc);
+void ro_view_edges_hook(void)
+{
+    L_80050338_at(0x80050338u);
+    if (!ro_draw_now() || (uint32_t)RG8(0x80) != RO_VIEW_RACE) return;
+    const int n = (int)rr_read(0x80227E68u, 4);
+    for (int i = 0; i < n && i < 6; i++) {
+        const uint32_t e = 0x80227DA8u + 32u * (uint32_t)i;
+        const int dx = (int)(rr_read(e + 0xC, 4) - rr_read(0x80227D68u, 4)), dz = (int)(rr_read(e + 0x14, 4) - rr_read(0x80227D70u, 4));
+        rr_write(e + 0x18, 4, (uint32_t)rr_read(e + 0x18, 4) + (uint32_t)(abs(dx) + abs(dz)));
+    }
+}
+/* FUN_800523b4: the cars in view share 6000 polygons (less what is at gp - 0x2400); over that, all of them drop to rougher models. The cars
+ * further off that a longer view adds took the detail from the one beside the camera: more to share, each still by its distance. */
+void L_800523B4_at(uint32_t pc);
+void ro_car_budget_hook(void)
+{
+    const uint32_t less = (uint32_t)RG8(0xE0) - 0x2400u, was = (uint32_t)rr_read(less, 4);
+    if (ro_draw_now()) rr_write(less, 4, was - 18000u);
+    L_800523B4_at(0x800523B4u);
+    if (ro_draw_now()) rr_write(less, 4, was);
+}
 static int nc_rows(void) { return 3; }
 extern int s23_stencil_checker;                                  /* ../s23/src/s23_render.c (s23_game.stencil_blend) */
 static void nc_text(int r, char *l, size_t ln, char *v, size_t vn)
