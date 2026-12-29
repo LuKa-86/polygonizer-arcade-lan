@@ -46,6 +46,7 @@ extern int g_cfg_ghost;
 void rr_host_set_car(int i);                /* the game's car option (rr_game_t.cars), saved as `car` */
 void rr_host_set_ffb_strength(int pct);    /* 0-100, 0 = off; also the game's STEERING MOTOR option */
 void rr_host_set_ffb_invert(bool on);
+void rr_host_set_pad_rumble(int hits_only);
 void rr_host_set_ffb_restart(bool on);   /* engine/eng_ffb.h: re-start the force every second (GitHub #73) */
 void rr_host_set_ffb_log(bool on);       /* engine/eng_ffb.h: one [FFB] line a second in the log */
 void rr_host_set_stick_steer(int level);

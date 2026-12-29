@@ -14,6 +14,7 @@ typedef struct {
     uint32_t elapsed;     /* the race's own time, in any unit: it runs through the race and stands still from the finish (or the time-up) on */
     int      lap;         /* laps completed; negative before the first crossing of the line */
 } rr_ach_race_t;
+#include "../../engine/eng_ffb.h"     /* eng_crash_frame */
 enum { RR_ACH_START = 1, RR_ACH_FINISH = 2, RR_ACH_OVER = 4, RR_ACH_RACING = 8 };   /* OVER: with the finish, or a time-up; RACING: every frame between */
 
 static inline int rr_ach_race(const rr_ach_race_t *r)

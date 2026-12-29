@@ -1,5 +1,6 @@
 /* Rave Racer's table: what this runtime did before it was made per-game (byte-identical by construction). */
 #include "rr_game.h"
+#include "rr_input.h"
 #include "rr_lifted.h"
 
 /* RECOMP ACHIEVEMENTS (../include/rr_achieve.h). Work RAM, found 2026-12-22 (a recorded drive replayed, its lap made the last one):
@@ -19,6 +20,7 @@ static void rv_ghost(int ev, int course, int laps)
     const eng_ghost_pose at = { (int32_t)rr_read(0x1000A092, 4), (int32_t)rr_read(0x1000A096, 4), (int32_t)rr_read(0x1000A09A, 4), (uint16_t)rr_read(0x1000A0A0, 2), 0 };
     const int32_t cam[3] = { (int32_t)rr_read(0x10008042, 4), (int32_t)rr_read(0x10008046, 4), (int32_t)rr_read(0x1000804A, 4) };
     eng_ghost_frame(&rv_car, ev & (RR_ACH_START | RR_ACH_RACING), ev & RR_ACH_FINISH, course, laps, at, cam);
+    eng_crash_frame(ev & RR_ACH_RACING, (int16_t)rr_read(0x1000A088, 2), at.y);
 }
 static void rv_achieve(void)
 {
@@ -40,6 +42,7 @@ static void rv_achieve(void)
 }
 
 static const rr_game_t rave = {
+    .test_nav = { RR_STEER_LEFT, RR_STEER_RIGHT, RR_GAS, RR_BRAKE },
     .name = "raverace", .title = "Rave Racer", .log_file = "raveracer.log", .cfg_file = "rr_controls.cfg", .nv_file = "rr_eeprom.nv", .entry = L_4000, .autosetup = 1,
     .prg = { "rv2_prguub.6d", "rv2_prgumb.8d", "rv2_prglmb.2d", "rv2_prgllb.4d" },
     .cg = { "rv1cg0.1a", "rv1cg1.1c", "rv1cg2.1d", "rv1cg3.1e", "rv1cg4.1f", "rv1cg5.1j", "rv1cg6.1k", "rv1cg7.1n" },

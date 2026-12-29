@@ -30,7 +30,7 @@ void rr_hw_link_on(int cabinet, bool seed_id);   /* seed_id: a cabinet's first r
 /* THE EEPROM (the test menu's settings, the records) kept in a file beside the game, as MAME's nvram: loaded at boot when the file holds
  * one image (true), written back (temp file + rename) when the game has changed it. Interactive and linked runs only. */
 bool rr_hw_eeprom_persist(const char *path);
-void rr_hw_eeprom_save(void);
+void rr_hw_eeprom_save(bool wait);   /* wait: at exit and before a restart */
 void rr_hw_sci_irq(void);
 bool rr_hw_select_screen(void);          /* the game's AT/MT, course or class select is up (GitHub #35) */
 void rr_hw_drive_io(void);            /* the I/O board's answer (handle_driving_io) into shared RAM 0x30..0x3A */

@@ -407,7 +407,7 @@ static bool file_exists(const char *p)
 #endif
 }
 
-static struct { int auto_game, auto_mode, delay, restart, windowed, tests, link, tell_new, theme, covers; bool play_ways; bool all_sound; /* linked_sound=all */ } S = { -1, 0, 10, 1, 0, 0, 0 };
+static struct { int auto_game, auto_mode, delay, restart, windowed, tests, link, tell_new, theme, covers; bool play_ways; bool all_sound; /* linked_sound=all */ bool no_tip; /* menu_reminder=off */ } S = { -1, 0, 10, 1, 0, 0, 0 };
 /* LINK PLAY: a game started on its own (Full screen / Window / a TC2 side) is never linked; its "Link: " ways look for the other
  * cabinets. link=on|off is written into the game's link settings just before it starts. The Test / Party ways link by their own
  * command line and are not touched. */
@@ -468,7 +468,7 @@ static const struct { const char *id; int pct; } levels[] = {
     { "tokyowar", 115 }, { "raverace", 80 }, { "acedrive", 65 }, { "victlap", 25 }, { "timecrs2", 190 }, { "cybrcycc", 30 }, { "cybrcomm", 30 },
     { "adillor", 60 }, { "alpiner", 55 }, { "alpinr2", 55 }, { "alpines", 40 }, { "airco22", 25 }, { "aquajet", 35 }, { "cybsled", 75 },
     { "gunwars", 200 }, { "rapidrvr", 200 }, { "finfurl", 65 }, { "finfurl2", 175 }, { "aking", 200 }, { "motoxgo", 105 }, { "500gp", 200 },
-    { "ridgerac", 70 }, { "ridgera2", 105 }, { "panicprk", 60 }, { "downhill", 200 }, { "raceon", 130 }, { "starblad", 65 }, { "solvalou", 145 },
+    { "ridgerac", 70 }, { "ridgera2", 105 }, { "panicprk", 60 }, { "downhill", 75 }, { "raceon", 130 }, { "starblad", 65 }, { "solvalou", 145 },
     { "aircomb", 80 }, { "driveyes", 60 }, { "winrun", 65 }, { "winrungp", 65 }, { "winrun91", 40 }, { "crszone", 45 }, { "dirtdash", 105 },
     { "propcycl", 200 }, { "timecris", 100 },
 };
@@ -489,7 +489,7 @@ static void gfx_env(int g, const way_t *way)                         /* just bef
 #else
     if (*b) setenv("ENG_SET", b, 1); else unsetenv("ENG_SET");
 #endif
-    put_env("POLY_LEVEL", lv); put_env("POLY_SPEAKERS", spk); put_env("POLY_TEX2X", x2); put_env("POLY_PRACTICE", pr);
+    put_env("POLY_LEVEL", lv); put_env("POLY_SPEAKERS", spk); put_env("POLY_TEX2X", x2); put_env("POLY_PRACTICE", pr); put_env("POLY_MENU_TIP", S.no_tip ? "off" : "");
 }
 static char roms_dir[1024];                        /* the player's ROMs folder, UTF-8 ("" none): Settings > ROMs folder, or --roms */
 
@@ -526,6 +526,7 @@ static void cfg_load(void)
         else if (!strcmp(k, "linked_sound")) S.all_sound = !strcmp(v, "all");
         else if (!strcmp(k, "theme")) S.theme = atoi(v);
         else if (!strcmp(k, "game_pictures")) S.covers = !strcmp(v, "covers");
+        else if (!strcmp(k, "menu_reminder")) S.no_tip = !strcmp(v, "off");
         else if (!strcmp(k, "tell_new_version")) S.tell_new = !strcmp(v, "on");
         else if (!strcmp(k, "link_play")) S.link = !strcmp(v, "on");
     }
@@ -551,6 +552,7 @@ static void cfg_save(void)
     fprintf(f, "screen=%s\n", S.windowed ? "window" : "fullscreen");
     fprintf(f, "# play_opens: what Play in RecompLauncher opens: game, or ways = the game's ways to play (party, linked cabinets)\nplay_opens=%s\n", S.play_ways ? "ways" : "game");
     fprintf(f, "# test_modes: show the Test ways (several linked windows on this PC) in the menu\ntest_modes=%s\n", S.tests ? "on" : "off");
+    fprintf(f, "# menu_reminder: the message at the start of a game that says how a controller opens its menu\nmenu_reminder=%s\n", S.no_tip ? "off" : "on");
     fprintf(f, "# linked_sound: several players on this PC: player1 = only player 1's game is heard, all = every player's\nlinked_sound=%s\n", S.all_sound ? "all" : "player1");
     fprintf(f, "# theme: the launcher's colours, 0 = as it always was; game_pictures: screenshots, or covers (your own covers/<Game>.png)\ntheme=%d\ngame_pictures=%s\n", S.theme, S.covers ? "covers" : "screenshots");
     fprintf(f, "# tell_new_version: on = ask GitHub once at start whether a newer version is out, and say so (nothing is downloaded)\ntell_new_version=%s\n", S.tell_new ? "on" : "off");
@@ -1178,7 +1180,7 @@ static int screen = SC_MENU, sel_game, sel_mode, focus;     /* focus 0: the game
 static int sel_set; static Uint64 count_until; static char message[160]; static Uint64 message_until;
 static bool auto_session;                                   /* started by Windows (--auto): the watchdog's restart applies */
 static bool want_quit;
-enum { SET_AUTO, SET_DELAY, SET_CLOSED, SET_SCREEN, SET_TESTS, SET_GFX, SET_SOUND, SET_PADS, SET_LIGHTS, SET_RECORD, SET_ROMS, SET_NEW, SET_SETUP, SET_ADDR, SET_N };
+enum { SET_ROMS, SET_GFX, SET_PADS, SET_TIP, SET_SCREEN, SET_NEW, SET_SETUP, SET_AUTO, SET_DELAY, SET_CLOSED, SET_SOUND, SET_LIGHTS, SET_ADDR, SET_TESTS, SET_RECORD, SET_N };
 static bool gfx_page;                             /* Settings > Picture and sound for all games: its rows are gfx[] and Back */
 static bool pad_page;                             /* Settings > Controllers: the two rows of engine/eng_stick.h, Back, and the sticks as they are now */
 enum { PD_CENTRE, PD_ZONE, PD_WHEEL, PD_FORGET, PD_TEST, PD_BACK, PD_N };
@@ -1187,10 +1189,12 @@ static bool test_page; static int wheel_sel; static Uint64 test_hold;      /* th
 /* FIRST-TIME SETUP: the ROMs folder, a controller check and the screen type on one page. It opens by itself when nothing has been saved yet, and from Settings */
 static bool setup_page; static char pad_seen[80];  /* pad_seen: the last button pressed, and on which controller */
 static bool look_page;                             /* Settings > Launcher look */
+static bool roms_page;                             /* Settings > ROMs folder */
+enum { RP_DIR, RP_FIND, RP_AGAIN, RP_BACK, RP_N };
 enum { LK_SCREEN, LK_THEME, LK_PICS, LK_BACK, LK_N };
 enum { UP_ROMS, UP_PADS, UP_SCREEN, UP_DONE, UP_N };
 static gfx_t *gfx_screen(void) { for (int i = 0; i < NGFX; i++) if (!strcmp(gfx[i].key, "screen_type")) return &gfx[i]; return gfx; }
-#define SET_ROWS (gfx_page ? NGFX + 1 : pad_page ? PD_N : setup_page ? UP_N : look_page ? LK_N : SET_N)
+#define SET_ROWS (roms_page ? RP_N : gfx_page ? NGFX + 1 : pad_page ? PD_N : setup_page ? UP_N : look_page ? LK_N : SET_N)
 
 static void say(const char *m) { snprintf(message, sizeof message, "%s", m); message_until = SDL_GetTicks64() + 4000; }
 
@@ -1212,6 +1216,7 @@ static Uint64 run_since;                          /* when the game was started (
  * zip in it). A game reads its zips from there (engine/rom_where.h): nothing is copied. Which ones: games\<Game>\roms\needed.txt,
  * one name a line (tools/make_arcade_kit.sh); "+" before a name: a companion set (an I/O board, a sound chip, a clone's parent). MAME keeps
  * its chips there, other collections inside the game's own zip: handed to the game when it is there, called missing only once the game says a chip is. They are looked for in its subfolders too, in any mix of capitals. Paths are UTF-8 */
+#include "rom_finder.h"
 typedef struct { char z[64], at[1024]; bool seven; } need_t;      /* at: where it is; seven: only as a .7z */
 static need_t need[160]; static int nneed = -1, n7z, walked; static bool roms_seen;
 static bool need_plus;                            /* the name being handed over has the "+" */
@@ -1265,19 +1270,31 @@ static bool dir_exists(const char *u)                   /* UTF-8 */
     struct stat st; return stat(u, &st) == 0 && S_ISDIR(st.st_mode);
 #endif
 }
+static const char *u8(const char *p)                   /* a path of this program's own (base), in UTF-8 */
+{
+#ifdef _WIN32
+    static char o[1100]; wchar_t w[1024]; MultiByteToWideChar(CP_ACP, 0, p, -1, w, 1024); WideCharToMultiByte(CP_UTF8, 0, w, -1, o, sizeof o, NULL, NULL); return o;
+#else
+    return p;
+#endif
+}
+static const char *found_dir(void) { static char d[1100]; if (!*d) snprintf(d, sizeof d, "%sfound-roms", u8(base)); return d; }
 static void roms_scan(void)
 {
     roms_seen = true; nneed = 0; n7z = walked = 0; for (int i = 0; i < NGAMES; i++) needs(&games[i], need_add, NULL);
-    if (!*roms_dir || !nneed) return;
-    rom_walk(roms_dir, 0); int n = 0; for (int i = 0; i < nneed; i++) n += need[i].at[0] != 0;
-    logm("ROMs folder %s: %d of the %d zips the games use, %d files looked at%s", roms_dir, n, nneed, walked, n7z ? " (some are .7z: the games read .zip only)" : "");
+    if (!nneed) return;
+    rom_walk(found_dir(), 6);                            /* the ones put together here: always complete, so before a zip that may not be */
+    if (*roms_dir) rom_walk(roms_dir, 0);
+    int n = 0; for (int i = 0; i < nneed; i++) n += need[i].at[0] != 0;
+    logm("ROMs folder %s: %d of the %d zips the games use, %d files looked at%s", roms_dir, n, nneed, walked, n7z ? " (some are .7z)" : "");
 }
+static bool finder_done;                                 /* this folder has been looked through by checksum (rom_finder.h) */
 static void roms_set(const char *p)                      /* a folder, or a file in it */
 {
     snprintf(roms_dir, sizeof roms_dir, "%s", p); size_t n = strlen(roms_dir);
     if (n > 3 && (!_stricmp(roms_dir + n - 4, ".zip") || !_stricmp(roms_dir + n - 3, ".7z"))) { while (n && roms_dir[n - 1] != '/' && roms_dir[n - 1] != '\\') n--; roms_dir[n] = 0; }
     while (n > 1 && (roms_dir[n - 1] == '/' || roms_dir[n - 1] == '\\') && roms_dir[n - 2] != ':') roms_dir[--n] = 0;
-    roms_seen = false;
+    roms_seen = false; finder_done = false;
 }
 /* has the game unpacked its ROMs already? (or were they put there loose): then it needs no zip. zips: any zip of the player's own in its roms folder */
 static bool plain_rom(const char *n)
@@ -1344,13 +1361,44 @@ static bool roms_ok(int gi, int mi)                     /* before a start: false
     lack_game = gi; lack_mode = mi; lack_btn = 0; for (int i = 0; i < nlack; i++) if (lack[i].st != 1) logm("%s: %s is %s", g->name, lack[i].z, lack[i].st == 2 ? "there only as a .7z" : "missing");
     return false;
 }
+static int last_reported = -1;
 static bool roms_reported(int gi, int mi)               /* after it closed: did it say something was missing? */
 {
     char p[MAX_PATH], l[48]; report_path(&games[gi], p, sizeof p); FILE *f = fopen(p, "r"); if (!f) return false; nbad = 0;
     while (fgets(l, sizeof l, f)) { l[strcspn(l, "\r\n")] = 0; if (*l && nbad < 64) snprintf(bad[nbad++], sizeof bad[0], "%s", l); }
     fclose(f); remove(p); if (!nbad) return false;
+    if (last_reported != gi) finder_done = false; last_reported = gi;      /* (once: its zip may lack what another file here has) */
     roms_seen = false; game_said = true; lacking(&games[gi]); game_said = false; lack_game = gi; lack_mode = mi; lack_btn = 0; logm("%s: %d ROM files missing, the first %s", games[gi].name, nbad, bad[0]); return true;
 }
+/* THE FINDER (rom_finder.h): asked for by a new folder, "Look again", or a game that cannot start; what it put together is there when the folder is scanned again */
+static bool finder_wait, finder_again, finder_pc;       /* wait: a game waits for it (SC_ROMS); again: the folder changed meanwhile; pc: "Find them for me" */
+static const char *fz[8]; static char fz_[8][64]; static int nfz;
+static void finder_need(const char *z, void *u) { (void)u; if (nfz < 8) { snprintf(fz_[nfz], sizeof fz_[0], "%s", z); fz[nfz] = fz_[nfz]; nfz++; } }
+static bool finder_list(void) { char l[1200]; snprintf(l, sizeof l, "%sadvanced" PS "romlist.txt", u8(base)); if (rf_load(l)) return true; logm("no advanced" PS "romlist.txt: ROMs are found by name only"); return false; }
+static void finder_go(void)
+{
+    if (SDL_AtomicGet(&RF.state) == 1) { SDL_AtomicSet(&RF.stop, 1); finder_again = true; return; }
+    finder_done = true; if (!*roms_dir || !finder_list()) return;
+    if (!roms_seen) roms_scan();
+    rf_nj = 0; bool z;
+    for (int g = 0; g < NGAMES; g++) {
+        if (unpacked(&games[g], &z) && !(g == lack_game && finder_wait)) continue;
+        nfz = 0; needs(&games[g], finder_need, NULL);
+        for (int i = 0; i < nfz; i++) {
+            const int s = rf_find_set(fz[i]); if (s < 0 || (i && strncmp(fz[i], "namco", 5))) continue;      /* (a parent set only lends its files) */
+            int j = 0; while (j < rf_nj && rf_j[j].set != s) j++; if (j == rf_nj) { if (rf_nj >= RF_SETS) break; memset(&rf_j[j], 0, sizeof rf_j[j]); rf_j[j].set = s; rf_nj++; }
+            for (int k = 0; k < nfz && rf_j[j].nz < 4; k++) { char p[1200]; const need_t *w = need_of(fz[k]); snprintf(p, sizeof p, "%sgames" PS "%s" PS "roms" PS "%s", base, games[g].folder, fz[k]);
+                if (file_exists(p)) snprintf(rf_j[j].zips[rf_j[j].nz++], 1024, "%s", u8(p)); else if (w && w->at[0]) snprintf(rf_j[j].zips[rf_j[j].nz++], 1024, "%s", w->at); }
+        }
+    }
+    if (rf_nj && rf_start(roms_dir, found_dir())) finder_done = false; else finder_wait = false;
+}
+static void finder_pc_go(void) { if (SDL_AtomicGet(&RF.state) == 1 || !finder_list()) return; finder_pc = true; snprintf(rf_skip, sizeof rf_skip, "%s", u8(base)); { const size_t n = strlen(rf_skip); if (n) rf_skip[n - 1] = 0; }
+    SDL_AtomicSet(&RF.files, 0); SDL_AtomicSet(&RF.stop, 0); SDL_AtomicSet(&RF.state, 1); SDL_Thread *t = SDL_CreateThread(rf_pc_work, "rom search", NULL); if (t) SDL_DetachThread(t); else { SDL_AtomicSet(&RF.state, 0); finder_pc = false; } }
+static const rf_job *finder_of(const game_t *g) { nfz = 0; needs(g, finder_need, NULL); const int s = nfz ? rf_find_set(fz[0]) : -1; for (int i = 0; s >= 0 && i < rf_nj; i++) if (rf_j[i].set == s) return &rf_j[i]; return NULL; }
+static bool finder_busy(void) { return SDL_AtomicGet(&RF.state) == 1; }
+static void finder_text(char *b, size_t n) { snprintf(b, n, "%s: %d files so far", RF.now[0] ? RF.now : "Looking", SDL_AtomicGet(&RF.files)); }
+
 static void roms_choose(void)                            /* Settings > ROMs folder: the system's own folder window */
 {
     char p[1024] = "";
@@ -1362,12 +1410,12 @@ static void roms_choose(void)                            /* Settings > ROMs fold
     FILE *f = popen("zenity --file-selection --directory --title='The folder with your MAME ROM zips' 2>/dev/null || kdialog --getexistingdirectory 2>/dev/null", "r");
     if (f) { if (fgets(p, sizeof p, f)) p[strcspn(p, "\r\n")] = 0; pclose(f); }
 #endif
-    if (*p) { roms_set(p); cfg_save(); }
+    if (*p) { roms_set(p); cfg_save(); finder_go(); }
 }
 static void fav_toggle(int g) { fav[g] = !fav[g]; order_make(); cfg_save(); char b[120]; snprintf(b, sizeof b, fav[g] ? "%s is a favourite" : "%s is no longer a favourite", games[g].name); say(b); }
 static void start_mode(int g, int m, bool from_auto)
 {
-    if (!roms_ok(g, m)) { screen = SC_ROMS; return; }
+    if (!roms_ok(g, m)) { screen = SC_ROMS; if (*roms_dir && !finder_done) { finder_wait = true; finder_go(); } return; }
     gfx_env(g, &games[g].m[m]);
     { char p[MAX_PATH]; snprintf(p, sizeof p, "%sgames" PS "%s" PS WAYS_ASKED, base, games[g].folder); remove(p); put_env("N22_MORE_WAYS", only_game >= 0 && games[g].nmodes > 1 ? WAYS_ASKED : ""); }
     if (!launch(g, m)) { char b[160]; snprintf(b, sizeof b, "%s could not start. Check that games" PS "%s" PS "%s is there.", games[g].name, games[g].folder, exe_name(&games[g])); say(b); screen = SC_MENU; return; }
@@ -1402,11 +1450,23 @@ static void show_ways(int g)                      /* the menu, on this game's wa
     ways_t w; plan_ways(&games[g], &w); screen = SC_MENU; sel_game = g; focus = 1; sel_mode = 0; logm("%s: its ways to play", games[g].name);
     for (int want = 2; want <= 3 && !sel_mode; want++) for (int i = 0; i < games[g].nmodes; i++) if (w.kind[i] == want) { sel_mode = i; break; }
 }
+/* each frame: has it finished? */
+static void finder_poll(void)
+{
+    if (SDL_AtomicGet(&RF.state) != 2) return;
+    SDL_AtomicSet(&RF.state, 0); roms_seen = false; char b[200];
+    if (finder_pc) { finder_pc = false; if (rf_pc_n) { logm("the search of this PC: %d zips in %s", rf_pc_n, rf_pc); roms_set(rf_pc); cfg_save(); finder_go(); } else say("No ROM files for these games were found on this PC"); return; }
+    if (finder_again) { finder_again = false; finder_go(); return; }
+    finder_done = true; int made = 0; for (int i = 0; i < rf_nj; i++) { made += rf_j[i].state == 2; if (rf_j[i].state > 1) logm("%s: %s (%d of %d files missing)", rf_set[rf_j[i].set].name, rf_j[i].state == 2 ? "put together from what is in the ROMs folder" : "not complete", rf_j[i].miss, rf_set[rf_j[i].set].n); }
+    logm("looked inside %d files", SDL_AtomicGet(&RF.files));
+    if (finder_wait) { finder_wait = false; if (screen == SC_ROMS) { start_mode(lack_game, lack_mode, false); return; } }
+    int of; const int have = roms_ready(&of); snprintf(b, sizeof b, "%d of the %d games are ready to play", have, of); if (!roms_page && (made || screen == SC_SETTINGS)) say(b);
+}
 static void lack_act(int key)                      /* the missing-ROMs screen: its three buttons */
 {
     if (key == SDLK_LEFT || key == SDLK_UP) lack_btn = (lack_btn + 2) % 3; else if (key == SDLK_RIGHT || key == SDLK_DOWN) lack_btn = (lack_btn + 1) % 3;
     else if (key == SDLK_ESCAPE || (key == SDLK_RETURN && lack_btn == 2)) { if (only_game >= 0) want_quit = true; screen = SC_MENU; }
-    else if (key == SDLK_RETURN) { if (lack_btn == 0) { char was[1024]; snprintf(was, sizeof was, "%s", roms_dir); roms_choose(); if (!strcmp(was, roms_dir) && roms_seen) return; } roms_seen = false; start_mode(lack_game, lack_mode, false); }
+    else if (key == SDLK_RETURN) { if (lack_btn == 0) { char was[1024]; snprintf(was, sizeof was, "%s", roms_dir); roms_choose(); if (!strcmp(was, roms_dir) && roms_seen) return; } else finder_done = false; roms_seen = false; start_mode(lack_game, lack_mode, false); }
 }
 static int bar = -1;                              /* the bottom bar's buttons with the keys / a pad: -1 none, 0 Settings (Games), 1 Quit */
 static void act(int key, SDL_Window *win)        /* key: SDLK_UP/DOWN/LEFT/RIGHT/RETURN/ESCAPE (pads are mapped to these) */
@@ -1440,7 +1500,10 @@ static void act(int key, SDL_Window *win)        /* key: SDLK_UP/DOWN/LEFT/RIGHT
         const int d = key == SDLK_LEFT ? -1 : 1;
         if (key == SDLK_UP) sel_set = (sel_set + SET_ROWS - 1) % SET_ROWS;
         else if (key == SDLK_DOWN) { if (sel_set == SET_ROWS - 1) bar = 0; else sel_set++; }
-        else if (key == SDLK_ESCAPE) { if (gfx_page) { gfx_page = false; sel_set = SET_GFX; } else if (pad_page) { pad_page = false; sel_set = setup_page ? UP_PADS : SET_PADS; } else if (look_page) { look_page = false; sel_set = SET_SCREEN; } else { if (setup_page) cfg_save(); setup_page = false; screen = SC_MENU; } }
+        else if (key == SDLK_ESCAPE) { if (roms_page) { roms_page = false; sel_set = setup_page ? UP_ROMS : SET_ROMS; } else if (gfx_page) { gfx_page = false; sel_set = SET_GFX; } else if (pad_page) { pad_page = false; sel_set = setup_page ? UP_PADS : SET_PADS; } else if (look_page) { look_page = false; sel_set = SET_SCREEN; } else { if (setup_page) cfg_save(); setup_page = false; screen = SC_MENU; } }
+        else if (roms_page) {
+            if (key == SDLK_RETURN) { if (sel_set == RP_DIR) roms_choose(); else if (sel_set == RP_FIND) finder_pc_go(); else if (sel_set == RP_AGAIN) { roms_seen = false; finder_go(); } else { roms_page = false; sel_set = setup_page ? UP_ROMS : SET_ROMS; } }
+        }
         else if (pad_page) {
             if (sel_set == PD_BACK) { if (key == SDLK_RETURN) { pad_page = false; sel_set = setup_page ? UP_PADS : SET_PADS; } }
             else if (sel_set == PD_WHEEL) { const int n = ws_ndev(); WS.done[0] = 0; if (!n) snprintf(WS.done, sizeof WS.done, "No wheel found"); else if (key == SDLK_RETURN) ws_begin(wheel_sel % n); else wheel_sel = (wheel_sel + n + d) % n; }
@@ -1453,7 +1516,7 @@ static void act(int key, SDL_Window *win)        /* key: SDLK_UP/DOWN/LEFT/RIGHT
             else { gfx_t *x = &gfx[sel_set]; x->sel = (x->sel + d + x->n + 1) % (x->n + 1); cfg_save(); }
         }
         else if (setup_page) {
-            if (sel_set == UP_ROMS && key == SDLK_RETURN) roms_choose();
+            if (sel_set == UP_ROMS && key == SDLK_RETURN) { roms_page = true; sel_set = 0; }
             else if (sel_set == UP_PADS && key == SDLK_RETURN) { pad_page = true; sel_set = 0; }
             else if (sel_set == UP_SCREEN) { gfx_t *x = gfx_screen(); x->sel = (x->sel + d + x->n + 1) % (x->n + 1); cfg_save(); }
             else if (sel_set == UP_DONE && key == SDLK_RETURN) { cfg_save(); setup_page = false; screen = SC_MENU; }
@@ -1470,12 +1533,13 @@ static void act(int key, SDL_Window *win)        /* key: SDLK_UP/DOWN/LEFT/RIGHT
             case SET_AUTO: auto_next(d); cfg_save(); run_key_set(S.auto_game >= 0); break;
             case SET_DELAY: { int i = 0; while (i < 4 && delays[i] != S.delay) i++; i = (i + d + 5) % 5; S.delay = delays[i]; cfg_save(); break; }
             case SET_CLOSED: S.restart = !S.restart; cfg_save(); break;
+            case SET_TIP: S.no_tip = !S.no_tip; cfg_save(); break;
             case SET_SOUND: S.all_sound = !S.all_sound; cfg_save(); break;
             case SET_TESTS: S.tests = !S.tests; cfg_save(); if (!way_shown(&games[sel_game].m[sel_mode])) sel_mode = 0; break;
             case SET_SCREEN: look_page = true; sel_set = 0; break;
             case SET_GFX: gfx_page = true; sel_set = 0; break;
             case SET_PADS: pad_page = true; sel_set = 0; break;
-            case SET_ROMS: if (key == SDLK_RETURN) roms_choose(); break;
+            case SET_ROMS: roms_page = true; sel_set = 0; break;
             case SET_NEW: S.tell_new = !S.tell_new; cfg_save(); tell_new(); break;
             case SET_LIGHTS: all_set("lights", !all_on("lights", "bottom-left")); break;
             case SET_RECORD: all_set("record", !all_on("record", "off")); break;
@@ -1832,34 +1896,43 @@ static void draw(int W, int H, SDL_Window *win)
         text_c(cb, f_small, W / 2.0f, H * 0.36f + 130 * k, "Enter on the keyboard skips what the wheel does not have. Esc stops, and nothing is changed.", C_DIM);
     } else if (screen == SC_SETTINGS) {
         if (sel_set >= SET_ROWS) sel_set = 0;
-        static const char *names[SET_N] = { "Start a game when Windows starts", "Countdown before the game starts", "When the game closes",
-                                             "Launcher look", "Test modes", "Picture and sound for all games", "Sound with several players on this PC", "Controllers", "Link status lights (all games)", "Session recordings (all games)", "ROMs folder", "Tell me about new versions", "First-time setup",
-                                             "This PC's network address" };
+        static const char *names[SET_N] = { [SET_ROMS] = "ROMs folder", [SET_GFX] = "Picture and sound", [SET_PADS] = "Controllers", [SET_TIP] = "Menu reminder when a game starts",
+                                             [SET_SCREEN] = "Launcher look", [SET_NEW] = "Tell me about new versions", [SET_SETUP] = "First-time setup",
+                                             [SET_AUTO] = "Start a game when Windows starts", [SET_DELAY] = "Countdown before it starts", [SET_CLOSED] = "When that game closes",
+                                             [SET_SOUND] = "Sound with several players on this PC", [SET_LIGHTS] = "Link status lights", [SET_ADDR] = "This PC's network address",
+                                             [SET_TESTS] = "Test modes", [SET_RECORD] = "Session recordings" };
         static char rom_value[200], rom_hint[300];
         if (!gfx_page && !pad_page) {
             int of; const int have = roms_ready(&of); const size_t rl = strlen(roms_dir); size_t cut = rl > 44 ? rl - 41 : 0; while (cut && cut < rl && ((unsigned char)roms_dir[cut] & 0xC0) == 0x80) cut++;
             if (!*roms_dir) snprintf(rom_value, sizeof rom_value, "Choose"); else if (of) snprintf(rom_value, sizeof rom_value, "%s%s  (%d of %d games)", cut ? "..." : "", roms_dir + cut, have, of); else snprintf(rom_value, sizeof rom_value, "%s%s", cut ? "..." : "", roms_dir + cut);
-            snprintf(rom_hint, sizeof rom_hint, "Choose the folder with your MAME zips, or drop it on this window. Folders inside it are searched too. The games read the zips from there: nothing is copied or changed.%s",
-                     n7z ? " Some of yours are .7z files: the games need them as .zip." : "");
+            snprintf(rom_hint, sizeof rom_hint, "Where your ROM files are, which games are ready, and what the others need. You can also drop the folder on this window.");
         }
         const char *hints[SET_N] = {
-            "When Windows signs in, the launcher opens, counts down and starts this game. On a cabinet PC, set Windows to sign in automatically.",
-            "How long the countdown waits before the game starts. Any key or button during the countdown opens the menu instead.",
-            "After an automatic start: restart the game whenever it closes, so the cabinet always returns to attract mode.",
-            "Full screen or a window, the colours, and screenshots or your own box art.",
-            "Shows the Test ways to play: several linked windows on this PC, to check the link without a second cabinet.",
-            "Resolution, widescreen, volume and more, set once for every game instead of in each one.",
-            "Party and other linked ways on one PC. Player 1 only, or every player's own game heard at once. Takes effect at the next start.",
-            "See the sticks move, and centre them if a game steers, flies or aims by itself.",
-            "Small lights in a corner of each linked game that show which cabinets it can hear.",
-            "Each game keeps its last session's inputs (a few KB) so a problem can be replayed. Off keeps none.",
-            rom_hint,
-            "On asks GitHub once at each start whether a newer version is out, and says so here. Nothing is downloaded, and nothing about you is sent.",
-            "The page that opens the first time: the ROMs folder, a controller check and the screen type.",
-            "The address to type into the other cabinets' Network page when setting the addresses by hand." };
-        text(cb, f_big, pad, top, gfx_page ? "Picture and sound for all games" : pad_page ? "Controllers" : setup_page ? "Welcome. Three things to set up" : look_page ? "Launcher look" : "Settings", C_TEXT);
-        float y = top + 64 * k; const float fit = (bottom - y - 84 * k) / SET_ROWS - 8 * k, rowh = fit < 60 * k ? fit : 60 * k;   /* (the hint keeps its place under them) */
-        const float w = W - 2 * pad < 1200 * k ? W - 2 * pad : 1200 * k;   /* a column, so a name and its value are read together */
+            [SET_AUTO] = "When Windows signs in, the launcher opens, counts down and starts this game. On a cabinet PC, set Windows to sign in automatically.",
+            [SET_DELAY] = "How long the countdown waits before the game starts. Any key or button during the countdown opens the menu instead.",
+            [SET_CLOSED] = "After an automatic start: restart the game whenever it closes, so the cabinet always returns to attract mode.",
+            [SET_SCREEN] = "Full screen or a window, the colours, and screenshots or your own box art.",
+            [SET_TESTS] = "Shows the Test ways to play: several linked windows on this PC, to check the link without a second cabinet.",
+            [SET_TIP] = "With a controller connected, each game says for a few seconds how to open its menu: click the right stick, or hold Start. Off hides that message.",
+            [SET_GFX] = "Resolution, widescreen, volume and more, set once for every game instead of in each one.",
+            [SET_SOUND] = "Party and other linked ways on one PC. Player 1 only, or every player's own game heard at once. Takes effect at the next start.",
+            [SET_PADS] = "See the sticks move, and centre them if a game steers, flies or aims by itself.",
+            [SET_LIGHTS] = "Small lights in a corner of each linked game that show which cabinets it can hear.",
+            [SET_RECORD] = "Each game keeps its last session's inputs (a few KB) so a problem can be replayed. Off keeps none.",
+            [SET_ROMS] = rom_hint,
+            [SET_NEW] = "On asks GitHub once at each start whether a newer version is out, and says so here. Nothing is downloaded, and nothing about you is sent.",
+            [SET_SETUP] = "The page that opens the first time: the ROMs folder, a controller check and the screen type.",
+            [SET_ADDR] = "The address to type into the other cabinets' Network page when setting the addresses by hand." };
+        text(cb, f_big, pad, top, roms_page ? "ROMs folder" : gfx_page ? "Picture and sound for all games" : pad_page ? "Controllers" : setup_page ? "Welcome. Three things to set up" : look_page ? "Launcher look" : "Settings", C_TEXT);
+        /* the sections: a name in the margin beside its first row, and a little room above it */
+        static const char *const sect_set[SET_N] = { [SET_ROMS] = "Games", [SET_SCREEN] = "This launcher", [SET_AUTO] = "Cabinet", [SET_SOUND] = "Linked play", [SET_TESTS] = "Testing" };
+        const char *sect[SET_N + NGFX + 1] = { 0 }; const bool plain = !roms_page && !gfx_page && !pad_page && !setup_page && !look_page;
+        if (plain) for (int i = 0; i < SET_N; i++) sect[i] = sect_set[i];
+        if (gfx_page) sect[NGFX] = "";                   /* (Back: only the room) */
+        if (gfx_page) for (int i = 0; i < NGFX; i++) sect[i] = !strcmp(gfx[i].key, "resolution") ? "Picture" : !strcmp(gfx[i].key, "menu_size") ? "Screen extras" : !strcmp(gfx[i].key, "volume") ? "Sound" : !strcmp(gfx[i].key, "practice") ? "Play" : NULL;
+        int nsect = 0; for (int i = 1; i < SET_ROWS; i++) nsect += sect[i] != NULL; const float gap = 14 * k, side = plain || gfx_page ? 210 * k : 0;
+        float y = top + 64 * k; const float fit = (bottom - y - 84 * k - nsect * gap) / SET_ROWS - 8 * k, rowh = fit < 60 * k ? fit : 60 * k;   /* (the hint keeps its place under them) */
+        const float w = (W - 2 * pad < 1200 * k + side ? W - 2 * pad : 1200 * k + side) - side;   /* a column, so a name and its value are read together */
         static char addrs[4][48]; static int na; static Uint64 addr_at;      /* this PC's addresses, read every 2 s */
         if (SDL_GetTicks64() >= addr_at) { na = my_addresses(addrs, 4); addr_at = SDL_GetTicks64() + 2000; }
         static const char *const up_name[UP_N] = { "ROMs folder", "Controller", "Screen type", "Done: to the games" };
@@ -1868,9 +1941,15 @@ static void draw(int W, int H, SDL_Window *win)
         static const char *const lk_name[LK_N] = { "Launcher display", "Colours", "Game pictures", "Back" };
         static const char *const lk_hint[LK_N] = { "Show this launcher full screen or in a window.", "The launcher's own colours. The games are not changed.",
             "Box art uses your own pictures: a folder called covers beside the launcher, with a PNG for each game named as its folder in games, such as Rave Racer.png. A game without one keeps its screenshot.", "" };
-        const int rows = SET_ROWS; const bool gp = gfx_page, pp = pad_page, up = setup_page, lk = look_page;                   /* (a click below may change the page) */
-        for (int i = 0; i < rows && gp == gfx_page && pp == pad_page && up == setup_page && lk == look_page; i++) {
-            struct nk_rect r = nk_rect(pad, y + i * (rowh + 8 * k), w, rowh);
+        static const char *const rp_name[RP_N] = { "Choose the folder", "Find them for me", "Look again", "Back" };
+        const char *const rp_hint[RP_N] = { "The folder with your ROM files, or drop it on this window. The files can have any name, be in folders inside it, unpacked, or .7z: the launcher knows them by what is in them. Yours are only read, never changed.",
+            "Searches this PC's drives for a folder with ROM files these games use. It takes a minute or two.", "After adding files to the folder.", "" };
+        const int rows = SET_ROWS; const bool gp = gfx_page, pp = pad_page, up = setup_page, lk = look_page, rp = roms_page;                   /* (a click below may change the page) */
+        float down = 0;
+        for (int i = 0; i < rows && gp == gfx_page && pp == pad_page && up == setup_page && lk == look_page && rp == roms_page; i++) {
+            if (i && sect[i]) down += gap;
+            struct nk_rect r = nk_rect(pad + side, y + down + i * (rowh + 8 * k), w, rowh);
+            if (sect[i]) text(cb, f_small, pad, r.y + (rowh - f_small->handle.height) / 2, sect[i], C_AMBER);
             if (nk_input_is_mouse_hovering_rect(in, r) && in->mouse.delta.x + in->mouse.delta.y != 0) { sel_set = i; bar = -1; }
             const bool s = i == sel_set && bar < 0;
             nk_fill_rect(cb, r, 8 * k, s ? C_AMBER : C_PANEL);
@@ -1879,9 +1958,10 @@ static void draw(int W, int H, SDL_Window *win)
                 if (WS.done[0]) snprintf(pv, sizeof pv, "%s", WS.done); else if (n) snprintf(pv, sizeof pv, "%.60s%s", nm ? nm : "Wheel", ws_find(at) >= 0 ? " (set up)" : ""); else snprintf(pv, sizeof pv, "None found"); }
             else if (pp && i == PD_FORGET) { snprintf(pl, sizeof pl, "Forget the wheels set up here"); if (ws_n) snprintf(pv, sizeof pv, "%d set up", ws_n); else snprintf(pv, sizeof pv, "None"); }
             else if (pp && i == PD_TEST) { snprintf(pl, sizeof pl, "Test the controls"); snprintf(pv, sizeof pv, "Open"); }
-            text(cb, f_mid, r.x + 24 * k, r.y + (rowh - f_mid->handle.height) / 2, pp ? pl : !gp && setup_page ? up_name[i] : !gp && look_page ? lk_name[i] : !gp ? names[i] : i < NGFX ? gfx[i].name : "Back", s ? C_DARK : C_SEC);
+            text(cb, f_mid, r.x + 24 * k, r.y + (rowh - f_mid->handle.height) / 2, rp ? rp_name[i] : pp ? pl : !gp && setup_page ? up_name[i] : !gp && look_page ? lk_name[i] : !gp ? names[i] : i < NGFX ? gfx[i].name : "Back", s ? C_DARK : C_SEC);
             char v[200] = "";
-            if (gp) { if (i < NGFX) snprintf(v, sizeof v, "%s", gfx[i].sel ? gfx[i].label[gfx[i].sel - 1] : gfx[i].none ? gfx[i].none : "Each game's own"); }
+            if (rp) { if (i == RP_DIR) snprintf(v, sizeof v, "%s", rom_value); }
+            else if (gp) { if (i < NGFX) snprintf(v, sizeof v, "%s", gfx[i].sel ? gfx[i].label[gfx[i].sel - 1] : gfx[i].none ? gfx[i].none : "Each game's own"); }
             else if (pp) snprintf(v, sizeof v, "%s", pv);
             else if (setup_page) {
                 int n = 0; while (n < 8 && eng_pad_nth(n)) n++; const gfx_t *x = gfx_screen();
@@ -1902,6 +1982,7 @@ static void draw(int W, int H, SDL_Window *win)
             case SET_CLOSED: snprintf(v, sizeof v, "%s", S.restart ? "Restart the game" : "Return to this menu"); break;
             case SET_SCREEN: snprintf(v, sizeof v, "%s, %s", S.windowed ? "Window" : "Full screen", themes[S.theme < 0 || S.theme >= NTHEMES ? 0 : S.theme].name); break;
             case SET_NEW: snprintf(v, sizeof v, "%s", S.tell_new ? "On" : "Off"); break;
+            case SET_TIP: snprintf(v, sizeof v, "%s", S.no_tip ? "Off" : "On"); break;
             case SET_SOUND: snprintf(v, sizeof v, "%s", S.all_sound ? "All players" : "Player 1 only"); break;
             case SET_TESTS: snprintf(v, sizeof v, "%s", S.tests ? "Shown" : "Hidden"); break;
             case SET_LIGHTS: snprintf(v, sizeof v, "%s", all_on("lights", "bottom-left") ? "On" : "Off"); break;
@@ -1932,8 +2013,21 @@ static void draw(int W, int H, SDL_Window *win)
             }
             if (!n) text(cb, f_small, pad + 24 * k, by - R, "Connect a controller to see its sticks here.", C_SEC);
         }
-        const char *hint = pad_page ? pad_hint[sel_set] : !gfx_page && setup_page ? up_hint[sel_set] : !gfx_page && look_page ? lk_hint[sel_set] : !gfx_page ? hints[sel_set] : sel_set < NGFX ? gfx[sel_set].hint : "Settings a game does not have are left alone. A game's own menu can still change them while it runs.";
-        if (hint[0]) wrap(cb, f_small, pad + 24 * k, y + SET_ROWS * (rowh + 8 * k) + 12 * k, w - 48 * k, no_stop(hint), C_SEC);   /* under the rows */
+        if (roms_page) {                                                 /* which games are ready, and why the others are not */
+            float gy = y + RP_N * (rowh + 8 * k) + 118 * k; char b[200]; int of; const int have = roms_ready(&of);
+            if (finder_busy()) { finder_text(b, sizeof b); text(cb, f_mid, pad + 24 * k, gy, b, C_AMBER); }
+            else {
+                snprintf(b, sizeof b, have == of ? "All %d games are ready to play" : "%d of the %d games are ready to play. Not ready:", have, of); text(cb, f_mid, pad + 24 * k, gy, b, have == of ? nk_rgb(96, 208, 120) : C_TEXT); gy += 44 * k;
+                const int per = (int)((bottom - gy) / (30 * k)) > 1 ? (int)((bottom - gy) / (30 * k)) : 1, cols = W > 1500 * k ? 3 : 2; const float cw = (W - 2 * pad - 24 * k) / cols; int n = 0; bool z;
+                for (int g = 0; g < NGAMES; g++) { const int l = lacking(&games[g]); const rf_job *j = finder_of(&games[g]); const bool part = !l && j && j->state == 3; if (!nlack || (!l && !part) || unpacked(&games[g], &z)) continue;
+                    if (n >= per * cols) break;
+                    const int all = j ? rf_set[j->set].n : 0;
+                    if (n == per * cols - 1 && of - have > per * cols) snprintf(b, sizeof b, "and %d more", of - have - n); else if (part) snprintf(b, sizeof b, "%s: may not start, %d of its %d files not recognised", games[g].name, j->miss, all); else if (j && j->state == 3 && j->miss < all) snprintf(b, sizeof b, "%s: %d of its %d files missing", games[g].name, j->miss, all); else if (j && j->state == 1) snprintf(b, sizeof b, "%s: a shared file is missing", games[g].name); else snprintf(b, sizeof b, "%s: not found", games[g].name);
+                    text(cb, f_small, pad + 24 * k + cw * (float)(n / per), gy + 30 * k * (float)(n % per), b, C_SEC); n++; }
+            }
+        }
+        const char *hint = roms_page ? rp_hint[sel_set] : pad_page ? pad_hint[sel_set] : !gfx_page && setup_page ? up_hint[sel_set] : !gfx_page && look_page ? lk_hint[sel_set] : !gfx_page ? hints[sel_set] : sel_set < NGFX ? gfx[sel_set].hint : "Settings a game does not have are left alone. A game's own menu can still change them while it runs.";
+        if (hint[0]) wrap(cb, f_small, pad + side + 24 * k, y + nsect * gap + SET_ROWS * (rowh + 8 * k) + 12 * k, w - 48 * k, no_stop(hint), C_SEC);   /* under the rows */
     } else if (screen == SC_RUNNING) {                   /* until the game's window is up: the menu does not sit frozen meanwhile */
         static const char *dots[4] = { "", ".", "..", "..." };
         char b[200]; snprintf(b, sizeof b, "Starting %s", games[run_game].name);
@@ -1952,6 +2046,7 @@ static void draw(int W, int H, SDL_Window *win)
         /* A GAME CANNOT START: each zip it needs, there or not, and what to do. In plain words, by shape as well as colour */
         const game_t *g = &games[lack_game]; const float w = W - 2 * pad < 1100 * k ? W - 2 * pad : 1100 * k, x = (W - w) / 2; float y = H * 0.13f; char b[1400]; int gone = 0, seven = 0;
         for (int i = 0; i < nlack; i++) { gone += lack[i].st == 0; seven += lack[i].st == 2; }
+        if (finder_busy()) { snprintf(b, sizeof b, "Looking for %s", g->name); text(cb, f_title, x, y, b, C_TEXT); finder_text(b, sizeof b); text(cb, f_mid, x, y + 80 * k, b, C_AMBER); wrap(cb, f_mid, x, y + 130 * k, w, "Reading what is inside the files in your ROMs folder. The game starts by itself if they are there. Esc goes back.", C_SEC); goto lack_drawn; }
         snprintf(b, sizeof b, "%s can't start yet", g->name); text(cb, f_title, x, y, b, C_TEXT); y += 66 * k;
         snprintf(b, sizeof b, "%s", seven && !gone ? "One of the game's ROM files is in the wrong format:" : gone + seven == 1 ? "One of the game's ROM files is missing:" : gone + seven ? "Some of the game's ROM files are missing:" : "Its ROM files were found, but they are not complete:"); text(cb, f_mid, x, y, b, C_SEC); y += 50 * k;
         for (int i = 0; i < nlack; i++, y += 62 * k) {
@@ -1960,7 +2055,7 @@ static void draw(int W, int H, SDL_Window *win)
             if (ok) { nk_stroke_line(cb, cx - q, cy, cx - q * 0.2f, cy + q * 0.8f, 3.5f * k, c); nk_stroke_line(cb, cx - q * 0.2f, cy + q * 0.8f, cx + q, cy - q * 0.8f, 3.5f * k, c); }
             else { nk_stroke_line(cb, cx - q, cy - q, cx + q, cy + q, 3.5f * k, c); nk_stroke_line(cb, cx - q, cy + q, cx + q, cy - q, 3.5f * k, c); }
             text(cb, f_mid, r.x + 62 * k, r.y + 11 * k, lack[i].z, C_TEXT);
-            const char *t = ok ? "Found" : lack[i].st == 2 ? "Found as a .7z file: it must be a .zip" : "MISSING"; text(cb, f_mid, r.x + r.w - tw(f_mid, t) - 24 * k, r.y + 11 * k, t, c);
+            const char *t = ok ? "Found" : lack[i].st == 2 ? "Found as a .7z file that could not be unpacked" : "MISSING"; text(cb, f_mid, r.x + r.w - tw(f_mid, t) - 24 * k, r.y + 11 * k, t, c);
         }
         y += 10 * k; b[0] = 0;
         if (nbad && !gone && !seven) {
@@ -1974,8 +2069,9 @@ static void draw(int W, int H, SDL_Window *win)
             bool shared = false; for (int i = 0; i < nlack; i++) shared |= lack[i].st == 0 && !strncmp(lack[i].z, "namco", 5);
             if (!*roms_dir) snprintf(b, sizeof b, "Choose the folder where you keep your MAME ROMs, and the launcher will look for %s.", gone + seven == 1 ? "it" : "them");
             else if (!dir_exists(roms_dir)) snprintf(b, sizeof b, "Your ROMs folder can't be opened: %s. If it is on another drive, check that the drive is plugged in.", roms_dir);
-            else if (seven && !gone) snprintf(b, sizeof b, "Unpack the .7z file, make a .zip of what was inside it with the name shown above, and choose Try again.");
-            else snprintf(b, sizeof b, "Looked in %s%s and the folders inside it. Put the missing file%s there without changing the name and choose Try again, or choose another folder.", cut ? "..." : "", roms_dir + cut, gone + seven == 1 ? "" : "s");
+            else if (seven && !gone) snprintf(b, sizeof b, "The .7z file could not be opened on this PC. Unpack it into the same folder and choose Try again.");
+            else snprintf(b, sizeof b, "Looked in %s%s and the folders inside it. Put the missing file%s there, under any name, and choose Try again, or choose another folder.", cut ? "..." : "", roms_dir + cut, gone + seven == 1 ? "" : "s");
+            if (gone && SDL_AtomicGet(&RF.shut)) snprintf(b + strlen(b), sizeof b - strlen(b), " There are .7z files in there that this PC could not open: if it is in one of those, unpack it first.");
             if (shared) snprintf(b + strlen(b), sizeof b - strlen(b), " Files that start with \"namco\" are small extra ones that several Namco games share.");
         }
         y += wrap(cb, f_mid, x, y, w, b, C_TEXT) + 30 * k;
@@ -1986,6 +2082,7 @@ static void draw(int W, int H, SDL_Window *win)
             if (nk_input_mouse_clicked(in, NK_BUTTON_LEFT, r)) { lack_btn = i; lack_act(SDLK_RETURN); break; }
             bx += bw + 20 * k;
         }
+        lack_drawn:;
     } else if (screen == SC_QUIT) {
         text_c(cb, f_big, W / 2.0f, H * 0.40f, "Close the launcher?", C_TEXT);
         /* two buttons, each with its keys inside (mouse, touch, keyboard or pad: all four name the same choice) */
@@ -2103,7 +2200,7 @@ int main(int argc, char **argv)
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--shot") && i + 1 < argc) {
             shot = argv[++i];
-            if (i + 1 < argc && argv[i + 1][0] != '-') { i++; shot_screen = !strcmp(argv[i], "settings") || (gfx_page = !strcmp(argv[i], "graphics")) || (pad_page = !strcmp(argv[i], "pads") || (test_page = !strcmp(argv[i], "test"))) || (setup_page = !strcmp(argv[i], "setup")) || (look_page = !strcmp(argv[i], "look")) ? SC_SETTINGS : !strcmp(argv[i], "quit") ? SC_QUIT : !strcmp(argv[i], "missing") ? SC_ROMS : SC_MENU; shot_focus = !strcmp(argv[i], "ways"); }
+            if (i + 1 < argc && argv[i + 1][0] != '-') { i++; shot_screen = !strcmp(argv[i], "settings") || (gfx_page = !strcmp(argv[i], "graphics")) || (pad_page = !strcmp(argv[i], "pads") || (test_page = !strcmp(argv[i], "test"))) || (setup_page = !strcmp(argv[i], "setup")) || (look_page = !strcmp(argv[i], "look")) || (roms_page = !strcmp(argv[i], "roms")) ? SC_SETTINGS : !strcmp(argv[i], "quit") ? SC_QUIT : !strcmp(argv[i], "missing") ? SC_ROMS : SC_MENU; shot_focus = !strcmp(argv[i], "ways"); }
             if (i + 1 < argc && argv[i + 1][0] >= '0' && argv[i + 1][0] <= '9') shot_game = atoi(argv[++i]);
             S.windowed = 2;
         }
@@ -2169,7 +2266,7 @@ int main(int argc, char **argv)
     if (only_game >= 0 && !shot) { sel_game = only_game; logm("--game=%s", games[only_game].id); if (S.play_ways) { const int g = only_game; only_game = -1; show_ways(g); } else start_mode(only_game, 0, false); }
     else if (first_run && !shot && !want_auto) { screen = SC_SETTINGS; setup_page = true; sel_set = UP_ROMS; }
     if (shot) { still = true; { const char *v = getenv("LAUNCHER_FADE"); if (v && sscanf(v, "%d:%f", &fade_from, &fade_at) != 2) fade_from = -1; }      /* LAUNCHER_FADE=<game>:<0..1>: TEST, that far into the change from it */
-        screen = shot_screen; sel_game = shot_game % NGAMES; if (screen == SC_ROMS && !roms_reported(sel_game, 0)) { lacking(&games[sel_game]); lack_game = sel_game; } focus = shot_focus;
+        screen = shot_screen; sel_game = shot_game % NGAMES; if (roms_page) finder_go(); if (screen == SC_ROMS && !roms_reported(sel_game, 0)) { lacking(&games[sel_game]); lack_game = sel_game; } focus = shot_focus;
         { const char *v = getenv("LAUNCHER_KEYS"); for (; v && *v; v++) act(*v == 'U' ? SDLK_UP : *v == 'D' ? SDLK_DOWN : *v == 'L' ? SDLK_LEFT : *v == 'R' ? SDLK_RIGHT : *v == 'F' ? SDLK_f : SDLK_ESCAPE, win); }   /* LAUNCHER_KEYS=RDDL: TEST, these arrows first */
     }
     Uint64 next_check = 0, gone_since = 0; int frames = 0;
@@ -2219,7 +2316,7 @@ int main(int argc, char **argv)
                 if (d && d != held[a]) { key = a ? (d > 0 ? SDLK_DOWN : SDLK_UP) : (d > 0 ? SDLK_RIGHT : SDLK_LEFT); pad_dir = key; pad_next = SDL_GetTicks64() + 400; }
                 else if (!d && was == pad_dir) pad_dir = 0;
                 held[a] = d;
-            } else if (e.type == SDL_DROPFILE) { roms_set(e.drop.file); SDL_free(e.drop.file); cfg_save(); gfx_page = false; if (screen == SC_ROMS) { start_mode(lack_game, lack_mode, false); continue; } screen = SC_SETTINGS; sel_set = setup_page ? UP_ROMS : SET_ROMS;      /* the ROMs folder, dropped here */
+            } else if (e.type == SDL_DROPFILE) { roms_set(e.drop.file); SDL_free(e.drop.file); cfg_save(); gfx_page = pad_page = look_page = false; if (screen == SC_ROMS) { start_mode(lack_game, lack_mode, false); continue; } finder_go(); screen = SC_SETTINGS; roms_page = true; sel_set = RP_DIR;      /* the ROMs folder, dropped here */
             } else if ((e.type == SDL_MOUSEBUTTONDOWN) && (screen == SC_COUNTDOWN || screen == SC_RESTART)) key = SDLK_ESCAPE;
             if (screen == SC_QUIT && key) { if (key == SDLK_RETURN) want_quit = true; else if (key == SDLK_ESCAPE) screen = SC_MENU; continue; }
             if (key && test_page) { if (key == SDLK_ESCAPE) test_close(); key = 0; }
@@ -2228,7 +2325,7 @@ int main(int argc, char **argv)
             if (!shot) nk_sdl_handle_event(&e);                               /* (--shot: no mouse, the picture shows the chosen row) */
         }
         nk_input_end(ctx);
-        const Uint64 now = SDL_GetTicks64(); ws_poll(now);
+        const Uint64 now = SDL_GetTicks64(); ws_poll(now); finder_poll();
         if (pad_dir && now >= pad_next) {                                /* held 0.4 s: then about 11 steps a second */
             if (screen == SC_MENU || screen == SC_SETTINGS) act(pad_dir, win); else pad_dir = 0;
             pad_next = now + 90;
@@ -2278,7 +2375,7 @@ int main(int argc, char **argv)
         int dw, dh; SDL_GL_GetDrawableSize(win, &dw, &dh);
         glViewport(0, 0, dw, dh); glClearColor(C_BG.r / 255.0f, C_BG.g / 255.0f, C_BG.b / 255.0f, 1); glClear(GL_COLOR_BUFFER_BIT);
         nk_sdl_render(NK_ANTI_ALIASING_ON);
-        if (shot && ++frames == 5) {                                     /* --shot: the picture of this screen, then close */
+        if (shot && !finder_busy() && ++frames == 5) {                                     /* --shot: the picture of this screen, then close */
             SDL_Surface *s = SDL_CreateRGBSurfaceWithFormat(0, dw, dh, 24, SDL_PIXELFORMAT_RGB24);
             unsigned char *row = malloc((size_t)dw * 3);
             glPixelStorei(GL_PACK_ALIGNMENT, 1);

@@ -33,8 +33,8 @@ static const ts_def cs_ctl[CS_NCTL] = {
     [TS_R_LEFT]  = { "Aim left (2nd)",  "aim2_left",  "A", "-rightx" },     [TS_R_RIGHT] = { "Aim right (2nd)", "aim2_right", "D", "+rightx" },
     [CS_GUN]     = { "Fire (left button)",  "fire1", "Left Ctrl,Z,Space", "a,+righttrigger" },
     [CS_SHOOT2]  = { "Fire (right button)", "fire2", "Left Alt,X", "b,+lefttrigger" },
-    [CS_SEL_UP]  = { "Test menu up",   "select_up",   "Page Up", "leftshoulder" },
-    [CS_SEL_DOWN] = { "Test menu down", "select_down", "Page Down", "rightshoulder" },
+    [CS_SEL_UP]  = { "Test menu up",   "select_up",   "PageUp", "leftshoulder" },
+    [CS_SEL_DOWN] = { "Test menu down", "select_down", "PageDown", "rightshoulder" },
     [CS_COIN]    = { "Coin",     "coin",    "5", "back" },    [CS_START] = { "Start", "start", "1,Return", "start" },
     [CS_SERVICE] = { "Service button", "service", "9", NULL },
 };
@@ -187,6 +187,7 @@ void s21_input_init(void)
 {
     SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER | SDL_INIT_JOYSTICK);
     ts_init(cs_ctl, CS_NCTL, cfg_save);
+    { static const int nav[4] = { CS_SEL_UP, CS_SEL_DOWN, CS_GUN, CS_SHOOT2 }; for (int i = 0; i < 4; i++) ts_nav[i] = nav[i]; }   /* the test menu on Page Up / Page Down / Home / End (twin_stick.h) */
     ts_load_from(eng_cfg_get);
     fakepad_init();
 }
@@ -249,6 +250,7 @@ void s21_input_update(void)
     const int gun = ts_held(CS_GUN) || (mb & SDL_BUTTON(SDL_BUTTON_LEFT));
     const int fire2 = ts_held(CS_SHOOT2) || (mb & SDL_BUTTON(SDL_BUTTON_RIGHT));
     const int coin = ts_held(CS_COIN), start = ts_held(CS_START) || (mb & SDL_BUTTON(SDL_BUTTON_MIDDLE)), service = ts_held(CS_SERVICE);
+    if (ts_nav_on != !!test_on) { ts_nav_on = test_on; eng_ui_set_hint(ts_nav_on ? "Test menu:  Page Up / Page Down move,  Home chooses,  End goes back,  F2 leaves" : "", ts_nav_on ? 60 * 12 : 0); }
     const int test = SDL_GetKeyboardState(NULL)[SDL_SCANCODE_F2];
     if (test && !test_prev) { test_on = !test_on; fprintf(stderr, "[INPUT] test switch %s\n", test_on ? "ON" : "OFF"); }
     test_prev = test;

@@ -282,7 +282,9 @@ void s23_on_vblank(uint32_t frame)
           uint8_t *s23_io_ram(void); snprintf(p, sizeof p, "iodump_%u.bin", frame);   /* and the I/O board's RAM (0xC000..) */
           f = fopen(p, "wb"); if (f) { fwrite(s23_io_ram(), 1, 0x3F80, f); fclose(f); } } } }
     { void s23_subs_frame(uint32_t); s23_subs_frame(frame); }   /* English subtitles: which caption is up (src/s23_subs.c) */
-    { static int on = -1; static uint64_t t; if (on < 0) { on = getenv("S23_FRAMETIME") != NULL; t = SDL_GetPerformanceCounter(); }   /* $S23_FRAMETIME: ms per 30 frames */
+    { static int on = -1; static uint64_t t; if (on < 0) { on = getenv("S23_FRAMETIME") != NULL; t = SDL_GetPerformanceCounter(); }   /* $S23_FRAMETIME: ms per 30 frames; =25: also every single frame over 25 ms */
+      { static double lim = -1; static uint64_t p; if (lim < 0) { const char *e = getenv("S23_FRAMETIME"); lim = e ? atof(e) : 0; }
+        if (lim > 1) { const uint64_t n = SDL_GetPerformanceCounter(); const double ms = (double)(n - p) * 1000.0 / (double)SDL_GetPerformanceFrequency(); if (p && ms > lim) { extern double s23_ms_draw, s23_ms_swap, s23_gl_worst; extern const char *s23_gl_worst_at; fprintf(stderr, "[SLOW] f%u %.0f ms (draw %.0f, swap %.0f; longest in GL %.0f before %s)\n", frame, ms, s23_ms_draw, s23_ms_swap, s23_gl_worst, s23_gl_worst_at); } p = n; } }
       if (on && frame % 30 == 0) { const uint64_t n = SDL_GetPerformanceCounter(); fprintf(stderr, "[TIME] f%u %.0f ms / 30 frames\n", frame, (double)(n - t) * 1000.0 / (double)SDL_GetPerformanceFrequency()); t = n; } }
     { static int rt = -1; static uint64_t t0; static double hz;    /* $S23_REALTIME=1 (tests, our fork): a headless run held to the board's 59.906 Hz, as a cabinet;
                                                                     * =1.002: 0.2% fast (a PC whose clock runs fast) */

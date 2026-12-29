@@ -182,6 +182,7 @@ void s21_input_init(void)
 {
     SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER | SDL_INIT_JOYSTICK);
     ts_init(cs_ctl, CS_NCTL, cfg_save);
+    { static const int nav[4] = { CS_FWD, CS_BACK, CS_GUN, -1 }; for (int i = 0; i < 4; i++) ts_nav[i] = nav[i]; }   /* the test menu on Page Up / Page Down / Home / End (twin_stick.h) */
     ts_load_from(eng_cfg_get);
     fakepad_init();
 }
@@ -260,6 +261,7 @@ void s21_input_update(void)
     }
     const int gun = ts_held(CS_GUN), missile = ts_held(CS_MISSILE), view = ts_held(CS_VIEW);
     const int coin = ts_held(CS_COIN), start = ts_held(CS_START), service = ts_held(CS_SERVICE);
+    if (ts_nav_on != !!test_on) { ts_nav_on = test_on; eng_ui_set_hint(ts_nav_on ? "Test menu:  Page Up / Page Down move,  Home chooses,  F2 leaves" : "", ts_nav_on ? 60 * 12 : 0); }
     const int test = SDL_GetKeyboardState(NULL)[SDL_SCANCODE_F2];
     if (test && !test_prev) { test_on = !test_on; fprintf(stderr, "[INPUT] test switch %s\n", test_on ? "ON" : "OFF"); }
     test_prev = test;

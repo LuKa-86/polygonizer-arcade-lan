@@ -268,8 +268,25 @@ static void account(void)
 }
 extern void (*s23_present_hook)(void);                                 /* src/s23_window.c; NULL headless */
 static void after_exception(void);
+/* $S23_TICKLOG=from-to: TEST, where the program is (outside its interrupts) at every slice of those frames, most first, per 20 frames */
+static void ticklog(void)
+{
+    static long a = -2, b, win; static struct { uint32_t pc, ra, n; } h[4096];
+    if (a == -2) { const char *e = getenv("S23_TICKLOG"); if (!e || sscanf(e, "%ld-%ld", &a, &b) != 2) a = -1; win = a; }
+    if (a < 0 || (long)rr_frame < a || win > b) return;
+    if ((long)rr_frame >= win + 20) {
+        fprintf(stderr, "[TICK] f%ld", win); win = (long)rr_frame;
+        for (int k = 0; k < 7; k++) { int m = 0; for (int i = 1; i < 4096; i++) if (h[i].n > h[m].n) m = i; if (h[m].n) fprintf(stderr, " %08X<%08X:%u", h[m].pc, h[m].ra, h[m].n); h[m].n = 0; }
+        fprintf(stderr, "\n"); memset(h, 0, sizeof h);
+    }
+    if (rr_in_irq) return;
+    const uint32_t ra = (uint32_t)RG8(31); uint32_t i = (rr_pc ^ ra >> 3) >> 2 & 4095;
+    for (int k = 0; k < 4096 && h[i].n && (h[i].pc != rr_pc || h[i].ra != ra); k++) i = (i + 1) & 4095;
+    h[i].pc = rr_pc; h[i].ra = ra; h[i].n++;
+}
 void rr_tick(void)
 {
+    ticklog();
     account();
     /* A WAIT LOOP (s23_game.idle): nothing but a read of a flag an interrupt sets -- time goes on to the next event at once (the devices
      * step there as they would have, the CPU takes the interrupt as before) instead of the loop being run a slice at a time.

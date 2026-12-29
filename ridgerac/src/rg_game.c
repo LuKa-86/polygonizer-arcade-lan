@@ -3,6 +3,7 @@
  * NAMCOS22_RIDGE_RACER). The 68020 program is OUR translation (tools/import.sh: Ghidra + ../tools/gen/lift68k.py -> gen/rr_lifted_*.c);
  * the master DSP and the sound MCU are interpreted (../victlap/src/vl_interp.c). */
 #include "rr_game.h"
+#include "rr_input.h"
 #include "rr_lifted.h"
 #include "rr_mem.h"
 #include "rr_hw.h"
@@ -91,6 +92,7 @@ static void rg_achieve(void)
     const eng_ghost_pose p = { (int32_t)rr_read(0x100008BE, 4), -(int32_t)rr_read(0x100008C2, 4), -(int32_t)rr_read(0x100008C6, 4), (uint16_t)rr_read(0x100008BC, 2), 0 };
     const int32_t cam[3] = { p.x, p.y, p.z };
     eng_ghost_frame(&rg_car, ev & (RR_ACH_START | RR_ACH_RACING), ev & RR_ACH_FINISH, (int)rr_read(at.course, 1) & 3, laps, p, cam);
+    eng_crash_frame(ev & RR_ACH_RACING, (int16_t)rr_read(0x10009000, 2), p.y);
 }
 
 /* THE SELECT SCREENS (found 2026-12-22): 0x10000807 is 2 and the word 0x1000080A says which, 1 the courses, 4 the gearbox. The wheel's place picks:
@@ -100,6 +102,7 @@ static int rg_select_steps(void) { const uint32_t s = rr_read(0x1000080A, 2); re
 static bool rg_selecting(void) { return rg_select_steps() != 0; }
 
 static const rr_game_t rg = {
+    .test_nav = { RR_STEER_LEFT, RR_STEER_RIGHT, RR_GAS, RR_BRAKE },
     .name = "ridgerac", .title = "Ridge Racer", .cfg_file = "rg_controls.cfg", .nv_file = "rg_eeprom.nv", .entry = L_9C74,
     .prg = { "rr2_prguub.6d", "rr2_prgumb.8d", "rr2_prglmb.2d", "rr2_prgllb.4d" },  /* ROM_LOAD32_BYTE offsets 0, 1, 2, 3 */
     .cg = { NULL, NULL, NULL, NULL, "rr1cg0.bin", "rr1cg1.bin", "rr1cg2.bin", "rr1cg3.bin" },   /* the upper 8 MB, as Ridge Racer 2 */

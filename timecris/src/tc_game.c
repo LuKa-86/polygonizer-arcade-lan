@@ -95,6 +95,7 @@ static const ss22_input_game input = {
     false,                                  /* no steering motor (the gun recoil is the aux PCB: not emulated) */
     .light_gun = true,                      /* the light gun: the pointer aims (engine/ss22_input.c). NAMED, not positional: 0.6.0 put kick_wheel
                                              * before light_gun, a positional true became kick_wheel and the aim was dead (GitHub #38) */
+    .test_nav = { "trigger", "trigger", "pedal", "service" },
 };
 
 static const ss22_press_name presses[] = {

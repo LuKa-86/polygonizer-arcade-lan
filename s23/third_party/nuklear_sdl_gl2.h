@@ -191,6 +191,18 @@ nk_sdl_render(enum nk_anti_aliasing AA)
     glMatrixMode(GL_PROJECTION);
     glPopMatrix();
     glPopAttrib();
+    {   /* TEST: ENG_MENUSHOT=<m>:<file%05ld.ppm>, the window with whatever this just drew over it (a menu, a message), every m-th time */
+        static long every = -1, n; static const char *to;
+        if (every < 0) { const char *e = getenv("ENG_MENUSHOT"); to = e && strchr(e, ':') ? strchr(e, ':') + 1 : NULL; every = to ? atol(e) : 0; }
+        if (every > 0 && ++n % every == 0) {
+            char name[1024]; GLint v[4]; unsigned char *b; FILE *f; int l; snprintf(name, sizeof name, to, n); glGetIntegerv(GL_VIEWPORT, v);
+            b = (unsigned char *)malloc((size_t)v[2] * (size_t)v[3] * 3); f = b ? fopen(name, "wb") : NULL;
+            if (f) { glPixelStorei(GL_PACK_ALIGNMENT, 1); glReadBuffer(GL_BACK); glReadPixels(0, 0, v[2], v[3], GL_RGB, GL_UNSIGNED_BYTE, b); fprintf(f, "P6\n%d %d\n255\n", v[2], v[3]);
+                     for (l = v[3] - 1; l >= 0; l--) fwrite(b + (size_t)l * (size_t)v[2] * 3, 3, (size_t)v[2], f);
+                     fclose(f); }
+            free(b);
+        }
+    }
 }
 
 static void

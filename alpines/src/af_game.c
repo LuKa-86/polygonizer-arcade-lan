@@ -110,6 +110,7 @@ static const ss22_input_game input = {
     { "Enter, then press the new key (Esc cancels)", "", "Pad: stick swings the board" },
     ss22_snd_inputs,
     IN_TEST, IN_SERVICE,
+    .test_nav = { "select_left", "select_right", "start", NULL },
 };
 
 static const ss22_press_name presses[] = { {"coin", IN_COIN}, {"start", IN_START}, {"service", IN_SERVICE}, {"test", IN_TEST}, {"left", IN_LEFT}, {"right", IN_RIGHT} };
@@ -180,6 +181,8 @@ static const int fx_tiles[][2] = { { 1, 221 }, { 65535, 65535 } };
 
 /* RECOMP ACHIEVEMENTS (found 2026-12-22; docs/achievements-checklist.md): 0xE168D4 is 0x11 on the slope and 0x13 at the goal */
 #include "eng_achieve.h"
+/* the name entry's spotlight (ss22_game.h spot_pens): the lit disc, its rim, the beam (11, its edges 12-14) and the dimmed picture */
+static const uint8_t k_spot[16] = { 0, 6, 12, 18, 24, 30, 36, 42, 50, 58, 64, 72, 88, 104, 120, 140 };
 static void af_achieve(void)
 {
     const uint32_t s = rr_read(0xE168D4, 2);
@@ -192,7 +195,7 @@ static const ss22_game game = {
     .dsp = { { {"af1ptrl0.18k", "af1ptrl1.16k"}, {"af1ptrm0.18j", "af1ptrm1.16j"}, {"af1ptru0.18f", "af1ptru1.16f"} }, 2, af_c25_exec },
     /* MAME's c352 region: af1wavea.2l at 0. INPUTS idle: everything released, the motor "locked" */
     .snd = { "af1data.8k", { "af1wavea.2l", NULL }, { 0, 0 }, 0x1000000, 0xFFFF, { 1, 3 } },
-    .video = { { "af1cg0.8d", "af1cg1.10d", "af1cg2.12d", "af1cg3.13d", "af1cg4.14d", NULL, NULL, NULL },
+    .video = { .spot_pens = k_spot, .cg = { "af1cg0.8d", "af1cg1.10d", "af1cg2.12d", "af1cg3.13d", "af1cg4.14d", NULL, NULL, NULL },
                "af1ccrl.3d", "af1ccrh.1d", { "af1scg0b.12f" }, 1, 0x1000000, 0xFF,
                .fx = fx_tiles, .n_fx = 2 },
     .input = &input,

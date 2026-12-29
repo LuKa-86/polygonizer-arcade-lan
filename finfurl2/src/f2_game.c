@@ -208,6 +208,7 @@ static const ss22_action f2_actions[] = {
     { "Select down",     "sel_down", SDL_SCANCODE_PAGEDOWN, SDL_SCANCODE_UNKNOWN, F2_IN_DOWN, 0, SS22_PAD(SDL_CONTROLLER_BUTTON_DPAD_DOWN) },
     { "Service",         "service",  SDL_SCANCODE_9,      SDL_SCANCODE_UNKNOWN, F2_IN_SERVICE, 0, 0 },
     { "Test",            "test",     SDL_SCANCODE_F2,     SDL_SCANCODE_UNKNOWN, F2_IN_TEST,    0, 0 },
+    { "Test menu choose", "op_enter", SDL_SCANCODE_HOME, SDL_SCANCODE_UNKNOWN, F2_IN_ENTER, 0, 0 },
 };
 static void f2_send_inputs(uint16_t pressed, unsigned w, unsigned p1, unsigned p2)
 {

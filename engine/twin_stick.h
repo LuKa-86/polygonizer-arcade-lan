@@ -35,6 +35,7 @@ void ts_event(const SDL_Event *e);                       /* every event, before 
 double ts_analog(int c);                 /* 0..1: how far an AXIS bound to control c is pushed its way (0 = none, or not an axis) */
 bool   ts_digital(int c);                /* a key, button or hat bound to control c is down */
 bool   ts_held(int c);                   /* either, past half way */
+extern int ts_nav[4]; extern bool ts_nav_on;   /* while on (the Test switch), Page Up, Page Down, Home and End also press these controls (-1 none) */
 void   ts_keys(bool on);                 /* false: keys are not read (a chat box has the keyboard) */
 bool   ts_uses_joystick(SDL_Joystick *js);   /* an axis of js is bound to a stick: a game's "any joystick's axis 0 is a wheel" default leaves it */
 /* one lever of a stick: -1 (up / left) .. +1 (down / right). *digital = a key/button/hat drives it (the caller ramps those as MAME's

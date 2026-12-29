@@ -355,7 +355,7 @@ static int finish(poly *p, const s23_render_entry *e, int hsort, uint32_t polysh
       if (vmx != 4 && (wl || vmx == 5)) p->zkey |= (uint32_t)(7 - layer) << 25; }
     p->index = (uint32_t)GNPOLY;
     p->vp_size_x = e->vp_size_x; p->vp_size_y = e->vp_size_y; p->vp_offset_x = e->vp_offset_x; p->vp_offset_y = e->vp_offset_y; p->vp_ext_y = e->vp_ext_y;
-    p->clip43 = e->clip43;
+    p->clip43 = e->clip43; p->under = e->under;
     p->entry = (int)(e - FS->list.e); p->nodepth = 0; p->flat = e->type != S23_RE_MODEL; p->model = e->type == S23_RE_MODEL ? e->model : -1; p->role = p->model >= 0 && s23_game.depth_role ? s23_game.depth_role(p->model) : 0;
     return 1;
 }
@@ -601,7 +601,7 @@ static void render_direct(const s23_render_entry *e)
         p->cmode = (d[2] & 0x70) >> 4;
         p->vp_size_x = e->vp_size_x; p->vp_size_y = e->vp_size_y; p->vp_offset_x = e->vp_offset_x; p->vp_offset_y = e->vp_offset_y; p->vp_ext_y = 0;
         p->clip43 = 0; p->boost = 0; p->solid = 0; p->uvslack = 0; p->uvhalf = 0.f; p->noalpha = 0; p->nopfade = 0;
-        p->entry = (int)(e - FS->list.e); p->model = -1; p->role = 0; p->flat = 1;
+        p->entry = (int)(e - FS->list.e); p->under = e->under; p->model = -1; p->role = 0; p->flat = 1;
         effects(p, (d[2] >> 8) & 0x7F, 0, 0, (d[2] >> 15) & 1);
         p->fog = 0;                                       /* MAME: a direct polygon's fog factor is 0 (screen-space panels: Crisis Zone's RULES) */
         p->blend = 0;
@@ -801,28 +801,30 @@ static void triangle(const poly *p, const pvert *a, const pvert *b, const pvert 
 {
     const pvert *v[3] = { a, b, c };
     for (int i = 0; i < 2; i++) for (int j = 0; j < 2 - i; j++) if (v[j]->y > v[j + 1]->y) { const pvert *t = v[j]; v[j] = v[j + 1]; v[j + 1] = t; }
-    const float area = (v[1]->x - v[0]->x) * (v[2]->y - v[0]->y) - (v[2]->x - v[0]->x) * (v[1]->y - v[0]->y);
+    /* in double: a wall clipped right at the camera reaches a million pixels out, and float lost its texture there (Race On!'s tunnel, magenta) */
+    const double X0 = v[0]->x, Y0 = v[0]->y, X1 = v[1]->x, Y1 = v[1]->y, X2 = v[2]->x, Y2 = v[2]->y;
+    const double area = (X1 - X0) * (Y2 - Y0) - (X2 - X0) * (Y1 - Y0);
     if (area == 0) return;
-    float dpdx[4], dpdy[4];
+    float dpdx[4]; double dx[4], dy[4];
     for (int q = 0; q < 4; q++) {
-        const float p0 = v[0]->p[q], p1 = v[1]->p[q], p2 = v[2]->p[q];
-        dpdx[q] = ((p1 - p0) * (v[2]->y - v[0]->y) - (p2 - p0) * (v[1]->y - v[0]->y)) / area;
-        dpdy[q] = ((p2 - p0) * (v[1]->x - v[0]->x) - (p1 - p0) * (v[2]->x - v[0]->x)) / area;
+        const double p0 = v[0]->p[q], p1 = v[1]->p[q], p2 = v[2]->p[q];
+        dx[q] = ((p1 - p0) * (Y2 - Y0) - (p2 - p0) * (Y1 - Y0)) / area; dpdx[q] = (float)dx[q];
+        dy[q] = ((p2 - p0) * (X1 - X0) - (p1 - p0) * (X2 - X0)) / area;
     }
     int y0 = (int)ceilf(v[0]->y - 0.5f), y1 = (int)ceilf(v[2]->y - 0.5f);
     if (y0 < 0) y0 = 0; if (y1 > 480) y1 = 480;
     for (int y = y0; y < y1; y++) {
-        const float yc = (float)y + 0.5f;
-        const float xl0 = v[0]->x + (v[2]->x - v[0]->x) * (yc - v[0]->y) / (v[2]->y - v[0]->y);   /* the long edge */
-        float xs;
-        if (yc < v[1]->y) xs = v[1]->y == v[0]->y ? v[1]->x : v[0]->x + (v[1]->x - v[0]->x) * (yc - v[0]->y) / (v[1]->y - v[0]->y);
-        else xs = v[2]->y == v[1]->y ? v[1]->x : v[1]->x + (v[2]->x - v[1]->x) * (yc - v[1]->y) / (v[2]->y - v[1]->y);
-        float xa = xl0 < xs ? xl0 : xs, xb = xl0 < xs ? xs : xl0;
-        int x0 = (int)ceilf(xa - 0.5f), x1 = (int)ceilf(xb - 0.5f);
+        const double yc = y + 0.5;
+        const double xl0 = X0 + (X2 - X0) * (yc - Y0) / (Y2 - Y0);   /* the long edge */
+        double xs;
+        if (yc < Y1) xs = Y1 == Y0 ? X1 : X0 + (X1 - X0) * (yc - Y0) / (Y1 - Y0);
+        else xs = Y2 == Y1 ? X1 : X1 + (X2 - X1) * (yc - Y1) / (Y2 - Y1);
+        const double xa = xl0 < xs ? xl0 : xs, xb = xl0 < xs ? xs : xl0;
+        int x0 = (int)ceil(xa - 0.5), x1 = (int)ceil(xb - 0.5);
         { const int xm = p->vp_size_x > 320 ? 2 * p->vp_size_x : 640; if (x0 < 0) x0 = 0; if (x1 > xm) x1 = xm; }   /* (the viewport's own x: Final Furlong 2's photo finish is 800 wide) */
         if (x0 >= x1) continue;
         float s[4];
-        for (int q = 0; q < 4; q++) s[q] = v[0]->p[q] + dpdx[q] * ((float)x0 + 0.5f - v[0]->x) + dpdy[q] * (yc - v[0]->y);
+        for (int q = 0; q < 4; q++) s[q] = (float)(v[0]->p[q] + dx[q] * (x0 + 0.5 - X0) + dy[q] * (yc - Y0));
         span(p, y, x0, x1, s, dpdx);
     }
 }
@@ -830,6 +832,7 @@ static const s23_built *SORTB;
 static int cmp_poly(const void *a, const void *b)
 {
     const poly *p1 = &SORTB->polys[*(const uint32_t *)a], *p2 = &SORTB->polys[*(const uint32_t *)b];
+    if (p1->under != p2->under) return p1->under > p2->under ? -1 : 1;
     if (p1->zkey < p2->zkey) return 1;
     if (p1->zkey > p2->zkey) return -1;
     return p1->index < p2->index ? -1 : p1->index > p2->index ? 1 : 0;
@@ -902,6 +905,28 @@ static void zfight_report(const s23_built *b)
 
 /* ---------------------------------------------------------------- building a frame (the geometry stage, shared by both back ends) */
 static int building_mid;                               /* build() is making the in-between frame (motion smoothing): no stateful filters or probes */
+/* (s23_game.behind_wall) the pieces of the thing that lie outside the original 4:3 picture and really are behind the wall (1/z on the wall's plane at their middle) go before it */
+static bool wall_is(const poly *p, const int *b)
+{
+    if (p->model != s23_game.behind_wall.model || p->color_base != b[0] || p->n < 3) return false;
+    for (int j = 0; j < p->n; j++) { const float w = p->pv[j].p[0], u = p->pv[j].p[1], v = p->pv[j].p[2]; if (!(w > 0) || u < b[1] * w || u > b[2] * w || v < b[3] * w || v > b[4] * w) return false; }
+    return true;
+}
+static void wall_first(void)
+{
+    for (int i = 0; i < GNPOLY; i++) {
+        const poly *w = &GPOLYS[i]; if (!wall_is(w, s23_game.behind_wall.wall)) continue;
+        const float x0 = w->pv[0].x, y0 = w->pv[0].y, z0 = w->pv[0].p[0], ax = w->pv[1].x - x0, ay = w->pv[1].y - y0, az = w->pv[1].p[0] - z0, bx = w->pv[2].x - x0, by = w->pv[2].y - y0, bz = w->pv[2].p[0] - z0, d = ax * by - ay * bx;
+        if (fabsf(d) < 1.f) continue;
+        for (int k = 0; k < GNPOLY; k++) {
+            poly *p = &GPOLYS[k]; if (p->zkey > w->zkey || !wall_is(p, s23_game.behind_wall.thing)) continue;
+            float x = 0, y = 0, z = 0; bool left = true, right = true;
+            for (int j = 0; j < p->n; j++) { x += p->pv[j].x / (float)p->n; y += p->pv[j].y / (float)p->n; z += p->pv[j].p[0] / (float)p->n; left &= p->pv[j].x < 0; right &= p->pv[j].x > 640; }
+            const float dx = x - x0, dy = y - y0, a = (dx * by - dy * bx) / d, b = (ax * dy - ay * dx) / d;
+            if ((left || right) && z < z0 + a * az + b * bz) p->zkey = w->zkey + 1;
+        }
+    }
+}
 static void build(s23_built *b)
 {
     BLD = b; FS = &b->fs;
@@ -958,6 +983,7 @@ static void build(s23_built *b)
         uint32_t far1 = 0; for (int i = 0; i < GNPOLY; i++) if (GPOLYS[i].role == 1 && GPOLYS[i].zkey > far1) far1 = GPOLYS[i].zkey;
         if (far1) for (int i = 0; i < GNPOLY; i++) if (GPOLYS[i].role == 2 && GPOLYS[i].zkey <= far1) GPOLYS[i].zkey = far1 + 1;
     }
+    if (s23_game.behind_wall.model) wall_first();
     if (s23_game.wide_fill) wide_fill_models();
     for (int i = 0; i < GNPOLY; i++) b->order[i] = (uint32_t)i;
     SORTB = b; qsort(b->order, (size_t)GNPOLY, sizeof b->order[0], cmp_poly);
@@ -999,8 +1025,8 @@ static void build(s23_built *b)
             int full = 1; for (int x = 0; x < 640 && full; x++) full = (row[x] & 0x8000) != 0;
             b->band[y] = 0;
             if (!full) continue;
-            uint16_t best = row[0]; int bestn = 0;
-            for (int x = 0; x < 640; x += 8) { int n = 0; for (int x2 = 0; x2 < 640; x2 += 8) n += row[x2] == row[x]; if (n > bestn) { bestn = n; best = row[x]; } }
+            uint16_t best = row[0]; int bestn = row[0] == row[639] ? 640 : 0;   /* both ends the same: that (a line of text can have more of its own colour) */
+            for (int x = 0; x < 640 && bestn < 640; x += 8) { int n = 0; for (int x2 = 0; x2 < 640; x2 += 8) n += row[x2] == row[x]; if (n > bestn) { bestn = n; best = row[x]; } }
             b->band[y] = best;
         }
         memset(b->wrap, 0, sizeof b->wrap);
@@ -1522,8 +1548,8 @@ void s23_render_frame_end(void)
     { static long ef = -2, en = 4; if (ef == -2) { const char *e = getenv("S23_ENTXLOG"); ef = e ? atol(e) : -1; if (e && strchr(e, '+')) en = atol(strchr(e, '+') + 1); }   /* $S23_ENTXLOG=<render frame>[+n]: each model's
        * place on the screen that frame (projected x, y of its origin, depth) -- where the game stops sending models (its own culling) */
       if (ef >= 0 && (long)s23_render_frames >= ef && (long)s23_render_frames < ef + en) for (int i = 0; i < snap->list.count; i++) { const s23_render_entry *e = &snap->list.e[i];
-          if (e->type == S23_RE_MODEL && e->v[2] > 0) fprintf(stderr, "[ENTX] %lu m %d x %.1f y %.1f z %d fov %.1f vp %d,%d\n", s23_render_frames, e->model,
-              (float)e->v[0] * e->vp_fov / (float)e->v[2], (float)e->v[1] * e->vp_fov / (float)e->v[2], (int)e->v[2], e->vp_fov, e->vp_size_x, e->vp_size_y); } }
+          if (e->type == S23_RE_MODEL && e->v[2] > 0) fprintf(stderr, "[ENTX] %lu m %d x %.1f y %.1f z %d fov %.1f vp %d,%d prio %X fade %d\n", s23_render_frames, e->model,
+              (float)e->v[0] * e->vp_fov / (float)e->v[2], (float)e->v[1] * e->vp_fov / (float)e->v[2], (int)e->v[2], e->vp_fov, e->vp_size_x, e->vp_size_y, e->vp_prio, 0); } }
     s23_render_frames++;
     { void s23_c435_list_done(void); s23_c435_list_done(); }   /* (s23_game.vp_win_scene) */
     s23_render_cur = !s23_render_cur;

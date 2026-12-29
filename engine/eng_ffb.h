@@ -38,6 +38,11 @@ void eng_ffb_forget(SDL_JoystickID id);
 void eng_ffb_force(int motor, int strength, bool reverse);
 void eng_ffb_force_f(double f, int strength, bool reverse);   /* the same in full resolution: f = motor / 63, -1..1 */
 void eng_ffb_pad(double f, int strength);              /* no FFB wheel: the force as game-pad rumble (jolts + a light hum); 0 = off */
+void eng_ffb_set_pad_mode(int m);                      /* the pad: 0 = all of it, 1 = crashes and landings only, not the road */
+void eng_crash_kick(int frames);
+void eng_crash_signals(bool racing, int speed, int wall, int car, bool fly);
+void eng_crash_frame(bool racing, int speed, int height);        /* the player's car, once a game frame: where those come from (a game with a "Pad rumble" row calls it) */
+int eng_ffb_pad_mode(void); const char *eng_ffb_pad_mode_name(void);
 /* GitHub #73, both saved per game and on the Controls page:
  * restart -- re-send and re-start the force once a second even while the device says it is playing (a direct-drive base whose own
  *            protection cut the motor may still report the effect as running). Off: only a stop the device reports is restarted.

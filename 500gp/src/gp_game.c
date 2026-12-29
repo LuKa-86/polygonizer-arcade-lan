@@ -360,6 +360,7 @@ static const ss22_action gp_actions[] = {
     { "Select down",  "sel_down", SDL_SCANCODE_PAGEDOWN, SDL_SCANCODE_S,       GP_IN_SEL_DOWN, 0, SS22_PAD(SDL_CONTROLLER_BUTTON_DPAD_DOWN) },
     { "Service",      "service",  SDL_SCANCODE_9,        SDL_SCANCODE_UNKNOWN, GP_IN_SERVICE,  0, 0 },
     { "Test",         "test",     SDL_SCANCODE_F2,       SDL_SCANCODE_UNKNOWN, GP_IN_TEST,     0, 0 },
+    { "Test menu choose", "op_enter", SDL_SCANCODE_HOME, SDL_SCANCODE_UNKNOWN, GP_IN_START, 0, 0 },
 };
 /* the shared controls' results (eng/ss22_input.c: keys, the pad's stick with Stick steering / turn speed, its triggers, a bound wheel or
  * pedals), turned into the bank and the throttle / brake words once a frame (gp_controls_frame) */

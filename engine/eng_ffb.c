@@ -216,16 +216,62 @@ bool eng_ffb_log(void) { return log_on; }
 /* NO FORCE-FEEDBACK WHEEL: the wheel force the game sends, felt on every open game pad instead. A pad has no motor to turn the
  * steering, so what it gives is the force's CHANGES -- kerbs, bumps, crashes, a slide catching -- as jolts that fade; a held force
  * (a car leaning in a long bend) and small changes give nothing. strength: the Force feedback row (0 = off, for the wheel and the pad alike). */
+/* PAD RUMBLE "CRASHES AND LANDINGS": the motor's force cannot tell them from the rest -- on a rough stage of Dirt Dash the road alone jolts it as a
+ * wall does, in Rave Racer a flick of the stick does -- so they come from the car itself, once a game frame. Measured on recorded and scripted
+ * drives of all six games, 2026-12-28: braking takes 5 off the speed in a frame (Ace Driver 8), a wall 10 and more; a jump falls faster
+ * every frame (32 of them in Rave Racer) and then stops within three */
+static int pad_mode;                                          /* 0 = everything, 1 = crashes and landings only (the row "Pad rumble") */
+static double crash;
+static int crash_left;
+void eng_crash_kick(int frames)                               /* once a game frame: frames > 0 starts a knock that long (0: the last one fades on) */
+{
+    static unsigned n; n++;
+    if (frames > crash_left) crash_left = frames; else if (crash_left) crash_left--;
+    crash = !crash_left ? 0 : (crash_left >> 1 & 1 ? 0.9 : -0.9) * crash_left / 12.0;
+    static int lg = -1; if (lg < 0) lg = getenv("ENG_CRASHLOG") != NULL;     /* tests */
+    if (lg && frames) fprintf(stderr, "[CRASH] f%u knock %d\n", n, frames);
+}
+/* Dirt Dash and the two Ace Drivers keep the knocks themselves: wall / car = which side a wall / another car pushes from (0 = none; the game's wheel kicks start from them),
+ * fly = off the ground. A side swipe costs 1 to 8 of speed, so the speed alone misses it. Seen on scripted drives, 2026-12-28 */
+void eng_crash_signals(bool racing, int speed, int wall, int car, bool fly)
+{
+    static int was_wall, was_car, air, was_speed; int k = 0;
+    if (racing && ((wall && !was_wall) || was_speed - speed >= 9)) k = 12;
+    else if (racing && car && !was_car) k = 9;
+    else if (racing && !fly && air >= 6) k = air >= 30 ? 12 : 8;
+    eng_crash_kick(k);
+    air = racing && fly ? air + 1 : 0; was_wall = wall; was_car = car; was_speed = speed;
+}
+void eng_crash_frame(bool racing, int speed, int height)
+{
+    static int was_speed, was_h, air, since, first, peak; static unsigned n; n++;
+    const int fall = was_h - height;
+    static int was_fall;
+    if (racing && fall > 0 && fall >= was_fall && !since) { if (!air++) first = fall; peak = fall; }
+    else if (racing && air >= 16 && since < 3) since++;
+    else air = since = 0;
+    const bool hit = racing && was_speed - speed >= 9, land = racing && since && peak >= first * 4 && fall * 5 < peak * 4;   /* (a steady slope is no jump) */
+    eng_crash_kick(hit ? 12 : land ? 8 : 0);
+    if (land) air = since = 0;
+    static int lg = -1; if (lg < 0) lg = getenv("ENG_CRASHLOG") != NULL;     /* tests */
+    if (lg && (hit || land)) fprintf(stderr, "[CRASH] f%u %s, speed %d to %d, fall %d to %d\n", n, hit ? "hit" : "landing", was_speed, speed, peak, fall);
+    was_speed = speed; was_h = height; was_fall = fall;
+}
+void eng_ffb_set_pad_mode(int m) { pad_mode = m == 1; }
+int eng_ffb_pad_mode(void) { return pad_mode; }
+const char *eng_ffb_pad_mode_name(void) { return pad_mode ? "Crashes and landings" : "Everything"; }
 void eng_ffb_pad(double f, int strength)
 {
     static double prev, jolt;
     static Uint16 last_lo, last_hi;
     static unsigned frames;
+    if (pad_mode) f = crash;
     if (f > 1) f = 1;
     if (f < -1) f = -1;
     const double d = f > prev ? f - prev : prev - f;
     prev = f;
     jolt *= 0.8;                                              /* a jolt fades over about a fifth of a second */
+    { static int lg = -1; if (lg < 0) lg = getenv("ENG_PADLOG") != NULL; if (lg) fprintf(stderr, "[PADF] %+.3f step %.3f jolt %.2f\n", f, d, jolt); }   /* tests */
     if (d > 0.03 && (d - 0.03) * 4 > jolt) jolt = (d - 0.03) * 4;   /* (past a small step; ~a quarter of the full force in a frame = a full jolt) */
     if (jolt > 1) jolt = 1;
     const double k = (strength < 0 ? 0 : strength > 100 ? 100 : strength) / 100.0;

@@ -189,10 +189,11 @@ static void crt_picture(int x, int y, int w, int h, int ww, int wh)
 static void crt_draw(int x, int y, int w, int h, int ww, int wh)
 {
     crt_picture(x, y, w, h, ww, wh); fr_draw(x, y, w, h, ww, wh);
-    static long at = -1, n; static const char *to;           /* ENG_SCREENSHOT=<n>:<file.ppm>: TEST, the window as it is after the n-th picture (no menu) */
-    if (at < 0) { const char *e = getenv("ENG_SCREENSHOT"); at = e ? atol(e) : 0; to = e && strchr(e, ':') ? strchr(e, ':') + 1 : NULL; }
-    if (!to || ++n != at) return;
-    unsigned char *b = malloc((size_t)ww * (size_t)wh * 3); FILE *f = b ? fopen(to, "wb") : NULL;
+    static long at = -1, n, every; static const char *to;           /* ENG_SCREENSHOT=<n>:<file.ppm>: TEST, the window as it is after the n-th picture (no menu); <n>/<m>:<file%05ld.ppm>: that one and every m-th after it */
+    if (at < 0) { const char *e = getenv("ENG_SCREENSHOT"); at = e ? atol(e) : 0; to = e && strchr(e, ':') ? strchr(e, ':') + 1 : NULL; every = to && strchr(e, '/') && strchr(e, '/') < to ? atol(strchr(e, '/') + 1) : 0; }
+    if (!to || ++n < at || (n > at && (!every || (n - at) % every))) return;
+    char name[1024]; if (every) snprintf(name, sizeof name, to, n); else snprintf(name, sizeof name, "%s", to);
+    unsigned char *b = malloc((size_t)ww * (size_t)wh * 3); FILE *f = b ? fopen(name, "wb") : NULL;
     if (f) { glPixelStorei(GL_PACK_ALIGNMENT, 1); glReadBuffer(GL_BACK); glReadPixels(0, 0, ww, wh, GL_RGB, GL_UNSIGNED_BYTE, b); fprintf(f, "P6\n%d %d\n255\n", ww, wh);
              for (int l = wh - 1; l >= 0; l--) { fwrite(b + (size_t)l * (size_t)ww * 3, 3, (size_t)ww, f); }
              fclose(f); }

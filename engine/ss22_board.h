@@ -114,7 +114,7 @@ extern void (*g_ss22_snd_set_run)(bool run);
 /* Interactive runs keep the machine's EEPROM (options, records) in a file beside the game, as MAME's nvram does: loaded at boot when it holds
  * exactly one image, rewritten (temp file + rename) whenever the game changed it. Headless runs never touch it. */
 bool ss22_eeprom_persist(const char *path);           /* true = a saved image was loaded (not the set's defaults) */
-void ss22_eeprom_save(void);
+void ss22_eeprom_save(bool wait);   /* wait: at exit and before a restart */
 
 /* <tag>_MBOXLOG=<file>: every 68K write into the sound mailbox (shared RAM 0..0x1FF): "frame offset size value" -- the 68K -> sound-MCU
  * command stream, for diffing against tools/mame/mbox68k.lua */

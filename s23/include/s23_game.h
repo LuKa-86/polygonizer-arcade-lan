@@ -104,6 +104,7 @@ typedef struct {
                                                    * x4 everywhere pulled the chest doors' frames (bias -5000) over the closed chest plate */
     int text_no_range;                            /* 1 = the C404's pen range (0x12..0x13) does not make text see-through, only the 0x14 nibble (Rapid River:
                                                    * range EC..EC hit the HOW TO PLAY banner's red, 0x7FEC -- see-through, scenery edges showing through it; the cabinet's is solid) */
+    int snd_gain;                                 /* the cabinet amplifier, percent (0 = 100): Downhill Bikers' board peaks at 15 % of full scale */
     int (*depth_role)(int model);                 /* optional, with exact depth: 1 = the model owns its pixels against role 2; 2 = never in the pre-pass,
                                                    * never drawn where a role-1 model is nearest (Rapid River: the wake's foam disc runs under the raft -- above
                                                    * its sunken floor, so exact depth put water inside the raft; painter order put foam there) */
@@ -189,6 +190,9 @@ typedef struct {
                                                    * left out of it, or one window spread to the whole list (the monitor itself drawn shrunk) */
     int seg_order;                                /* 1 = the render list's STRETCHES (split by the C435-interrupt "model 0" the game sends between them) are drawn in
                                                    * order, each over the one before, whatever their depths -- each sorted on its own ($S23_SEGMODE; no game) */
+    /* WIDESCREEN: a thing the game's draw order puts in front of the wall it stands behind, where the original screen never showed it. model: whose polygons (0 = none);
+     * thing / wall: colour word, then the box of its texture (u0 u1 v0 v1). s23_render.c wall_first() */
+    struct { int model; int thing[5], wall[5]; } behind_wall;
     int depth_within;                             /* 2 = exact depth always, between models too (Rapid River: the pyramid's inner door, the wake's foam inside the raft);
                                                    * 1 = exact depth between one model's own polygons, always (the menu's Depth adds other models; forcing that on lost the Nile gate's roof) (Rapid River: the Nile gate's sloping
                                                    * sand, part of the wall's model, sorted over the wall's foot -- yellow wedges the arcade does not show) */

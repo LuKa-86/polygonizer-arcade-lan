@@ -15,7 +15,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
-#include "../../engine/eng_savefile.h"
+#include "../../engine/eng_savebg.h"
 #include "rr_mem.h"
 #include "rr_hw.h"
 #include "rr_game.h"
@@ -284,15 +284,17 @@ bool rr_hw_eeprom_persist(const char *path)
     }
     memcpy(nv_saved, g_rr.eeprom, RR_EEPROM_SIZE);
     nv_on = true;
+    { void eng_ss_keep(void *, size_t); eng_ss_keep(&eng_sbg, sizeof eng_sbg); }   /* save states: the running write is this run's */
     return loaded;
 }
-void rr_hw_eeprom_save(void)
+void rr_hw_eeprom_save(bool wait)
 {
     { bool rr_view_follower(void); if (rr_view_follower()) return; }   /* a side screen: the centre keeps the records (src/rr_view.c) */
-    if (!nv_on || !memcmp(nv_saved, g_rr.eeprom, RR_EEPROM_SIZE)) return;
+    if (!nv_on) return;
     static bool warned;                              /* a folder that cannot be written: say so once (it is tried again every 120 frames) */
-    if (eng_save_file(nv_path, g_rr.eeprom, RR_EEPROM_SIZE, false)) { memcpy(nv_saved, g_rr.eeprom, RR_EEPROM_SIZE); warned = false; }
-    else if (!warned) { fprintf(stderr, "[HW] cannot write %s: settings and records are not saved\n", nv_path); warned = true; }
+    const int r = eng_save_bg(nv_path, g_rr.eeprom, nv_saved, RR_EEPROM_SIZE, wait);
+    if (r > 0) warned = false;
+    else if (r < 0 && !warned) { fprintf(stderr, "[HW] cannot write %s: settings and records are not saved\n", nv_path); warned = true; }
 }
 void rr_hw_set_freeplay(bool on)
 {

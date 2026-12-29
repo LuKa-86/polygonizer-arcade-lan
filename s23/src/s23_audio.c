@@ -14,7 +14,7 @@ static SDL_AudioDeviceID dev;
 static FILE *wav; static uint32_t wav_frames;
 #include "../../engine/eng_level.h"
 #include "../../engine/eng_speakers.h"
-static int volume = 100;
+static int volume_set = 100;
 
 static void wav_header(void)
 {
@@ -46,7 +46,7 @@ void s23_audio_open(void)
     if (!dev) { fprintf(stderr, "[S23] no audio device: %s\n", SDL_GetError()); return; }
     SDL_PauseAudioDevice(dev, 0);
 }
-void s23_audio_volume(int percent) { volume = (int)(percent * eng_level() + 0.5); }
+void s23_audio_volume(int percent) { volume_set = (int)(percent * eng_level() + 0.5); }
 
 void s23_audio_push(const int16_t *s4, int n)
 {
@@ -59,6 +59,7 @@ void s23_audio_push(const int16_t *s4, int n)
         if (getenv("S23_MUSIC_VOICES")) g_c352_music_mask = (unsigned)strtoul(getenv("S23_MUSIC_VOICES"), NULL, 16);
         const char *p = getenv("S23_WAV"); if (p && (wav = fopen(p, "wb"))) { fseek(wav, 44, SEEK_SET); atexit(wav_close); } }
     if (!dev && !wav) return;
+    const int volume = s23_game.snd_gain ? volume_set * s23_game.snd_gain / 100 : volume_set;
     static int16_t st[2 * 256];
     for (int i = 0; i < n && i < 256; i++) {
         int l = (s4[4 * i] + s4[4 * i + 2]) * volume / 100, r = (s4[4 * i + 1] + s4[4 * i + 3]) * volume / 100;

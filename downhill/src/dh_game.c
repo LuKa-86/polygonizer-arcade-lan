@@ -356,10 +356,63 @@ static int dh_poly_solid(const void *ev, int tbase, int u0, int v0, int u1, int 
     return 0;
 }
 
+/* THE OPENING MOVIE'S WINDOWS AND WIPES: the board does not clear its picture, so what a small window leaves free keeps what was there. The movie
+ * draws only the window: four quarters one after the other (26 frames each), wipes that open over the last scene, the four riders' faces side by
+ * side -- each came alone on black here (the board: youtube -Uh34HjTgMg 44 s and 65 s). The last full frame and the last frame of each window are
+ * kept, and drawn again under the window of now until the next full frame. */
+#include "s23_host.h"
+#define DH_LAYERS 8
+static struct { s23_render_entry *e; int n, room, x0, y0, x1, y1; } dh_k[DH_LAYERS]; static uint32_t dh_kf;
+__attribute__((constructor)) static void dh_layers_keep(void) { S23_SS_KEEP(dh_k); S23_SS_KEEP(dh_kf); }   /* this process's own: a loaded state must not bring its addresses */
+static void dh_layers(s23_render_list *l)
+{
+    static int nk; extern uint32_t rr_frame;
+    if (rr_frame < dh_kf || rr_frame - dh_kf > 8) nk = 0;      /* (a state was loaded: nothing of the old picture) */
+    dh_kf = rr_frame;
+    static int off = -1; if (off < 0) { const char *e = getenv("DH_LAYERS"); off = e && *e == '0'; }      /* tests: DH_LAYERS=0 */
+    if (off) return;
+    if (!l->count) { nk = 0; return; }
+    int x0 = 640, y0 = 480, x1 = 0, y1 = 0, full = 0;
+    for (int i = 0; i < l->count && !full; i++) {
+        const s23_render_entry *e = &l->e[i];
+        if (e->vp_size_x == 320 && (e->vp_offset_y == 32 || e->vp_offset_y == 40)) { full = 1; break; }   /* (the race's and the ranking's own view) */
+        if (e->type == S23_RE_DIRECT) {                    /* a flat quad counts by its own corners (the grey behind each rider's face) */
+            for (int j = 0; j < 4; j++) {
+                const int x = (int16_t)e->d[6 + j * 6] + 320, y = (int16_t)e->d[7 + j * 6] + 240;
+                if (x < x0) x0 = x;
+                if (x > x1) x1 = x;
+                if (y < y0) y0 = y;
+                if (y > y1) y1 = y;
+            }
+            continue;
+        }
+        if (!e->vp_size_x || !e->vp_size_y) continue;
+        const int cx = 320 + e->vp_offset_x, cy = 240 - e->vp_offset_y;
+        if (cx - e->vp_size_x < x0) x0 = cx - e->vp_size_x;
+        if (cx + e->vp_size_x > x1) x1 = cx + e->vp_size_x;
+        if (cy - e->vp_size_y < y0) y0 = cy - e->vp_size_y;
+        if (cy + e->vp_size_y + e->vp_ext_y > y1) y1 = cy + e->vp_size_y + e->vp_ext_y;
+    }
+    if (full) x0 = y0 = 0, x1 = 640, y1 = 480;
+    if (x0 < 0) x0 = 0;
+    if (y0 < 0) y0 = 0;
+    if (x1 > 640) x1 = 640;
+    if (y1 > 480) y1 = 480;
+    if (x0 >= x1 || y0 >= y1) return;
+    while (nk && x0 <= dh_k[nk - 1].x0 && y0 <= dh_k[nk - 1].y0 && x1 >= dh_k[nk - 1].x1 && y1 >= dh_k[nk - 1].y1) nk--;   /* wholly covered now: gone */
+    const int own = l->count;
+    for (int j = 0; j < nk; j++) for (int i = 0; i < dh_k[j].n && l->count < S23_RENDER_MAX; i++) { l->e[l->count] = dh_k[j].e[i]; l->e[l->count++].under = (uint8_t)(nk - j); }
+    if (nk == DH_LAYERS) return;
+    if (dh_k[nk].room < own) { s23_render_entry *n = realloc(dh_k[nk].e, (size_t)own * sizeof *n); if (!n) return; dh_k[nk].e = n; dh_k[nk].room = own; }
+    memcpy(dh_k[nk].e, l->e, (size_t)own * sizeof *l->e);
+    dh_k[nk].n = own; dh_k[nk].x0 = x0; dh_k[nk].y0 = y0; dh_k[nk].x1 = x1; dh_k[nk].y1 = y1; nk++;
+}
+
 static void dh_list_hook(void *lv)
 {
     s23_render_list *l = (s23_render_list *)lv;
     dh_bio(l);
+    dh_layers(l);
     int s23_gl_wide(void); const int ex = s23_gl_wide();
     if (ex > 0) dh_wide_fill(l, ex);
 }
@@ -381,7 +434,7 @@ const s23_game_t s23_game = {
     .no_depth = 1,                                /* Display > Depth not offered: no change here, and its bands are 7 bits */
     .direct_prio = 1,                             /* the rider cards behind the riders (include/s23_game.h) */
     .vp_clip_asym = 1,                            /* the race view down to the bottom line (include/s23_game.h) */
-    .backup_ready = dh_backup_ready, .list_hook = dh_list_hook,
+    .backup_ready = dh_backup_ready, .list_hook = dh_list_hook, .snd_gain = 450,
     .wide_fill = 1,                               /* 16:9: full-screen picture models into the side strips (include/s23_game.h) */
     .wide_text_wrap = 1, .wide_text_wrap_y0 = 392,  /* 16:9: the text layer's black lines and the HUD's dithered strip (include/s23_game.h) */
     .direct_uv_edge = 1,                          /* the full-screen pictures without the next texel along their edges (include/s23_game.h) */

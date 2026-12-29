@@ -3,6 +3,7 @@
  * The 68020 program is OUR translation (tools/import.sh: Ghidra + ../tools/gen/lift68k.py -> gen/rr_lifted_*.c); the master DSP and
  * the sound MCU are interpreted (src/vl_interp.c). */
 #include "rr_game.h"
+#include "rr_input.h"
 #include "rr_lifted.h"
 
 /* A player's first run: every chip taken out of MAME's zips by name and size (engine/romzip.c), the list as
@@ -84,12 +85,14 @@ static void vl_achieve(void)
     const eng_ghost_pose p = { (int32_t)rr_read(0x10004014, 4), (int32_t)rr_read(0x1000401C, 4), -(int32_t)rr_read(0x10004018, 4), (uint16_t)rr_read(0x1000B02E, 2), 0 };
     const int32_t cam[3] = { (int32_t)rr_read(0x10000250, 4), (int32_t)rr_read(0x10000270, 4), -(int32_t)rr_read(0x10000290, 4) };
     eng_ghost_frame(&vl_car, ev & (RR_ACH_START | RR_ACH_RACING), ev & RR_ACH_FINISH, (int)(c * 3 + k), r.lap, p, cam);
+    eng_crash_signals(ev & RR_ACH_RACING, (int16_t)rr_read(0x10001842, 2), (int16_t)rr_read(0x10002470, 2), (int16_t)rr_read(0x10002E20, 2), false);     /* (no jumps) */
     if (r.select) rl_ach_presence("Choosing a course");
     else if (ev & RR_ACH_OVER) rl_ach_presence("Between races");
     if (ev & RR_ACH_RACING) rr_ach_speed((int16_t)rr_read(0x10001842, 2), 250, "speed_250");
 }
 
 static const rr_game_t vl = {
+    .test_nav = { RR_SHIFT_DOWN, RR_SHIFT_UP, RR_GAS },
     .name = "victlap", .title = "Ace Driver: Victory Lap", .cfg_file = "vl_controls.cfg", .nv_file = "vl_eeprom.nv", .entry = L_47C,
     .prg = { "adv2_prguub.6d", "adv2_prgumb.8d", "adv2_prglmb.2d", "adv2_prgllb.4d" },      /* ROM_LOAD32_BYTE offsets 0, 1, 2, 3 */
     .cg = { "adv1cg0.2a", "adv1cg1.1c", "adv1cg2.2d", "adv1cg3.1e", "adv1cg4.2f", "adv1cg5.1j", "adv1cg6.2k", "adv1cg7.1n" },

@@ -94,7 +94,7 @@ static bool kb_moved;                  /* keep the selected row in view after a 
 
 /* ---- the rows ------------------------------------------------------------- */
 enum { D_WIDE, D_DRAW, D_MODE, D_SIZE, D_RES, D_ASPECT, D_SCALING, D_HUD, D_FPS, D_TIMING, D_TEXF, D_ANISO, D_MENU, D_STYLE, D_FX, D_N };   /* D_FX last: only a game with fx_tex shows it */
-enum { C_FREEPLAY, C_GHOST, C_FFB, C_FFB_DIR, C_FFB_KEEP, C_FFB_LOG, C_STICK, C_STICKTURN, C_CENTRE, C_PADZONE, C_CAR, C_FIXED = C_CAR };   /* the Controls page's rows before the bindings */
+enum { C_TEST, C_SERVICE, C_FREEPLAY, C_GHOST, C_FFB, C_RUMBLE, C_FFB_DIR, C_FFB_KEEP, C_FFB_LOG, C_STICK, C_STICKTURN, C_CENTRE, C_PADZONE, C_CAR, C_FIXED = C_CAR };   /* the Controls page's rows before the bindings */
 #define C_RAW (C_FIXED + (g_rr_game->ncars > 0))               /* + Car, for a game that lists its cars (rr_game_t.cars) */
 /* the rows this game shows: no FFB rows and no Stick steering for twin sticks (Cyber Commando: no wheel); "FFB log" never (a developer's) */
 static int c_vis[C_CAR + 1], c_nvis = -1;
@@ -104,7 +104,7 @@ static int c_count(void)
     c_nvis = 0;
     for (int r = 0; r < C_RAW; r++) {
         if (r == C_FFB_LOG || (r == C_GHOST && !g_rr_game->ghost)) continue;
-        if (g_rr_game->twin_stick && (r == C_FFB || r == C_FFB_DIR || r == C_FFB_KEEP || r == C_STICK || r == C_STICKTURN)) continue;
+        if (g_rr_game->twin_stick && (r == C_FFB || r == C_RUMBLE || r == C_FFB_DIR || r == C_FFB_KEEP || r == C_STICK || r == C_STICKTURN)) continue;
         c_vis[c_nvis++] = r;
     }
     return c_nvis;
@@ -129,7 +129,7 @@ static int n_ts(void) { return g_rr_game->twin_stick ? ts_count() + 1 : 0; }    
 static int nrows(int t)
 {
     switch (t) {
-    case T_FILE: return (rr_ui_state_save ? 7 : 5) + eng_more_ways();
+    case T_FILE: return (rr_ui_state_save ? 5 : 3) + eng_more_ways();
     case T_DISPLAY: return g_rr_game->n_fx_tex ? D_N : D_FX;
     case T_SCREEN: return crt_rows();
     case T_AUDIO: return 2;                 /* Volume, then the volume boxes (our fork: a row for the keys) */
@@ -145,7 +145,7 @@ static int nrows(int t)
 static bool has_value(int t, int r)
 {
     if (t == T_DISPLAY || t == T_AUDIO || t == T_SCREEN) return true;
-    if (t == T_CONTROLS) return r < C_N || r >= C_N + n_acts();
+    if (t == T_CONTROLS) return (r < C_N && c_raw(r) > C_SERVICE) || r >= C_N + n_acts();
     if (t == T_RECORD) return true;
     if (t == T_NETWORK) return link_page_has_value(r);
     if (t == T_ONLINE) return r == O_SERVER || r == O_NAME || (rr_net_connected() && r == O_LOBBY0 + rr_net_roster_count());   /* server / name / ready */
@@ -171,9 +171,7 @@ static void row_text(int t, int r, char *label, size_t ln, char *value, size_t v
     case T_FILE:
         if (rr_ui_state_save && (r == 1 || r == 2)) { snprintf(label, ln, "%s", r == 1 ? "Save state  (F5)" : "Load state  (F4)"); break; }
         if (rr_ui_state_save && r > 2) r -= 2;          /* (the rows after the two save-state rows) */
-        if (r == 1) snprintf(label, ln, "Test mode: %s", rr_host_test_on() ? "ON" : "OFF");
-        else if (r == 2) snprintf(label, ln, "Service button (press)");
-        else snprintf(label, ln, "%s", r == 0 ? "Resume" : r == 3 ? "Restart" : r == 4 && eng_more_ways() ? "More ways to play" : "Exit");
+        snprintf(label, ln, "%s", r == 0 ? "Resume" : r == 1 ? "Restart" : r == 2 && eng_more_ways() ? "More ways to play" : "Exit");
         break;
     case T_DISPLAY:
         switch (r) {
@@ -213,6 +211,8 @@ static void row_text(int t, int r, char *label, size_t ln, char *value, size_t v
     case T_CONTROLS:
         r = c_raw(r);                                               /* (from here on: the C_ numbers, the bindings after C_RAW) */
         if (r == C_CENTRE || r == C_PADZONE) eng_pad_text(r - C_CENTRE, label, ln, value, vn);
+        else if (r == C_TEST) { snprintf(label, ln, "Test mode"); snprintf(value, vn, "%s", rr_host_test_on() ? "ON" : "OFF"); }
+        else if (r == C_SERVICE) { snprintf(label, ln, "Service button"); snprintf(value, vn, "press"); }
         else if (r == C_FREEPLAY) { snprintf(label, ln, "Free play"); snprintf(value, vn, "%s", rr_hw_freeplay() ? "ON" : "OFF (coins)"); }
         else if (r == C_FFB) {
             snprintf(label, ln, "Force feedback");
@@ -220,6 +220,7 @@ static void row_text(int t, int r, char *label, size_t ln, char *value, size_t v
             else snprintf(value, vn, "OFF");
         }
         else if (r == C_GHOST) { snprintf(label, ln, "Ghost car"); snprintf(value, vn, "%s", g_cfg_ghost ? "ON (your best race)" : "OFF"); }
+        else if (r == C_RUMBLE) { snprintf(label, ln, "Pad rumble"); snprintf(value, vn, "%s", eng_ffb_pad_mode_name()); }
         else if (r == C_FFB_DIR) { snprintf(label, ln, "FFB direction"); snprintf(value, vn, "%s", g_cfg_ffb_invert ? "reversed" : "normal"); }
         else if (r == C_FFB_KEEP) { snprintf(label, ln, "FFB keep-alive restart"); snprintf(value, vn, "%s", eng_ffb_restart() ? "ON (every second)" : "OFF (only when stopped)"); }   /* GitHub #73 */
         else if (r == C_FFB_LOG) { snprintf(label, ln, "FFB log"); snprintf(value, vn, "%s", eng_ffb_log() ? "ON (once a second, to the log)" : "OFF"); }
@@ -325,11 +326,9 @@ static void row_change(int t, int r, int dir)
     case T_FILE:
         if (rr_ui_state_save && (r == 1 || r == 2)) { if (dir == 0) { close_menu(); (r == 1 ? rr_ui_state_save : rr_ui_state_load)(); } break; }
         if (rr_ui_state_save && r > 2) r -= 2;
-        if (r == 1) { rr_host_set_test(!rr_host_test_on()); close_menu(); }        /* on to see the test menu; off to leave it */
-        else if (dir == 0) {
+        if (dir == 0) {
             if (r == 0) close_menu();
-            else if (r == 2) { rr_host_service_pulse(); close_menu(); }
-            else { if (r == 3) restart_req = true; else if (r == 4 && eng_more_ways()) eng_more_ways_ask(); quit_req = true; }
+            else { if (r == 1) restart_req = true; else if (r == 2 && eng_more_ways()) eng_more_ways_ask(); quit_req = true; }
         }
         break;
     case T_DISPLAY:
@@ -367,9 +366,11 @@ static void row_change(int t, int r, int dir)
     case T_CONTROLS:
         r = c_raw(r);
         if (r == C_CENTRE || r == C_PADZONE) eng_pad_change(r - C_CENTRE, dir);
+        else if (r == C_TEST || r == C_SERVICE) { if (dir == 0) { if (r == C_TEST) rr_host_set_test(!rr_host_test_on()); else rr_host_service_pulse(); close_menu(); } }
         else if (r == C_FREEPLAY) rr_host_set_freeplay(!rr_hw_freeplay());
         else if (r == C_GHOST) rr_host_set_ghost(!g_cfg_ghost);
         else if (r == C_FFB) rr_host_set_ffb_strength(dir ? g_cfg_ffb_strength + 10 * dir : (g_cfg_ffb_strength + 10) % 110);   /* Enter cycles */
+        else if (r == C_RUMBLE) rr_host_set_pad_rumble(!eng_ffb_pad_mode());
         else if (r == C_FFB_DIR) rr_host_set_ffb_invert(!g_cfg_ffb_invert);
         else if (r == C_FFB_KEEP) rr_host_set_ffb_restart(!eng_ffb_restart());
         else if (r == C_FFB_LOG) rr_host_set_ffb_log(!eng_ffb_log());
@@ -954,11 +955,7 @@ void rr_ui_draw(bool *quit)
         if (rr_ui_hint_active()) {
             hint_left--;
             const float w = 440 < hw - 8 ? 440.0f : (float)hw - 8;
-            if (nk_begin(ctx, "hint", nk_rect(((float)hw - w) / 2, (float)hh - 36 - link_lights_hint_lift(), w, 28), NK_WINDOW_NO_SCROLLBAR)) {
-                nk_layout_row_dynamic(ctx, 18, 1);
-                nk_label(ctx, hint_text, NK_TEXT_CENTERED);
-            }
-            nk_end(ctx);
+            nu_hint(ctx, (float)hw, (float)hh, hint_text, hint_left + 1, link_lights_hint_lift());
         }
         if (!open_) link_lights_nk(ctx, hw, hh);
         chat_overlay(hw, hh);
@@ -1068,7 +1065,7 @@ void rr_ui_draw(bool *quit)
         } else if (tab == T_NETWORK) { link_page_notes(note_line);
         } else if (tab == T_DEBUG) {
             labelf(NK_TEXT_LEFT, "Developer screens left in the program (nothing in the game reaches them).");
-            labelf(NK_TEXT_LEFT, "They run while the Test switch is on: F2 or File > Test mode returns to the game.");
+            labelf(NK_TEXT_LEFT, "They run while the Test switch is on: F2 or Controls > Test mode returns to the game.");
             if (row >= 0 && row < g_rr_game->ndebug && g_rr_game->debug[row].help) labelf(NK_TEXT_LEFT, "%s", g_rr_game->debug[row].help);
         } else if (tab == T_ONLINE) {
             if (link_host_on()) labelf(NK_TEXT_LEFT, "Arcade LAN (Network page) is on: online play is off this run. Set Link method to Modern multiplayer to use it.");

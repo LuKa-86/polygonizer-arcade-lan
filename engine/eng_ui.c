@@ -480,12 +480,7 @@ void eng_ui_draw(bool *quit)
         for (int i = 0; i < nlayers; i++) if (layers[i]->draw) { layers[i]->draw(ctx, hw, hh, false); any = true; }
         if (hint_left > 0 && hint_text[0]) {
             hint_left--;
-            const float w = 440 < hw - 8 ? 440.0f : (float)hw - 8;
-            if (nk_begin(ctx, "hint", nk_rect(((float)hw - w) / 2, (float)hh - 36 - link_lights_hint_lift(), w, 28), NK_WINDOW_NO_SCROLLBAR)) {
-                nk_layout_row_dynamic(ctx, 18, 1);
-                nk_label(ctx, hint_text, NK_TEXT_CENTERED);
-            }
-            nk_end(ctx);
+            nu_hint(ctx, (float)hw, (float)hh, hint_text, hint_left + 1, link_lights_hint_lift());
         }
         any |= link_lights_nk(ctx, hw, hh);          /* the link lights (Network page), when on */
         if (any) nk_sdl_render(NK_ANTI_ALIASING_ON);

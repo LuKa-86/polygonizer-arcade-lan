@@ -81,6 +81,7 @@ static const ss22_input_game input = {
     IN_TEST, IN_SERVICE,
     false,                                  /* no steering motor */
     .trackball = true,                      /* the mouse (a USB trackball), the left stick and the arrows roll the ball (engine/ss22_input.c) */
+    .test_nav = { "", "", "start", "service" },
 };
 
 static const ss22_press_name presses[] = { {"coin", IN_COIN}, {"start", IN_START}, {"service", IN_SERVICE}, {"test", IN_TEST} };

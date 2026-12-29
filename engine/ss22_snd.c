@@ -185,7 +185,7 @@ static void chip_sync(uint64_t t)
         chip_done += (uint64_t)n;
         if (out_live) eng_audio_push(buf, n);
         if (dump) {
-            for (int i = 0; i < n; i++) fwrite(&buf[i * 4], 2, 2, dump);      /* the front pair */
+            { static int o = -1; if (o < 0) o = genv("AUDIOREAR") ? 2 : 0; for (int i = 0; i < n; i++) fwrite(&buf[i * 4 + o], 2, 2, dump); }      /* the front pair (<TAG>_AUDIOREAR=1: outputs 2 and 3) */
             dump_frames += (uint32_t)n;
         }
     }

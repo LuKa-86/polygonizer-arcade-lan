@@ -15,6 +15,8 @@
 #include <string.h>
 #include <strings.h>
 #include "ss22_game.h"
+#include "ss22_input.h"
+#include "../../engine/eng_ffb.h"
 #include "dd_lifted.h"
 
 bool dd_c25_exec(c71_t *d, int pc);          /* gen/dd_c25.c */
@@ -183,6 +185,7 @@ static const ss22_input_game input = {
     .stick_lock = dd_stick_lock,
     .menu_wheel = dd_menu_wheel,
     .stick_turn = 1,                        /* Stick turn speed: Wheel-like (the cabinet steers with a wheel / handlebar) */
+    .test_nav = { "wheel_left", "wheel_right", "gas", NULL },
 };
 
 /* widescreen: the race HUD is up while the TIME / POSITION labels are on screen (text cells row 1: col 2 and col 31). Its digits and the map's
@@ -319,6 +322,8 @@ static void dd_frame(long n)
 {
     (void)n;
     dd_slide_frame();
+    /* the game's own signals: a wall's push, another car's (its wheel-kick routine 0x10834 / 0x1087C); 0xE07804 = the springs: -1 off the ground, 1 squashed */
+    eng_crash_signals(ss22_input_motor_live(), dd_wram16(0xE01832u), dd_wram16(0xE07790u), dd_wram16(0xE07E20u), dd_wram16(0xE07804u) < 0);
     { static int lg = -1; if (lg < 0) lg = getenv("DD_STEERLOG") != NULL;       /* DD_STEERLOG=1 (tests) */
       if (lg && n % 10 == 0) fprintf(stderr, "[STEER] f%ld speed word %d still %d slide %.0f lock %d %d\n", n, dd_wram16(0xE01832u), dd_still, dd_slide, dd_stick_lock(-1), dd_stick_lock(1)); }
     { static int lg = -1, was; const int now = dd_wram16(0xE01860u) << 16 | g_ss22.wram[0x1869] << 8 | g_ss22.wram[0xB315]; if (lg < 0) lg = getenv("DD_MENULOG") != NULL;       /* DD_MENULOG=1 (tests) */

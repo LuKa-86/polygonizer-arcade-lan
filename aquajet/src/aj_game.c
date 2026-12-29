@@ -90,6 +90,7 @@ static const ss22_input_game input = {
     ss22_snd_inputs,
     IN_TEST, IN_SERVICE,
     .stick_turn = 1,                        /* Stick turn speed: Wheel-like (the cabinet steers with a wheel / handlebar) */
+    .test_nav = { "lean_fwd", "lean_back", "start", NULL },
 };
 
 static const ss22_press_name presses[] = { {"coin", IN_COIN}, {"start", IN_START}, {"service", IN_SERVICE}, {"test", IN_TEST} };

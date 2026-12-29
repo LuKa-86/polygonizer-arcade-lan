@@ -270,7 +270,7 @@ static void state_set(uint16_t type, const uint16_t *p, uint16_t header)
             }
         }
         { static long a = -2, b; if (a == -2) { S23_SS_ENV(a); S23_SS_ENV(b); const char *e = getenv("S23_VPLOG"); a = -1; if (e) sscanf(e, "%ld:%ld", &a, &b); }   /* debug: viewport offsets in frames a..b */
-          if (a >= 0 && (long)rr_frame >= a && (long)rr_frame <= b) fprintf(stderr, "[VP] f%u offset %d %d size %d %d seg %d prio %X\n", rr_frame, vp_offset_x, vp_offset_y, vp_size_x, vp_size_y, s23_c435_seg, p[3]); }
+          if (a >= 0 && (long)rr_frame >= a && (long)rr_frame <= b) fprintf(stderr, "[VP] f%u offset %d %d size %d %d seg %d prio %X pc %08X ra %08X\n", rr_frame, vp_offset_x, vp_offset_y, vp_size_x, vp_size_y, s23_c435_seg, p[3], rr_pc, (uint32_t)RG8(0xF8)); }
         break; }
     case 0x00C8:
         for (int i = 0; i < 8; i++) clip_data[clip_line * 8 + i] = s23_f24(L(p, 2 * i + 1));
@@ -300,6 +300,10 @@ static void state_set(uint16_t type, const uint16_t *p, uint16_t header)
         } else if (clip_line == 0 && (clip_data[9] > 1.5f || clip_data[9] < -1.5f)) {
             /* a CLOSED window: unnormalised planes with no depth term (Panic Park's RULE monitor shutting: top y <= 0, bottom y >= 0, fov 1) --
              * nothing of it shows. MAME keeps the last viewport, and the monitor's chick animation filled the screen over the roulette */
+            vp_size_x = vp_size_y = 0; vp_ext_y = 0;
+        } else if (clip_line == 0 && clip_data[9] != 0.f && clip_data[14] == 0.f && clip_data[23] > 1.f) {
+            /* a window of NO HEIGHT: top and bottom planes both through the centre line (Downhill Bikers' CONTROLS page opens its race clip from
+             * there; the last viewport kept, the clip lay over the page and the rider for 0.8 s) */
             vp_size_x = vp_size_y = 0; vp_ext_y = 0;
         }
         /* the frame's MODEL view (s23_game.model_fov_max): the largest projection scale among its clip sets, leaving out the plain 90-degree
@@ -409,6 +413,9 @@ void s23_c435_pio(uint16_t w)
         case 0x0800: light_ambient = c435.buffer[1]; break;
         case 0x0F00:
             if ((h & 0xFF) == 0) break;
+            /* bit 0 of an IMMEDIATE polygon's type marks the last one of a batch (types 0 / 2 / A come as 1 / 3 / B): Panic Park's "FULL OF LAUGHS!"
+             * star lost one of its 11 pieces, taken for the short interrupt state (type 1, one word) */
+            if ((h & 0xFF) >= 44 && (c435.buffer[1] == 0x0001 || c435.buffer[1] == 0x0003 || c435.buffer[1] == 0x000B)) c435.buffer[1] &= 0xFFFE;
             if (state_size(c435.buffer[1]) != (h & 0xFF) - 1 && h != 0x4F38) break;
             state_set(c435.buffer[1], c435.buffer + 2, h);
             break;

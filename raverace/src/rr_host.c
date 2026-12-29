@@ -291,6 +291,7 @@ void rr_host_set_ffb_strength(int pct)
     rr_hw_set_steering_motor(g_cfg_ffb_strength > 0);
     char v[8]; snprintf(v, sizeof v, "%d", g_cfg_ffb_strength); save_opt("ffb_strength", v);
 }
+void rr_host_set_pad_rumble(int m) { eng_ffb_set_pad_mode(m); save_opt("pad_rumble", m ? "1" : "0"); }
 void rr_host_set_ffb_invert(bool on) { g_cfg_ffb_invert = on; save_opt("ffb_invert", on ? "1" : "0"); }
 void rr_host_set_ffb_restart(bool on) { eng_ffb_set_restart(on); save_opt("ffb_restart", on ? "1" : "0"); }
 void rr_host_set_ffb_log(bool on) { eng_ffb_set_log(on); save_opt("ffb_log", on ? "1" : "0"); fprintf(stderr, "[FFB] log %s\n", on ? "ON" : "OFF"); }
@@ -432,7 +433,7 @@ static const ts_def tw_ctl[TW_N] = {
 };
 bool rr_host_open(int scale)
 {
-    if (g_rr_game->twin_stick) ts_init(tw_ctl, TW_N, save_opt);    /* before the config: its ts_ lines land here */
+    if (g_rr_game->twin_stick) { ts_init(tw_ctl, TW_N, save_opt); ts_nav[0] = TS_R_UP; ts_nav[1] = TS_R_DOWN; ts_nav[2] = TW_GUN; ts_nav[3] = TW_MISSILE; }    /* before the config: its ts_ lines land here */
     rr_input_load(g_rr_game->cfg_file);
     if (scale > 0) g_cfg_scale = scale;                /* --window N overrides the saved size */
     if (getenv("RR_FULLSCREEN")) {                     /* --fullscreen: full screen, the saved kind (exclusive stays exclusive) */
@@ -537,6 +538,8 @@ static void ramp(uint16_t *v, int toward, int lo, int hi, int step)
 static bool held(int act)
 {
     const Uint8 *k = SDL_GetKeyboardState(NULL);
+    if (g_test_sw && act && !rr_ui_chat_typing()) { static const SDL_Scancode sc[4] = { SDL_SCANCODE_PAGEUP, SDL_SCANCODE_PAGEDOWN, SDL_SCANCODE_HOME, SDL_SCANCODE_END };
+        for (int i = 0; i < 4; i++) if (g_rr_game->test_nav[i] == act && k[sc[i]]) return true; }
     if (!rr_ui_chat_typing()) for (int i = 0; i < g_bind[act].nkeys; i++) if (k[g_bind[act].keys[i]]) return true;
     for (int d = 0; d < MAX_DEV; d++) {
         if (dev[d].gc && g_bind[act].pad != SDL_CONTROLLER_BUTTON_INVALID && SDL_GameControllerGetButton(dev[d].gc, g_bind[act].pad)) return true;
@@ -944,6 +947,7 @@ bool rr_host_frame(void)
         set_bit(0x0200, held(RR_COIN2));
         set_bit(0x0800, held(RR_SERVICE) || g_service_frames > 0);
         if (g_service_frames > 0) g_service_frames--;
+        { static bool was; if (was != g_test_sw) { was = ts_nav_on = g_test_sw; if (g_rr_game->test_nav[0] || g_rr_game->twin_stick) rr_ui_set_hint(!was ? "" : g_rr_game->test_nav[3] || g_rr_game->twin_stick ? "Test menu:  Page Up / Page Down move,  Home chooses,  End goes back,  F2 leaves" : "Test menu:  Page Up / Page Down move,  Home chooses,  F2 leaves", was ? 60 * 12 : 0); } }
         set_bit(0x0400, g_test_sw);              /* PORT_SERVICE: the toggle */
         const bool tw = g_rr_game->twin_stick;           /* the twin-stick cabinet's buttons are its own Controls rows (twin_stick.c) */
         set_bit(0x0001, tw ? ts_held(TW_GUN) : held(RR_SHIFT_DOWN));
@@ -1001,9 +1005,9 @@ bool rr_host_frame(void)
         }
         else ramp(&g_hw.steer, 0x800 + dir * half, gm->steer_min, gm->steer_max, dir ? g_steer_speed : g_steer_return);
         if (!held(RR_GAS) && pad_pedal(true, &pv)) g_hw.gas = (uint16_t)pv;
-        else ramp(&g_hw.gas, held(RR_GAS) ? gm->gas_max : 0, 0, gm->gas_max, gm->gas_delta);
+        else ramp(&g_hw.gas, held(RR_GAS) ? gm->gas_max : 0, 0, gm->gas_max, g_test_sw ? gm->gas_max : gm->gas_delta);
         if (!held(RR_BRAKE) && pad_pedal(false, &pv)) g_hw.brake = (uint16_t)pv;
-        else ramp(&g_hw.brake, held(RR_BRAKE) ? gm->brake_max : 0, 0, gm->brake_max, gm->brake_delta);
+        else ramp(&g_hw.brake, held(RR_BRAKE) ? gm->brake_max : 0, 0, gm->brake_max, g_test_sw ? gm->brake_max : gm->brake_delta);
     inputs_done: ;
     }
     { void rr_view_sync(void); rr_view_sync(); }      /* several screens: the centre sends these controls, a side takes the centre's (src/rr_view.c) */

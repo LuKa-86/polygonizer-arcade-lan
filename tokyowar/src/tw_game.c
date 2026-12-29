@@ -130,6 +130,7 @@ static const ss22_input_game input = {
     IN_TEST, IN_SERVICE,
     .kick_wheel = true,                      /* the handle solenoid (mcuout4, recoil_mask): a jolt on a force-feedback wheel */
     .tank = tank, .ntank = TWT_N, .tank_bits = tank_bits,
+    .test_nav = { "wheel_left", "wheel_right", "pedal_forward", "start" },
 };
 
 /* widescreen: the battle HUD is up while the tank-count labels are on screen (text cells row 2: col 1 on the left, col 29 on the right). Its
@@ -242,7 +243,8 @@ static const ss22_game game = {
                {"tw1ptrm0.18j", "tw1ptrm1.16j", "tw1ptrm2.15j", "tw1ptrm3.14j"},
                {"tw1ptru0.18f", "tw1ptru1.16f", "tw1ptru2.15f", "tw1ptru3.14f"} }, 4, tw_c25_exec,
                .spin_pc = 0x45BB, .spin_op = 0x2000 },   /* the upload routine's LAC *0 / BNEZ poll of polygon-RAM word 0 (~34% of all retired steps) */
-    .snd = { "tw1data.8k", { "tw1wavea.2l", NULL }, { 0, 0 }, 0x400000, 0xFFFF, { 2, 3 } },
+    .snd = { "tw1data.8k", { "tw1wavea.2l", NULL }, { 0, 0 }, 0x400000, 0xFFFF, { 2, 3 },
+             .aux = { { "Seat shaker", 0.5f }, { "Seat speaker", 1.0f } } },   /* MAME tokyowar(): output 2 to the bass shaker at 0.5, output 3 to the seat's speaker (the crew's voice) */
     .video = { { "tw1cg0.8d", "tw1cg1.10d", "tw1cg2.12d", "tw1cg3.13d", "tw1cg4.14d", "tw1cg5.16d", "tw1cg6.18d", "tw1cg7.19d" },
                "tw1ccrl.3d", "tw1ccrh.1d", { "tw1scg0.12f", "tw1scg1.10f", "tw1scg2.8f", "tw1scg3.7f" }, 4, 4 * 0x200000, 0x00,
                .hud = { hud_marks, 2, 0x10, -1, .bake_all_without_hud = true },

@@ -92,6 +92,7 @@ static const ss22_input_game input = {
       "Pad: left stick flies; right trigger / RB afterburner, left trigger / LB brake (or right stick); A gun, B missile" },
     ac_send,
     IN_TEST, IN_SERVICE,
+    .test_nav = { "pitchdown", "pitchup", "gun", "missile" },
 };
 
 static const ss22_press_name presses[] = { {"coin", IN_COIN}, {"start", IN_START}, {"service", IN_SERVICE}, {"test", IN_TEST},

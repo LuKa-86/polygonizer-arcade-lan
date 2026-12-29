@@ -67,6 +67,9 @@ typedef struct {
     const int  (*edge_fill)[2];              /* optional, WIDESCREEN: sprite art (inclusive ranges) the game lays edge to edge across the 640-px screen, anchored to its
                                               * sides (Aqua Jet's wake spray): a piece at a side is continued, mirrored, out to the picture's edge (engine/ss22_gl.c) */
     int          n_edge_fill;
+    const uint8_t *spot_pens;                /* A SPOTLIGHT in the text layer while the mixer's spot factor is on (Alpine Surfer's name entry; footage of the real board,
+                                              * youtube U7WMjABfZr8 5:26): how dark (0-255) each ink of palette 15 makes the picture, the clear ink too -- the beam's
+                                              * inks are black in the palette and came out as a black bar. Polygons with cz adjust 0x800000 stay lit. NULL = none. (last: games fill the fields above in order) */
 } ss22_video_cfg;
 
 typedef struct { const char *name; uint16_t bit; } ss22_press_name;      /* --press NAME@F[+LEN] */

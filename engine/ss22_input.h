@@ -60,6 +60,8 @@ typedef struct {
     const uint16_t *tank_bits;
     int stick_turn;                          /* Controls > Stick turn speed's default: 0 Quick, 1 Wheel-like (a wheel or handlebar cabinet) */
     int (*stick_lock)(int dir);              /* how far a stick or a held key turns the wheel now, toward dir (-1 / +1); NULL = wheel_key_span always */
+    const char *test_nav[4];                 /* THE TEST MENU's keys, the same in every game: while the Test switch is on, Page Up, Page Down, Home and End also press these actions
+                                              * (their `key` names: up, down, choose, back), whatever the cabinet's own menu is worked with. NULL = none */
     int (*menu_wheel)(int dir, int now);     /* a select screen that reads the wheel: where a stick or a key pushed toward dir (-1 / 0 / +1) puts it, from `now`; -1 = drive as usual */
 } ss22_input_game;
 
@@ -76,6 +78,7 @@ void ss22_input_motor(uint8_t b);
 /* the crosshair: where the gun is aimed in the 4:3 game picture, 0..1 each way; false = off-screen (nothing to draw) */
 bool ss22_input_aim(float *nx, float *ny);
 void ss22_input_rumble(uint16_t low, uint16_t high, uint32_t ms);   /* a short kick on every connected pad (engine/ss22_out.c: a gun's recoil) */
+bool ss22_input_motor_live(void);                        /* the game drives its wheel motor: a race, not the demo */
 bool ss22_input_pad_rumble(void);                        /* Controls > Pad rumble on recoil */
 void ss22_input_kick(void);                             /* the handle solenoid fired: a jolt on the bound force-feedback wheel (kick_wheel games) */
 void ss22_input_kick_frame(void);                       /* once per frame: the jolt's next step (runs whoever has the cabinet's inputs) */

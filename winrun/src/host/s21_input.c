@@ -137,6 +137,7 @@ void s21_input_init(void)
 {
     SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER | SDL_INIT_JOYSTICK);
     ts_init(cs_ctl, CS_NCTL, cfg_save);
+    { static const int nav[4] = { TS_L_LEFT, TS_L_RIGHT, TS_R_UP, CS_SERVICE }; for (int i = 0; i < 4; i++) ts_nav[i] = nav[i]; }   /* the test menu on Page Up / Page Down / Home / End (twin_stick.h) */
     ts_load_from(eng_cfg_get);
     s21_io_default_inputs(&cur);                  /* the set's DIP default (wr_set.dsw) and the pedals / wheel at rest */
 }
@@ -191,6 +192,7 @@ void s21_input_update(void)
     if (b_brake.axis >= 0) { const double r = raw_pedal(&b_brake); if (r > brk) brk = r; }
     in.an[1] = (uint8_t)lround(gas * 0x40); in.an[3] = (uint8_t)lround(brk * 0x40);
     const int coin = ts_held(CS_COIN), start = ts_held(CS_START), service = ts_held(CS_SERVICE);
+    ts_nav_on = test_on;
     const int test = ts_held(CS_TESTSW);
     if (test && !test_prev) { test_on = !test_on; fprintf(stderr, "[INPUT] test switch %s\n", test_on ? "ON" : "OFF"); test_hint(); }
     test_prev = test;
@@ -217,7 +219,7 @@ static void test_hint(void)
     char l[64], r[64], u[64], d[64], sv[64], t[64], h[400];
     first_key(TS_L_LEFT, l, sizeof l); first_key(TS_L_RIGHT, r, sizeof r); first_key(TS_R_UP, u, sizeof u); first_key(TS_R_DOWN, d, sizeof d);
     first_key(CS_SERVICE, sv, sizeof sv); first_key(CS_TESTSW, t, sizeof t);
-    snprintf(h, sizeof h, "TEST MENU: STEER (%s / %s) MOVES, SHIFT UP / DOWN (%s / %s) CHANGES, SERVICE (%s) NEXT PAGE, TEST (%s) LEAVES", l, r, u, d, sv, t);
+    snprintf(h, sizeof h, "Test menu:  Page Up / Down or steer (%s / %s) moves,  Home or shift (%s / %s) changes,  End or Service (%s) next page,  Test (%s) leaves", l, r, u, d, sv, t);
     eng_ui_set_hint(h, 60 * 20);
 }
 

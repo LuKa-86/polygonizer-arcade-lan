@@ -557,12 +557,7 @@ void ui_draw(SDL_Window *win, bool *quit) {
     if (ctx && !menu_open && hint_left > 0 && hint_text[0]) {
         hint_left--;
         int hw, hh; uis_fit(ctx, win, menu_size); nk_sdl_ui_size(win, &hw, &hh);
-        const float w = 440 < hw - 8 ? 440.0f : (float)hw - 8;
-        if (nk_begin(ctx, "hint", nk_rect(((float)hw - w) / 2, (float)hh - 36, w, 28), NK_WINDOW_NO_SCROLLBAR)) {
-            nk_layout_row_dynamic(ctx, 18, 1);
-            nk_label(ctx, hint_text, NK_TEXT_CENTERED);
-        }
-        nk_end(ctx);
+        nu_hint(ctx, (float)hw, (float)hh, hint_text, hint_left + 1, 0);
         nk_sdl_render(NK_ANTI_ALIASING_ON);
         return;
     }
@@ -579,13 +574,8 @@ void ui_draw(SDL_Window *win, bool *quit) {
 
         /* ---- File ---- */
         nk_layout_row_push(ctx, 50);
-        if (nk_menu_begin_label(ctx, "File", NK_TEXT_LEFT, nk_vec2(260, 214))) {
+        if (nk_menu_begin_label(ctx, "File", NK_TEXT_LEFT, nk_vec2(260, 150))) {
             nk_layout_row_dynamic(ctx, 28, 1);
-            /* the cabinet's Test switch (a toggle) and Service button: F2 and 9 on a keyboard, and here for a pad -- the Steam Deck has none */
-            { extern int input_test_on(void); extern void input_set_test(int), input_service_pulse(void);
-              char tl[48]; snprintf(tl, sizeof tl, "Test mode: %s", input_test_on() ? "ON" : "OFF");
-              if (nk_button_label(ctx, tl)) { input_set_test(!input_test_on()); menu_open = false; }
-              if (nk_button_label(ctx, "Service button (press)")) { input_service_pulse(); menu_open = false; } }
             /* Restart = power-cycle the cabinet: main() re-launches the
              * program with the same arguments. Scores and settings are
              * already saved to disk as they change. */
@@ -832,6 +822,12 @@ void ui_draw(SDL_Window *win, bool *quit) {
         /* ---- Controls ---- */
         nk_layout_row_push(ctx, 90);
         if (nk_menu_begin_label(ctx, "Controls", NK_TEXT_LEFT, nk_vec2(300, 400))) {
+            nk_layout_row_dynamic(ctx, 28, 1);
+            /* the cabinet's Test switch (a toggle) and Service button: F2 and 9 on a keyboard, and here for a pad -- the Steam Deck has none */
+            { extern int input_test_on(void); extern void input_set_test(int), input_service_pulse(void);
+              char tl[48]; snprintf(tl, sizeof tl, "Test mode: %s", input_test_on() ? "ON" : "OFF");
+              if (nk_button_label(ctx, tl)) { input_set_test(!input_test_on()); menu_open = false; }
+              if (nk_button_label(ctx, "Service button (press)")) { input_service_pulse(); menu_open = false; } }
             /* the game's own coin option: toggles live, Save keeps it */
             nk_layout_row_dynamic(ctx, 22, 1);
             { nk_bool fp = W16(0x3FF4) != 0;

@@ -16,6 +16,7 @@
 #include <string.h>
 #include "lift_rt.h"
 #include "s23_host.h"
+#include "eng/eng_savebg.h"
 #include "s23_game.h"
 
 uint8_t s23_ram[0x1000000];
@@ -136,13 +137,19 @@ uint8_t *s23_vram_ptr(uint32_t p)     /* for the renderers (src/s23_text.c): a b
  * loaded at power-on in a WINDOW run only (a headless run starts blank, so every gate stays what it measured, unless $S23_BACKUP names a
  * file), written through a temp file + rename when it changed (checked every 300 frames) and on exit. A file with a bad size or sum is
  * ignored, never trusted. */
-static const char *backup_path; static uint8_t backup_saved[0x10000]; static int backup_on;
+static const char *backup_path; enum { BACKUP_FILE = 8 + 0x10000 + 4 }; static uint8_t backup_saved[BACKUP_FILE]; static int backup_on;
+static void backup_image(uint8_t *o)                        /* the file as it should be now: the mark, the RAM, its byte sum */
+{
+    uint32_t sum = 0; for (size_t i = 0; i < 0x10000; i++) sum += vram_mem[0][i];
+    memcpy(o, "TC2BKUP1", 8); memcpy(o + 8, vram_mem[0], 0x10000);
+    for (int i = 0; i < 4; i++) o[8 + 0x10000 + i] = (uint8_t)(sum >> (24 - 8 * i));
+}
 void s23_backup_load(int window)
 {
     const char *e = getenv("S23_BACKUP");
     const char *s23_instance(void);
     static char def[64]; snprintf(def, sizeof def, "%s%s_backup.nv", s23_game.tag, s23_instance());
-    S23_SS_KEEP(backup_path); S23_SS_KEEP(backup_on); S23_SS_KEEP(backup_saved);   /* this process's file, not the saving one's */
+    S23_SS_KEEP(backup_path); S23_SS_KEEP(backup_on); S23_SS_KEEP(backup_saved); S23_SS_KEEP(eng_sbg);   /* this process's file, not the saving one's */
     backup_path = e && *e ? e : window ? def : NULL;
     if (!backup_path) return;
     backup_on = 1;
@@ -152,38 +159,27 @@ void s23_backup_load(int window)
         char base[64]; snprintf(base, sizeof base, "%s_backup.nv", s23_game.tag);
         f = fopen(base, "rb"); if (f) fprintf(stderr, "[NV] no %s yet: starting from %s\n", backup_path, base);
     }
-    if (!f) { fprintf(stderr, "[NV] no %s yet: the backup RAM starts blank (the game sets its defaults)\n", backup_path); memcpy(backup_saved, m, sizeof backup_saved); return; }
+    if (!f) { fprintf(stderr, "[NV] no %s yet: the backup RAM starts blank (the game sets its defaults)\n", backup_path); backup_image(backup_saved); return; }
     uint8_t hdr[8], sum4[4], buf[0x10000];
     const int ok = fread(hdr, 1, 8, f) == 8 && !memcmp(hdr, "TC2BKUP1", 8) && fread(buf, 1, sizeof buf, f) == sizeof buf && fread(sum4, 1, 4, f) == 4;
     fclose(f);
     uint32_t sum = 0; for (size_t i = 0; i < sizeof buf; i++) sum += buf[i];
     if (!ok || sum != ((uint32_t)sum4[0] << 24 | sum4[1] << 16 | sum4[2] << 8 | sum4[3])) {
         fprintf(stderr, "[NV] %s is damaged or not ours: ignored (the backup RAM starts blank)\n", backup_path);
-        memcpy(backup_saved, m, sizeof backup_saved); return;
+        backup_image(backup_saved); return;
     }
-    memcpy(m, buf, sizeof buf); memcpy(backup_saved, buf, sizeof buf);
+    memcpy(m, buf, sizeof buf); backup_image(backup_saved);
     fprintf(stderr, "[NV] backup RAM loaded from %s\n", backup_path);
 }
 int s23_crashing;                                          /* set by a fatal stop (src/s23_cpu.c): never save then */
 void s23_backup_save(int force)
 {
     if (!backup_on || s23_crashing) return;
-    const uint8_t *m = vram_mem[0];
-    (void)force;                                            /* periodic and at exit alike: only when it changed */
-    if (!memcmp(m, backup_saved, sizeof backup_saved)) return;
-    char tmp[1100]; snprintf(tmp, sizeof tmp, "%s.tmp", backup_path);
-    FILE *f = fopen(tmp, "wb");
-    if (!f) { fprintf(stderr, "[NV] cannot write %s\n", tmp); backup_on = 0; return; }
-    uint32_t sum = 0; for (size_t i = 0; i < sizeof backup_saved; i++) sum += m[i];
-    const uint8_t s4[4] = { (uint8_t)(sum >> 24), (uint8_t)(sum >> 16), (uint8_t)(sum >> 8), (uint8_t)sum };
-    const int ok = fwrite("TC2BKUP1", 1, 8, f) == 8 && fwrite(m, 1, sizeof backup_saved, f) == sizeof backup_saved && fwrite(s4, 1, 4, f) == 4;
-    if (fclose(f) != 0 || !ok) { remove(tmp); fprintf(stderr, "[NV] writing %s failed\n", tmp); return; }
-#ifdef _WIN32
-    remove(backup_path);                                   /* Windows' rename does not replace */
-#endif
-    if (rename(tmp, backup_path) != 0) { fprintf(stderr, "[NV] cannot replace %s\n", backup_path); return; }
-    memcpy(backup_saved, m, sizeof backup_saved);
-    fprintf(stderr, "[NV] backup RAM saved to %s\n", backup_path);
+    static uint8_t img[BACKUP_FILE]; backup_image(img);
+    static bool warned;                                     /* a folder that cannot be written: say so once (it is tried again) */
+    const int r = eng_save_bg(backup_path, img, backup_saved, sizeof img, force != 0);
+    if (r > 0) { warned = false; fprintf(stderr, "[NV] backup RAM saved to %s\n", backup_path); }
+    else if (r < 0 && !warned) { warned = true; fprintf(stderr, "[NV] cannot write %s: settings and records are not saved\n", backup_path); }
 }
 static uint8_t *vram(uint32_t p, int size)
 {

@@ -28,6 +28,7 @@ typedef struct {
     int flat;                                          /* the 3D texture filter leaves it sharp: a direct quad, or an immediate polygon at ONE depth (a panel facing the
                                                         * screen: buttons, banners). An immediate whose corners differ in depth is 3D (Final Furlong's horses and their
                                                         * saddle-cloth numbers are immediates) and is filtered as the models are */
+    int under;                                         /* (s23_render_entry.under) */
     int entry, model;                                  /* the render-list entry it came from and its model (-1 = immediate / direct) */
     float uvhalf;                                      /* the half texel MAME's model uv carries (+0.5: corners on texel edges); the uv box (uv_clamp) takes it off */
     int uvslack;                                       /* s23_game.crack_fill's entries: the uv box (uv_clamp) a whole texel in from a corner's u / v -- the sky dome's corners reach just past its art (0xD00) */

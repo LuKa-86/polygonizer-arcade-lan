@@ -88,7 +88,8 @@ static const char *nu_help(const char *l)
         { "Pad / keys aim speed", "How fast the aim moves with a pad or the keys." },
         { "Aim speed", "How fast the aim moves with a stick or the keys." },
         { "Pad aim deadzone", "How far the stick moves before the aim does. Raise it if the aim drifts." },
-        { "Pad rumble", "The pad shakes with each shot." },
+        { "Pad rumble on recoil", "The pad shakes with each shot." },
+        { "Pad rumble", "Everything shakes the pad, road and all, or only crashes and hard landings." },
         { "Recoil outputs", "Tells a gun's recoil program (Hook of the Reaper) about each shot." },
         { "Lamp outputs", "Sends the cabinet's lamps out as well." },
         { "Force feedback", "How strongly the wheel or pad pushes back." },
@@ -231,6 +232,24 @@ static void nu_clicks(const nu_menu *m, SDL_Window *win)
         SDL_Event k = { 0 }; k.type = SDL_MOUSEMOTION; k.motion.windowID = SDL_GetWindowID(win); k.motion.x = (int)(x * (float)ww); k.motion.y = (int)(y * (float)wh); SDL_PushEvent(&k);
         SDL_Event b = { 0 }; b.type = SDL_MOUSEBUTTONDOWN; b.button.windowID = k.motion.windowID; b.button.button = SDL_BUTTON_LEFT; b.button.state = SDL_PRESSED; b.button.clicks = 1; b.button.x = k.motion.x; b.button.y = k.motion.y; SDL_PushEvent(&b);
         b.type = SDL_MOUSEBUTTONUP; b.button.state = SDL_RELEASED; SDL_PushEvent(&b); }
+}
+/* a one-line message over the game while the menu is closed, in the menu's own look; it fades in and out. `left` = the frames it still has */
+static void nu_hint(struct nk_context *ctx, float W, float H, const char *s, int left, float lift)
+{
+    static char was[96]; static int age, prev, peak; if (left >= prev) peak = left; prev = left;      /* (one renewed every frame, the screen-mode countdown, never fades) */
+    if (strncmp(was, s, sizeof was - 1)) { snprintf(was, sizeof was, "%s", s); age = 0; } age++;
+    const float in = age < 12 && peak > 60 ? (float)age / 12 : 1.0f, out = left < 30 && peak > 60 ? (float)left / 30 : 1.0f, a = in < out ? in : out;
+    const float h = H * 0.058f, fh = h * 0.46f; nu_nf = 0; if (!nu_size[1][1]) return;
+    const struct nk_user_font *f = &nu_size[1][1]->handle; float w = f->width(f->userdata, fh, s, (int)strlen(s)) + h * 1.5f; if (w > W * 0.94f) w = W * 0.94f;
+    const struct nk_rect r = nk_rect((W - w) / 2, H - h - H * 0.035f - lift, w, h);
+    const struct nk_style_item keep = ctx->style.window.fixed_background; const struct nk_vec2 pad0 = ctx->style.window.padding;
+    ctx->style.window.fixed_background = nk_style_item_color(nk_rgba(0, 0, 0, 0)); ctx->style.window.padding = nk_vec2(0, 0);
+    if (nk_begin(ctx, "hint", r, NK_WINDOW_NO_SCROLLBAR | NK_WINDOW_BACKGROUND | NK_WINDOW_NO_INPUT)) {
+        nk_window_set_bounds(ctx, "hint", r); struct nk_command_buffer *c = nk_window_get_canvas(ctx);
+        nk_fill_rect(c, r, h * 0.16f, nk_rgba(16, 20, 30, (int)(232 * a))); nk_fill_rect(c, nk_rect(r.x, r.y + h * 0.2f, h * 0.09f, h * 0.6f), h * 0.04f, nk_rgba(255, 214, 64, (int)(255 * a)));
+        nu_put(c, nk_rect(r.x + h * 0.5f, r.y, w - h, h), s, 1, fh, 0, nk_rgba(240, 242, 248, (int)(255 * a)));
+    }
+    nk_end(ctx); ctx->style.window.fixed_background = keep; ctx->style.window.padding = pad0;
 }
 /* the whole menu, W x H menu units */
 static void nu_draw(struct nk_context *ctx, SDL_Window *win, const nu_menu *q, float W, float H)

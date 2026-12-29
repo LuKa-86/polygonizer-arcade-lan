@@ -52,10 +52,11 @@ settings and records (*_eeprom*.nv), its log (*.log) and its last session (*_las
 
 1. THE GAME FILES (once)
 ------------------------
-The easy way: in the launcher press S (Settings), choose "ROMs folder" and pick the folder with your
-MAME zips, or drop that folder on the launcher. The folders inside it are searched too. The games
-read the zips from there: nothing is copied or changed. They have to be .zip files, not .7z. If a
-game lacks something, the launcher shows exactly which files are missing.
+The easy way: in the launcher press S (Settings), choose "ROMs folder" and pick the folder your ROMs
+are in, or drop that folder on the launcher. The folders inside it are searched too. The launcher
+knows the files by what is in them, not by their names, so renamed zips, merged sets and unpacked
+folders work as well. Your own files are never changed. "Find them for me" looks through the PC if
+you do not know where they are. If a game lacks something, the launcher shows exactly what is missing.
 
 By hand: put your MAME ROM zips in each game's roms folder. Do not unzip them; the game unpacks them
 itself the first time it starts.
@@ -102,8 +103,7 @@ Driver's Eyes extras (in the game: Esc > Cabinet; a change reaches all three scr
 
 Winning Run extras (all three; in the game: Esc > Cabinet):
    3D frame rate, curved screen, CRT filter. Test menu (F2): Service (9) turns the page, F2 again leaves;
-   shift up / down (A / Q) changes a setting. The cursor moves with the steering in Winning Run and with
-   the gas pedal in Suzuka GP and '91. Linked (Suzuka GP, '91): each cabinet gets its own CPU NO. from
+   shift up / down (A / Q) changes a setting. The cursor moves with the steering. Linked (Suzuka GP, '91): each cabinet gets its own CPU NO. from
    its cabinet number, and its own car colour on its first start.
 
 
@@ -193,7 +193,7 @@ For a cabinet, the PC should start the game by itself when it is switched on, wi
    to play (for a linked cabinet: "Full screen"; for Time Crisis II: the Left
    or Right cabinet). "Countdown before the game starts" sets the delay (10 s); a key or
    button during the countdown opens the menu instead.
-2. "When the game closes": "Restart the game" (the default) starts it again a few seconds after
+2. "When that game closes": "Restart the game" (the default) starts it again a few seconds after
    it closes for any reason, so the cabinet always comes back to its attract mode.
 3. Windows must sign in by itself: set the cabinet PC's account to sign in automatically
    (Windows: run "netplwiz", untick "Users must enter a user name and password", or the
@@ -220,19 +220,32 @@ To stop it starting by itself: launcher > Settings > "Start a game when Windows 
 
 6. SETTINGS (launcher > Settings)
 ---------------------------------
+   GAMES
+   ROMs folder                        where your ROMs are (section 1)
+   Picture and sound                  resolution, widescreen, screen type, volume and more, once for all games
+   Controllers                        see the sticks move; "Centre the sticks" if a game steers, flies
+                                      or aims by itself (also in each game: Esc > Controls)
+   Menu reminder when a game starts   with a controller: how to open the game's menu. On / off
+   THIS LAUNCHER
+   Launcher look                      full screen or a window, colours, screenshots or box art
+   Tell me about new versions         asks GitHub at each start whether there is a newer one. On / off
+   First-time setup                   the page that opens the first time
+   CABINET
    Start a game when Windows starts   Off, or a game and way to play
-   Countdown before the game starts   5 - 60 seconds
-   When the game closes               restart the game (automatic start) / return to this menu
-   Launcher display                   full screen / window
+   Countdown before it starts         5 - 60 seconds
+   When that game closes              restart it / return to this menu
+   LINKED PLAY
+   Sound with several players on this PC   player 1 only, or every player's game at once
+   Link status lights                 small lights in a corner showing the link's activity
+   This PC's network address          for typing the addresses by hand
+   TESTING
    Test modes                         Shown / Hidden: the Test ways to play (several linked
                                       windows on this PC, to check the link without a second
                                       cabinet). Hidden at first
-   Controllers                        see the sticks move; "Centre the sticks" if a game steers, flies
-                                      or aims by itself (also in each game: Esc > Controls)
-   Link status lights (all games)     small lights in a corner showing the link's activity
-   Session recordings (all games)     each game keeps the last session's inputs so a problem
+   Session recordings                 each game keeps the last session's inputs so a problem
                                       can be replayed (a few KB each). Off (the default) keeps none
-   This PC's network address          for typing the addresses by hand
+
+In every game's test menu (F2): Page Up / Page Down move, Home chooses, End goes back. F2 again leaves.
 
 The link lights: blue = this cabinet (flickers as it sends); green = that cabinet and this one
 hear each other; amber = one-way (it is heard but cannot hear this one); red = nothing from that

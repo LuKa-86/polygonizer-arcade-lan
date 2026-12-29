@@ -360,7 +360,7 @@ void input_pedal_sample(int pressed, int analog)
  * button for a few SIMULATED frames (input_pedal_step runs once per simulated frame, so a pulse never elapses while the menu holds the game). */
 static int test_latch, service_pulse;
 int  input_test_on(void) { return test_latch; }
-void input_set_test(int on) { test_latch = on; fprintf(stderr, "[INPUT] test switch %s\n", on ? "ON" : "OFF"); }
+void input_set_test(int on) { test_latch = on; ui_set_hint(on ? "Test menu:  Page Up / Page Down move,  Home chooses,  F2 leaves" : "", on ? 60 * 12 : 0); fprintf(stderr, "[INPUT] test switch %s\n", on ? "ON" : "OFF"); }
 void input_service_pulse(void) { service_pulse = 12; }
 
 void input_pedal_step(void)
@@ -561,7 +561,7 @@ void input_poll(void) {
     if (ax) analog_x = (int16_t)(ADC_CENTER - (ax * span) / 32767);
     else    axis_update(&analog_x, keys[ui_binding[ACT_RIGHT]], keys[ui_binding[ACT_LEFT]]);
     if (ay) analog_y = (int16_t)(ADC_CENTER + (ay * span) / 32767);
-    else    axis_update(&analog_y, keys[ui_binding[ACT_UP]],    keys[ui_binding[ACT_DOWN]]);
+    else    axis_update(&analog_y, keys[ui_binding[ACT_UP]] || (test_latch && keys[SDL_SCANCODE_PAGEUP]), keys[ui_binding[ACT_DOWN]] || (test_latch && keys[SDL_SCANCODE_PAGEDOWN]));   /* the test menu: the same keys as every other game's */
     if (analog_x < ADC_MIN) analog_x = ADC_MIN;
     if (analog_x > ADC_MAX) analog_x = ADC_MAX;
     if (analog_y < ADC_MIN) analog_y = ADC_MIN;
@@ -637,7 +637,7 @@ void input_poll(void) {
 
     /* In gameplay the pad's Start is PAUSE (main.c), so it must not also be
      * the cabinet START there; A still is. */
-    if (keys[ui_binding[ACT_START]] || test_start ||
+    if (keys[ui_binding[ACT_START]] || test_start || (test_latch && keys[SDL_SCANCODE_HOME]) ||
         (pad_button(SDL_CONTROLLER_BUTTON_START) && !input_in_gameplay()) ||
         pad_button(SDL_CONTROLLER_BUTTON_A) ||
         raw_button(ACT_START))                           inputs |= IN_START1;

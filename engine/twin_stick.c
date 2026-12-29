@@ -237,9 +237,12 @@ double ts_analog(int c)
     for (int i = 0; i < NSRC; i++) { const double f = src_analog(&all[i]); if (f > best) best = f; }
     return best;
 }
+int ts_nav[4] = { -1, -1, -1, -1 }; bool ts_nav_on;
 bool ts_digital(int c)
 {
     if (c < 0 || c >= nctl) return false;
+    if (ts_nav_on && keys_on) { static const SDL_Scancode sc[4] = { SDL_SCANCODE_PAGEUP, SDL_SCANCODE_PAGEDOWN, SDL_SCANCODE_HOME, SDL_SCANCODE_END }; const Uint8 *k = SDL_GetKeyboardState(NULL);
+        for (int i = 0; i < 4; i++) if (ts_nav[i] == c && k[sc[i]]) return true; }
     const src_t *all = ctl[c].s;
     for (int i = 0; i < NSRC; i++) if ((keys_on || all[i].type != S_KEY) && src_digital(&all[i])) return true;
     return false;

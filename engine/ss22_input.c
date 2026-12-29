@@ -168,7 +168,7 @@ static void bindings_load(void)
 }
 
 /* STICK TURN SPEED (Controls): how fast a gamepad stick can turn the wheel -- a cabinet's wheel or handlebar has weight, a stick does
- * not (Luke on the real Rave Racer, 2026-12-17: the stick's instant turns hit walls and cars). Quick = the old fixed STICK_RATE. */
+ * not (play on the real Rave Racer, 2026-12-17: the stick's instant turns hit walls and cars). Quick = the old fixed STICK_RATE. */
 static unsigned stick_rate(void)
 {
     const int fr = turn_levels[turn_level].frames;
@@ -197,8 +197,22 @@ static void binding_set(int a, SDL_Scancode sc)
     fprintf(stderr, "[INPUT] %s = %s (saved)\n", game->actions[a].label, SDL_GetScancodeName(sc));
 }
 
+/* the test menu's keys (ss22_input_game.test_nav) */
+static bool nav_held(const uint8_t *k, int a)
+{
+    static const SDL_Scancode sc[4] = { SDL_SCANCODE_PAGEUP, SDL_SCANCODE_PAGEDOWN, SDL_SCANCODE_HOME, SDL_SCANCODE_END };
+    if (!test_latch) return false;
+    for (int i = 0; i < 4; i++) if (game->test_nav[i] && k[sc[i]] && !strcmp(game->actions[a].key, game->test_nav[i])) return true;
+    return false;
+}
+static void test_say(void)                               /* the switch has moved: how to work the menu, on the hint line */
+{
+    fprintf(stderr, "[INPUT] test switch %s\n", test_latch ? "ON" : "OFF");
+    if (game->test_nav[0]) eng_ui_set_hint(!test_latch ? "" : game->test_nav[3] ? "Test menu:  Page Up / Page Down move,  Home chooses,  End goes back,  F2 leaves" : "Test menu:  Page Up / Page Down move,  Home chooses,  F2 leaves", test_latch ? 60 * 12 : 0);
+}
 static bool key_held(const uint8_t *k, int a)
 {
+    if (nav_held(k, a)) return true;
     const SDL_Scancode alt = game->actions[a].alt;
     return k[bound[a]] || (alt != SDL_SCANCODE_UNKNOWN && k[alt]);
 }
@@ -395,12 +409,13 @@ void ss22_input_kick_frame(void)
     eng_ffb_force_f(kick_left == 0 ? 0.0 : (kick_left & 1) ? 0.9 : -0.9, ffb_strength, joy_steer.invert != ffb_invert);
 }
 
+static bool motor_live; bool ss22_input_motor_live(void) { return motor_live; }
 void ss22_input_motor(uint8_t b)
 {
     if (!game || !game->wheel_motor) return;
     /* 0xFF, no force, frame after frame: the game has its motor off (the demo drive, which works the sum out all the same). In a race it
      * comes up for a single frame now and then */
-    static int off; off = b == 0xFF ? off + 1 : 0;
+    static int off; off = b == 0xFF ? off + 1 : 0; motor_live = off <= 3;
     if (off > 3) pad_force = force = 0;
     /* the torque sum while the game builds it (this frame or the last); the byte when it does not (menus, attract) */
     else if (game->torque.addr && tq_seen != ~0u && rr_frame - tq_seen <= 1) {
@@ -536,7 +551,7 @@ static int nsw(void) { return (game->test_bit ? 1 : 0) + (game->service_bit ? 1 
 /* the shared wheel steers this game (a Bank / Handlebar / Steer action is a wheel axis) */
 static bool steers(void) { for (int a = 0; a < game->n; a++) if (game->actions[a].axis == SS22_AX_WHEEL_LEFT || game->actions[a].axis == SS22_AX_WHEEL_RIGHT) return true; return false; }
 static int nffb0(void) { return game->wheel_motor ? (game->torque.addr ? 4 : 2) : game->kick_wheel ? 1 : spring() ? 2 : 0; }   /* motor: Force feedback, FFB direction[, FFB centering, FFB road effects]; kick only: Force feedback */
-static int nffb(void) { return nffb0() + (game->wheel_motor ? 1 : 0); }   /* + FFB keep-alive restart (GitHub #73); "FFB log" (a developer's) not shown: ffb_log=1 in the cfg still works */
+static int nffb(void) { return nffb0() + (game->wheel_motor ? 2 : 0); }   /* + Pad rumble, FFB keep-alive restart (GitHub #73); "FFB log" (a developer's) not shown: ffb_log=1 in the cfg still works */
 static int gun_flash_on = 1;                                     /* light-gun games: draw the shot flash (gun_flash in the cfg; ss22_gl.c hides it when 0) */
 static int ngun(void) { return game->trackball ? 13 : game->light_gun ? 5 : game->kick_wheel ? 1 : 0; }   /* Gun shot flash, Gun border, Pad aim speed, Pad aim deadzone, Pad rumble on recoil -- or (kick_wheel: Pad rumble on recoil) -- or Trackball sensitivity, orientation, keys/pad steering, keys/pad smoothing, pad+keys invert x/y, mouse invert x/y, swap stick axes, stick layout, stick deadzone, stick curve */
 static int aim_speed = 100;                                     /* light gun: % of the default crosshair speed for the sticks / D-pad / arrow keys (aim_speed in the cfg) */
@@ -651,7 +666,8 @@ static void pg_text(int r, char *l, size_t ln, char *v, size_t vn)
     if (r == 1 && nffb0() > 1) { snprintf(l, ln, "FFB direction"); snprintf(v, vn, "%s", ffb_invert ? "reversed" : "normal"); return; }
     if (r == 2 && nffb0() > 2) { snprintf(l, ln, "FFB centering"); snprintf(v, vn, "%d%%", ffb_centre); return; }
     if (r == 3 && nffb0() > 2) { snprintf(l, ln, "FFB road effects"); snprintf(v, vn, "%d%%", ffb_road); return; }
-    if (game->wheel_motor && r == nffb0()) { snprintf(l, ln, "FFB keep-alive restart"); snprintf(v, vn, "%s", eng_ffb_restart() ? "ON (every second)" : "OFF (only when stopped)"); return; }
+    if (game->wheel_motor && r == nffb0()) { snprintf(l, ln, "Pad rumble"); snprintf(v, vn, "%s", eng_ffb_pad_mode_name()); return; }
+    if (game->wheel_motor && r == nffb0() + 1) { snprintf(l, ln, "FFB keep-alive restart"); snprintf(v, vn, "%s", eng_ffb_restart() ? "ON (every second)" : "OFF (only when stopped)"); return; }
     r -= nffb();
     if (r == 0 && ngun() && game->trackball) { snprintf(l, ln, "Trackball / mouse sensitivity"); snprintf(v, vn, "%d%%", tb_sens); return; }
     if (r == 1 && ngun() && game->trackball) { snprintf(l, ln, "Trackball orientation"); snprintf(v, vn, "%s", tb_direct ? "direct" : "natural (the cabinet's)"); return; }
@@ -718,7 +734,7 @@ static void pg_change(int r, int dir)
         return;
     }
     if (dir != 0 && !pg_val(r)) return;
-    if (game->test_bit && r == 0) { test_latch = !test_latch; fprintf(stderr, "[INPUT] test switch %s\n", test_latch ? "ON" : "OFF"); eng_ui_set_open(false); return; }
+    if (game->test_bit && r == 0) { test_latch = !test_latch; test_say(); eng_ui_set_open(false); return; }
     if (game->service_bit && r == (game->test_bit ? 1 : 0)) { service_frames = 12; eng_ui_set_open(false); return; }
     r -= nsw();
     if (r == 0 && nffb()) {                                        /* Left/Right 10% steps, Enter cycles */
@@ -737,7 +753,8 @@ static void pg_change(int r, int dir)
         eng_cfg_set_int(r == 2 ? "ffb_centering" : "ffb_road", *g);
         return;
     }
-    if (game->wheel_motor && r == nffb0()) { eng_ffb_set_restart(!eng_ffb_restart()); eng_cfg_set_int("ffb_restart", eng_ffb_restart()); return; }
+    if (game->wheel_motor && r == nffb0()) { eng_ffb_set_pad_mode(!eng_ffb_pad_mode()); eng_cfg_set_int("pad_rumble", eng_ffb_pad_mode()); return; }
+    if (game->wheel_motor && r == nffb0() + 1) { eng_ffb_set_restart(!eng_ffb_restart()); eng_cfg_set_int("ffb_restart", eng_ffb_restart()); return; }
     r -= nffb();
     if (r == 0 && ngun() && game->trackball) {                    /* 25..400 %: Left/Right 25% steps, Enter cycles */
         tb_sens = dir ? tb_sens + 25 * dir : (tb_sens >= 400 ? 25 : tb_sens + 25);
@@ -887,6 +904,7 @@ void ss22_input_init(const ss22_input_game *g)
         if (ffb_strength < 0) ffb_strength = 0;
         if (ffb_strength > 100) ffb_strength = 100;
         ffb_invert = eng_cfg_int("ffb_invert", 0) != 0;
+        eng_ffb_set_pad_mode(eng_cfg_int("pad_rumble", 0));
         ffb_centre = eng_cfg_int("ffb_centering", 100);
         ffb_road = eng_cfg_int("ffb_road", 100);
         if (ffb_centre < 0) ffb_centre = 0;
@@ -1160,7 +1178,8 @@ static void aim_update(const uint8_t *k)
         aim_on = have && inside;                        /* the pointer left the picture: the gun is off-screen (a reload shot) */
         if (have) { aim_x = clamp_side(px); aim_y = clamp01(py); }
     } else if (aim_src == 0) aim_on = false;
-    if ((mb_now & SDL_BUTTON_X1MASK) || k[SDL_SCANCODE_R]) aim_on = false;     /* an "aim off-screen" button / key (a reload without moving the gun) */
+    if ((mb_now & SDL_BUTTON_X1MASK) || k[SDL_SCANCODE_R] || (test_latch && k[SDL_SCANCODE_PAGEDOWN])) aim_on = false;     /* an "aim off-screen" button / key (a reload without moving the gun) */
+    if (test_latch && k[SDL_SCANCODE_PAGEUP]) aim_on = true;     /* the test menu: a shot at the picture moves up, one outside it down */
     g_ss22_gun_off = !aim_on;
     g_ss22_gun_x = (uint16_t)(int)(68 + aim_x * 626);        /* the cabinet's port ranges (engine/ss22_board.h) */
     g_ss22_gun_y = (uint16_t)(43 + aim_y * 241);
@@ -1209,8 +1228,8 @@ static void tb_update(const uint8_t *k)
      * (Keys / pad smoothing), so a tap is a small correction; the stick is analog, its sideways axis on a curve for fine steering near the centre.
      * The sideways roll is scaled by Keys / pad steering: at full trackball speed a sideways press spun the ball as hard as running forward. */
     double kfwd = 0, kside = 0, afwd = 0, aside = 0;
-    if (k[SDL_SCANCODE_UP] || k[SDL_SCANCODE_W])    kfwd += 1;
-    if (k[SDL_SCANCODE_DOWN] || k[SDL_SCANCODE_S])  kfwd -= 1;
+    if (k[SDL_SCANCODE_UP] || k[SDL_SCANCODE_W] || (test_latch && k[SDL_SCANCODE_PAGEUP]))      kfwd += 1;
+    if (k[SDL_SCANCODE_DOWN] || k[SDL_SCANCODE_S] || (test_latch && k[SDL_SCANCODE_PAGEDOWN]))  kfwd -= 1;
     if (k[SDL_SCANCODE_LEFT] || k[SDL_SCANCODE_A])  kside -= 1;
     if (k[SDL_SCANCODE_RIGHT] || k[SDL_SCANCODE_D]) kside += 1;
     for (int i = 0; i < MAX_DEV; i++) {
@@ -1279,7 +1298,7 @@ void ss22_input_update(void)
         const ss22_action *ac = &game->actions[a];
         const bool held = key_held(k, a) || raw_button_held(a) || (ac->mouse && (mb & ac->mouse));
         if (ac->bit && ac->bit == game->test_bit) {
-            if (held && !test_prev[a]) { test_latch = !test_latch; fprintf(stderr, "[INPUT] test switch %s\n", test_latch ? "ON" : "OFF"); }
+            if (held && !test_prev[a]) { test_latch = !test_latch; test_say(); }
             test_prev[a] = held;
         } else if (ac->bit && held) p |= ac->bit;
         if (held) switch (ac->axis) {

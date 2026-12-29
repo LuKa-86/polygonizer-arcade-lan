@@ -19,6 +19,7 @@
 #include <ctype.h>
 #include <SDL.h>
 #include "../../engine/eng_stick.h"
+#include "../../engine/eng_ffb.h"
 #include "rr_mem.h"
 #include "rr_game.h"
 #include "rr_hw.h"
@@ -134,6 +135,7 @@ static void load_kv(const char *path, char *k, char *v)
     if (!strcmp(k, "car")) { g_cfg_car = atoi(v); return; }
     if (!strcmp(k, "camera")) { extern int g_cfg_camera; g_cfg_camera = atoi(v) < 0 ? 0 : atoi(v); return; }   /* rr_game_t.cams: the extra view chosen */
     if (!strcmp(k, "ffb_strength")) { int x = atoi(v); g_cfg_ffb_strength = x < 0 ? 0 : x > 100 ? 100 : x; return; }
+    if (!strcmp(k, "pad_rumble")) { eng_ffb_set_pad_mode(atoi(v)); return; }
     if (!strcmp(k, "ffb_invert")) { g_cfg_ffb_invert = atoi(v) ? 1 : 0; return; }
     if (!strcmp(k, "ffb_restart")) { eng_ffb_set_restart(atoi(v) != 0); return; }   /* GitHub #73 */
     if (!strcmp(k, "ffb_log")) { eng_ffb_set_log(atoi(v) != 0); return; }
@@ -263,6 +265,7 @@ bool rr_input_write(const char *path)
                "aspect = 4:3        # widescreen off: stretch | 4:3 | 8:7 | 16:9\n"
                "scaling = smooth    # smooth | sharp | integer\nvolume = 100        # master volume, percent\n"
                "ffb_strength = 100  # the steering motor on a force-feedback wheel, percent (0 = off)\n"
+               "pad_rumble = 0      # a game pad: 0 = everything, 1 = crashes and landings only\n"
                "ffb_invert = 0      # 1: the wheel pushes the wrong way round\n"
                "ffb_restart = 1     # 1: re-start the wheel's force every second (a base that drops it); 0: only when it reports it stopped\n"
                "ffb_log = 0         # 1: one [FFB] line a second in the log (what was sent, what the wheel reports)\n\n");

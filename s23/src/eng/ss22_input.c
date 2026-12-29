@@ -172,7 +172,7 @@ static void bindings_load(void)
 }
 
 /* STICK TURN SPEED (Controls): how fast a gamepad stick can turn the wheel -- a cabinet's wheel or handlebar has weight, a stick does
- * not (Luke on the real Rave Racer, 2026-12-17: the stick's instant turns hit walls and cars). Quick = the old fixed STICK_RATE. */
+ * not (play on the real Rave Racer, 2026-12-17: the stick's instant turns hit walls and cars). Quick = the old fixed STICK_RATE. */
 static unsigned stick_rate(void)
 {
     const int fr = turn_levels[turn_level].frames;

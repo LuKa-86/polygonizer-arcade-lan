@@ -46,6 +46,7 @@ static const int eng_vsync_rates[] = { 0, 24, 30, 50, 60, 75, 90, 120, 144, 165,
 #define ENG_VSYNC_NRATES ((int)(sizeof eng_vsync_rates / sizeof eng_vsync_rates[0]))
 
 typedef struct {
+    int slow_n, try_n; uint64_t try_t0;             /* the screen as a brake: slow stretches in a row (-1: tried, it was not); the frames of a try without it */
     bool vsync, auto_vsync;                          /* vsync on now; what AUTO chose at init */
     int hz, vs_frames, lock, choice;                 /* display Hz; the block check; 0 = one picture per game frame (60) else pictures/s; the menu's choice */
     uint64_t vs_t0, next_ns;                         /* the block check; the current game frame's start (its end in AUTO-vsync) */
@@ -278,6 +279,17 @@ static inline void eng_vsync_after_frame(eng_vsync *v, SDL_Window *win)
                     v->vsync = v->auto_vsync = false; SDL_GL_SetSwapInterval(0); v->next_ns = eng_vsync_ns();
                     fprintf(stderr, "[HOST] vsync does not block here (%.1f ms a frame): timer-paced at 59.906 Hz\n", (double)per / 1e6);
                 }
+                /* the other way round: a screen or driver that takes 30 a second (a battery saver, half-rate vsync, a sleeping screen) would run the GAME at
+                 * half speed. Four slow stretches in a row (~7 s at 30): 50 frames without vsync show whether it was the screen or the PC */
+                else if (per < 20000000ull || v->slow_n < 0) { if (v->slow_n > 0) v->slow_n = 0; }
+                else if (++v->slow_n >= 4) { v->vsync = false; SDL_GL_SetSwapInterval(0); v->next_ns = eng_vsync_ns(); v->try_n = 1; }
+            }
+        } else if (v->try_n && ++v->try_n >= 12) {
+            if (v->try_n == 12) v->try_t0 = eng_vsync_ns();
+            else if (v->try_n == 62) {
+                const uint64_t per = (eng_vsync_ns() - v->try_t0) / 50; v->try_n = 0;
+                if (per < 18000000ull) { v->auto_vsync = false; fprintf(stderr, "[HOST] the screen held the game back: timer-paced at 59.906 Hz from here\n"); }
+                else { v->slow_n = -1; v->vsync = SDL_GL_SetSwapInterval(1) == 0; v->vs_frames = 0; }      /* the PC itself is busy: as before */
             }
         }
         if (!v->vsync) {

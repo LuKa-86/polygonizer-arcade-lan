@@ -33,8 +33,8 @@ static const ts_def cs_ctl[CS_NCTL] = {
     [TS_R_LEFT]  = { "(unused)",  "aim2_left",  NULL, NULL },             [TS_R_RIGHT] = { "(unused)", "aim2_right", NULL, NULL },
     [CS_GUN]     = { "Gun (trigger)",  "fire1", "Left Ctrl,Z,Space", "a,+righttrigger" },
     [CS_SHOOT2]  = { "Missile", "fire2", "Left Alt,X", "b,+lefttrigger" },
-    [CS_SEL_UP]  = { "Test menu up",   "select_up",   "Page Up", "leftshoulder" },
-    [CS_SEL_DOWN] = { "Test menu down", "select_down", "Page Down", "rightshoulder" },
+    [CS_SEL_UP]  = { "Test menu up",   "select_up",   "PageUp", "leftshoulder" },
+    [CS_SEL_DOWN] = { "Test menu down", "select_down", "PageDown", "rightshoulder" },
     [CS_COIN]    = { "Coin",     "coin",    "5", "back" },    [CS_START] = { "Start", "start", "1,Return", "start" },
     [CS_SERVICE] = { "Service button", "service", "9", NULL },
 };
@@ -189,6 +189,7 @@ void s21_input_init(void)
 {
     SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER | SDL_INIT_JOYSTICK);
     ts_init(cs_ctl, CS_NCTL, cfg_save);
+    { static const int nav[4] = { CS_SEL_UP, CS_SEL_DOWN, CS_GUN, CS_SHOOT2 }; for (int i = 0; i < 4; i++) ts_nav[i] = nav[i]; }   /* the test menu on Page Up / Page Down / Home / End (twin_stick.h) */
     ts_load_from(eng_cfg_get);
     fakepad_init();
 }
@@ -262,6 +263,7 @@ void s21_input_update(void)
     const int gun = ts_held(CS_GUN) || (mb & SDL_BUTTON(SDL_BUTTON_LEFT));
     const int fire2 = ts_held(CS_SHOOT2) || (mb & SDL_BUTTON(SDL_BUTTON_RIGHT));
     const int coin = ts_held(CS_COIN), start = ts_held(CS_START) || (mb & SDL_BUTTON(SDL_BUTTON_MIDDLE)), service = ts_held(CS_SERVICE);
+    if (ts_nav_on != !!test_on) { ts_nav_on = test_on; eng_ui_set_hint(ts_nav_on ? "Test menu:  Page Up / Page Down move,  Home chooses,  End goes back,  F2 leaves" : "", ts_nav_on ? 60 * 12 : 0); }
     const int test = SDL_GetKeyboardState(NULL)[SDL_SCANCODE_F2];
     if (test && !test_prev) { test_on = !test_on; fprintf(stderr, "[INPUT] test switch %s\n", test_on ? "ON" : "OFF"); }
     test_prev = test;
@@ -275,8 +277,9 @@ void s21_input_update(void)
     start_prev = start;
     int vcoin = 0, vstart = 0;
     if (vfp) { vcoin = vfp <= 6; vstart = vfp >= 12; if (++vfp > 20) vfp = 0; }
-    in.mcuc = (uint8_t)(0xFF & ~(coin || vcoin ? 0x20 : 0) & ~(service ? 0x80 : 0));
+    in.mcuc = (uint8_t)(0xFF & ~(coin || vcoin ? 0x20 : 0) & ~(service ? 0x80 : 0) & ~(test_on ? 0x40 : 0));   /* 0x40: this cabinet's test switch (the DIP the other games use does nothing here) */
     in.mcub = (uint8_t)(0xFF & ~(start ? 0x80 : 0));   (void)vstart;   /* START1 (MAME aircomb inherits starblad: MCUB 0x80) */
+    if (test_on) in.mcub &= (uint8_t)~((ts_held(CS_SEL_UP) ? 0x20 : 0) | (ts_held(CS_SEL_DOWN) ? 0x08 : 0));   /* the test menu's own up / down here */
     in.dsw = (uint8_t)((cur.dsw & ~1) | (test_on ? 0 : 1));
     { static s21_inputs prev; static int log = -1; if (log < 0) log = getenv("CS_INLOG") != NULL;   /* CS_INLOG=1: every change of the ports */
       s21_debug_frame(&in);
@@ -288,7 +291,7 @@ void s21_input_set_test(int on) { if (test_on != !!on) fprintf(stderr, "[INPUT] 
 
 void s21_input_neutral(void)
 {
-    s21_inputs in = cur; in.dsw = (uint8_t)((cur.dsw & ~1) | (test_on ? 0 : 1));
+    s21_inputs in = cur; in.dsw = (uint8_t)((cur.dsw & ~1) | (test_on ? 0 : 1)); in.mcuc = (uint8_t)((cur.mcuc | 0x40) & ~(test_on ? 0x40 : 0));
     s21_debug_frame(&in);
     for (int i = 0; i < 4; i++) axis[i] = 0x7F;
     mouse_skip = true;

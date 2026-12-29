@@ -79,6 +79,7 @@ typedef struct {
      * ADCs x 0x10 at shared RAM 0x32 / 0x34 / 0x36 / 0x38 (right Y, left Y, right X, left X; centre 0x7F, range 0x47..0xB7, forward =
      * low). Keys drive both sticks as "tank" controls through the existing actions (gas = forward, brake = back, steer = turn: the
      * sticks pushed opposite ways); a gamepad's two sticks are the cabinet's two sticks. 0 = the driving model (every other game). */
+    signed char test_nav[4];                  /* while the Test switch is on, Page Up, Page Down, Home and End also press these actions (RR_*, 0 = none: RR_COIN1 is never one) */
     int twin_stick;
     /* WIDESCREEN: the game's full-screen effects (a camera-facing quad sized to the 640 x 480 screen, e.g. Cyber Commando's hit flash)
      * reach the wide picture's edges (rr_gl.c wide_screen_quad). 0 = off (every other game). */

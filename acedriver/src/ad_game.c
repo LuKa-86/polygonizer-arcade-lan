@@ -1,6 +1,7 @@
 /* Ace Driver: Racing Evolution (MAME `acedrive`, World AD2) on the shared System 22 runtime (../raverace/src) -- the ONLY thing this
  * game says about itself: which ROM chip is where, and the handful of board behaviours MAME's namcos22.cpp gives it. */
 #include "rr_game.h"
+#include "rr_input.h"
 #include "rr_lifted.h"
 
 /* Developer screens left in the program: nothing reaches them (no absolute, PC-relative or table reference in the ROM); found
@@ -89,12 +90,14 @@ static void ad_achieve(void)
     const eng_ghost_pose p = { (int32_t)rr_read(0x10004014, 4), (int32_t)rr_read(0x1000401C, 4), -(int32_t)rr_read(0x10004018, 4), (uint16_t)rr_read(0x1000B02E, 2), 0 };
     const int32_t cam[3] = { (int32_t)rr_read(0x10000250, 4), (int32_t)rr_read(0x10000270, 4), -(int32_t)rr_read(0x10000290, 4) };
     eng_ghost_frame(&ad_car, ev & (RR_ACH_START | RR_ACH_RACING), ev & RR_ACH_FINISH, expert, r.lap, p, cam);
+    eng_crash_signals(ev & RR_ACH_RACING, (int16_t)rr_read(0x10001842, 2), (int16_t)rr_read(0x10002470, 2), (int16_t)rr_read(0x10002E20, 2), false);     /* (no jumps) */
     if (r.select) rl_ach_presence("Choosing a class");
     else if (ev & RR_ACH_OVER) rl_ach_presence("Between races");
     if (ev & RR_ACH_RACING) rr_ach_speed((int16_t)rr_read(0x10001842, 2), 250, "speed_250");
 }
 
 static const rr_game_t ace = {
+    .test_nav = { RR_SHIFT_DOWN, RR_SHIFT_UP, RR_GAS },
     .name = "acedrive", .title = "Ace Driver", .cfg_file = "ad_controls.cfg", .nv_file = "ad_eeprom.nv", .entry = L_440,
     .prg = { "ad2_prguu.6d", "ad2_prgum.8d", "ad2_prglm.2d", "ad2_prgll.4d" },      /* ROM_LOAD32_BYTE offsets 0, 1, 2, 3 */
     .cg = { NULL, NULL, NULL, NULL, "ad1cg0.1a", "ad1cg1.2a", "ad1cg2.3a", "ad1cg3.5a" },   /* the four texture chips sit in the UPPER 8 MB */

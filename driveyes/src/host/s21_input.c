@@ -191,6 +191,7 @@ void s21_input_init(void)
 {
     SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER | SDL_INIT_JOYSTICK);
     ts_init(cs_ctl, CS_NCTL, cfg_save);
+    { static const int nav[4] = { -1, CS_GREEN, CS_RED, CS_SERVICE }; for (int i = 0; i < 4; i++) ts_nav[i] = nav[i]; }   /* the test menu on Page Up / Page Down / Home / End (twin_stick.h) */
     ts_load_from(eng_cfg_get);
     fakepad_init();
 }
@@ -271,6 +272,7 @@ void s21_input_update(void)
     if (shift_t > 0) shift_t--;
     in.dial[0] = (uint8_t)(0xF0 | (shift_t > 4 ? 0xF : gear_code[gear]));   /* neutral while the lever moves */
     const int coin = ts_held(CS_COIN), start = ts_held(CS_START), service = ts_held(CS_SERVICE);
+    ts_nav_on = test_on;
     const int test = ts_held(CS_TESTSW);
     if (test && !test_prev) { test_on = !test_on; fprintf(stderr, "[INPUT] test switch %s\n", test_on ? "ON" : "OFF"); test_hint(); }
     test_prev = test;
@@ -296,7 +298,7 @@ static void test_hint(void)
     if (!test_on) { eng_ui_set_hint("", 0); return; }
     char g[64], r[64], sv[64], t[64], h[400];
     first_key(CS_GREEN, g, sizeof g); first_key(CS_RED, r, sizeof r); first_key(CS_SERVICE, sv, sizeof sv); first_key(CS_TESTSW, t, sizeof t);
-    snprintf(h, sizeof h, "TEST MENU: GREEN (%s) MOVES, RED (%s) CHANGES, SERVICE (%s) NEXT PAGE, TEST (%s) LEAVES", g, r, sv, t);
+    snprintf(h, sizeof h, "Test menu:  Page Down or Green (%s) moves,  Home or Red (%s) changes,  End or Service (%s) next page,  Test (%s) leaves", g, r, sv, t);
     eng_ui_set_hint(h, 60 * 20);
 }
 

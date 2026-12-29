@@ -418,6 +418,8 @@ static void present_poll(void)
 }
 
 /* one window pass: events, the picture (+ the menu), the swap, the pacing. Returns 0 to quit. */
+double s23_ms_draw, s23_ms_swap;                      /* $S23_FRAMETIME: the last picture drawn (GL calls), handed over (swap) */
+#define MS_OF(acc, what) do { const uint64_t t_ = SDL_GetPerformanceCounter(); what; acc = (double)(SDL_GetPerformanceCounter() - t_) * 1000.0 / (double)SDL_GetPerformanceFrequency(); } while (0)
 static int pass(int new_frame)
 {
     bool quit = false;
@@ -477,7 +479,7 @@ static int pass(int new_frame)
     }
     s23_present_hook = NULL;
     if (vs.live) eng_vsync_resync(&vs);                          /* leaving polled presentation (menu, pause, a blocking swap): clocks from now */
-    if (new_frame) prepare_frame(NULL);
+    if (new_frame) MS_OF(s23_ms_draw, prepare_frame(NULL));
     if (!new_frame) smooth_active = 0;                            /* the menu / pause: the kept picture (menu included) is re-shown */
     vs.extra = smooth_active ? smooth_extra : NULL;
     if (eng_vsync_show(&vs)) {
@@ -509,7 +511,7 @@ static int pass(int new_frame)
         }
         eng_pace_before_swap(&pace);
         eng_vsync_capture(&vs, win);
-        SDL_GL_SwapWindow(win);
+        MS_OF(s23_ms_swap, SDL_GL_SwapWindow(win));
         eng_vsync_note_swap(smooth_active ? smooth_tag : "frame");
     }
     eng_vsync_after_frame(&vs, win);

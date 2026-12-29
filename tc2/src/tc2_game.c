@@ -50,6 +50,8 @@ static int rom_io(const char *dir, uint8_t *dst, size_t n)
 }
 
 static void menu_pages(void), story_frame(void);
+static int tc2_wide_stretch(int model) { return model == 3478; }   /* the cut-scenes' sliding black bars */
+
 const s23_game_t s23_game = {
     .normal_signed = 1,                           /* the light on rounded surfaces (s23_game.h) */
     .title = "Time Crisis 2", .tag = "tc2", .window_title = "Time Crisis II", .mame_set = "timecrs2",
@@ -68,7 +70,7 @@ const s23_game_t s23_game = {
     .data_rom = { { "tss1mtah.2j", "tss1mtal.2h" }, { "tss1mtbh.2m", "tss1mtbl.2f" } },
     .npt = 3, .pt_rom = { { "tss1pt0h.7a", "tss1pt0l.7c" }, { "tss1pt1h.5a", "tss1pt1l.5c" }, { "tss1pt2h.4a", "tss1pt2l.4c" } },
     .ccrl = "tss1ccrl.7f", .ccrh = "tss1ccrh.7e", .cg = { "tss1cgll.4m", "tss1cglm.4k", "tss1cgum.4j", "tss1cguu.4f" },
-    .wave = { "tss1wavel.2c", "tss1waveh.2a" }, .menu_pages = menu_pages, .vblank_inputs = story_frame,
+    .wave = { "tss1wavel.2c", "tss1waveh.2a" }, .menu_pages = menu_pages, .vblank_inputs = story_frame, .wide_stretch = tc2_wide_stretch,
 };
 
 /* RECOMP ACHIEVEMENTS (docs/achievements-checklist.md; the list: packaging/achievements/timecrs2.json) */

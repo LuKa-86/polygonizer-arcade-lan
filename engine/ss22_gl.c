@@ -169,6 +169,7 @@ static void gun_flash_filter(void)
 }
 
 
+static const uint8_t *spot_pens;                            /* (ss22_game.h spot_pens) set while the spotlight is on */
 void ss22_prepare(const ss22_regs *r)
 {
     if (!frames) {
@@ -182,6 +183,8 @@ void ss22_prepare(const ss22_regs *r)
     spot_src = r->spotram; spot_on = r->spotram && r->spot_enabled;
 
     fog_load_regs(r->mixer, r->czattr, r->czram);
+    spot_pens = g_fog.spot_factor ? r->spot_pens : NULL;
+    text_set_spot_pens(spot_pens);
     gun_flash_filter();
     eng_palette_from_planar(r->pal, 0x8000);
 
@@ -709,7 +712,7 @@ void ss22_draw(int vw, int vh)
     static int polyprio = -1; if (polyprio < 0) { const char *e = getenv("ENG_POLYPRIO"); polyprio = !(e && *e == '0'); }   /* ENG_POLYPRIO=0: as before */
     for (int i = 0; polyprio && i < qn; i++) {
         const geo_quad *q = &qbuf[i];
-        if ((q->cmode & 7) != 1 || q->nrv < 3) continue;
+        if (((q->cmode & 7) != 1 && !(spot_pens && (q->cz_adjust & 0xFFFFFF) == 0x800000)) || q->nrv < 3) continue;
         float xs[10], ys[10]; const int n = q->nrv > 10 ? 10 : q->nrv;
         float ymin = 1e9f, ymax = -1e9f;
         for (int k = 0; k < n; k++) { xs[k] = q->rv[k].sx16 / 16.0f; ys[k] = q->rv[k].sy16 / 16.0f; if (ys[k] < ymin) ymin = ys[k]; if (ys[k] > ymax) ymax = ys[k]; }

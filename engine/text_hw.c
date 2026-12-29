@@ -27,6 +27,8 @@
 static const uint16_t *g_spotram;
 static int g_spot_on;
 void text_set_spot(const uint16_t *spotram, int enabled) { g_spotram = spotram; g_spot_on = spotram && enabled; }
+static const uint8_t *g_spot_pens;                          /* (ss22_game.h spot_pens) */
+void text_set_spot_pens(const uint8_t *dark16) { g_spot_pens = dark16; }
 /* THE X SCROLL PER ROW (MAME apply_text_scroll): screen row y takes the value saved for row y - 4 (rows 0..3 the first one) */
 static const uint16_t *g_rowscroll;
 void text_set_rowscroll(const uint16_t *rs) { g_rowscroll = rs; }
@@ -117,6 +119,10 @@ long text_render(const text_state *st, const fog_state *fog,
         uint8_t lut[256][4]; uint8_t drawn[256];                          /* drawn: 0 = nothing, 1 = a pixel, 2 = one that is not see-through altogether */
         for (int k = 0; k < 256; k++) {
             drawn[k] = 0;
+            if (g_spot_pens && (k >= 0xF0 || (k & 15) == 15)) {           /* the spotlight's own inks, and the clear one: only how dark it makes the picture */
+                lut[k][0] = lut[k][1] = lut[k][2] = 0; lut[k][3] = g_spot_pens[k & 15];
+                drawn[k] = lut[k][3] ? 2 : 0; continue;
+            }
             if ((k & 15) == 15) continue;                                 /* transparent pen */
             int pen = (palbase | k) & 0x7FFF, p8 = pen & 0xFF, dark = -1;
             if (g_spot_on) {
@@ -148,7 +154,7 @@ long text_render(const text_state *st, const fog_state *fog,
                 const int tx = (x + sx) & 0x3FF, c0 = tx & 15, n = 16 - c0 < TW - x ? 16 - c0 : TW - x, ti = (trow * 64 + (tx >> 4)) * 2;
                 const int d = (textram[ti] << 8) | textram[ti + 1];
                 const uint8_t *rb = cg + (d & 0x3FF) * 128 + ((d & 0x800) ? 15 - cy : cy) * 8;
-                if (memcmp(rb, clear, 8)) {
+                if (g_spot_pens || memcmp(rb, clear, 8)) {
                     uint8_t *o = rgba + ((long)y * TW + x) * 4;
                     const int hi = (d >> 12) << 4;
                     for (int i = 0; i < n; i++, o += 4) {

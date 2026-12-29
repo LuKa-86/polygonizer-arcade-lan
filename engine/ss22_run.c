@@ -165,7 +165,7 @@ static bool copy_file(const char *src, const char *dst)
 static void on_fatal(const char *why)
 {
     if (rec_f) { fflush(rec_f); fclose(rec_f); rec_f = NULL; }
-    ss22_eeprom_save();
+    ss22_eeprom_save(true);
     /* KEEP THE EVIDENCE: the next start overwrites the recording and the log, so copy both to captures/crash_<date>_<time>.rec / .log */
     char kept[200] = "";
     if (fatal_rec) {
@@ -452,7 +452,7 @@ void rr_tick(void)
 #endif
     update_inputs();
     eng_poke_frame(rr_frame, rr_write);                   /* RR_POKE, a test switch */
-    if (rr_frame % 120 == 0) ss22_eeprom_save();
+    if (rr_frame % 120 == 0) ss22_eeprom_save(false);
     if (dump_every && rr_frame % dump_every == 0) dump_state();
     sweep_tick();
     ss22_out_poll(ss22_snd_outputs());                     /* the cabinet's outputs (lamps, the gun solenoid): MAME's network output + pad rumble */
@@ -473,7 +473,7 @@ void rr_tick(void)
         if (ss22_host_active() && !ss22_host_frame()) {
             const bool restart = ss22_host_restart_requested();       /* File > Restart: power-cycle the cabinet */
             if (ach_on) rl_ach_shutdown();
-            ss22_eeprom_save(); ss22_snd_close(); ss22_out_close(); ss22_input_close(); ss22_host_close(); fprintf(stderr, "[%s] quit at frame %u\n", g_ss22_game->tag, rr_frame);
+            ss22_eeprom_save(true); ss22_snd_close(); ss22_out_close(); ss22_input_close(); ss22_host_close(); fprintf(stderr, "[%s] quit at frame %u\n", g_ss22_game->tag, rr_frame);
 #ifndef _WIN32
             if (restart) { fflush(NULL); execv("/proc/self/exe", g_argv); perror("restart"); }
 #else
@@ -514,19 +514,23 @@ void rr_tick(void)
     {   static long lead_cfg = -1;                       /* the master's vblank work before the 68K's vblank handler (ss22_game.dsp_vblank_lead) */
         if (lead_cfg < 0) lead_cfg = getenv("SS22_DSP_LEAD") ? atol(getenv("SS22_DSP_LEAD")) : g_ss22_game->dsp_vblank_lead;
         if (lead_cfg > 0) { g_ss22_in_vblank = true; ss22_dsp_run(lead_cfg); dsp_lead = lead_cfg; } }
-    if (rr_frame % 60 == 0) {
+    /* the state lines once a second: the first 10 s only ($ENG_HEARTBEAT=1: always). The log file is unbuffered (a crash keeps its
+     * last line), and these three lines cost their frame 6-7 ms on Windows: a missed vsync every second in a heavy scene */
+    static int beat = -1; if (beat < 0) beat = getenv("ENG_HEARTBEAT") != NULL;
+    const bool beats = rr_frame % 60 == 0 && (beat || rr_frame <= 600);
+    if (beats) {
         char dbg[200]; ss22_dsp_debug(dbg, sizeof dbg);
         fprintf(stderr, "[%s] %s\n", g_ss22_game->tag, dbg);
         ss22_snd_debug(dbg, sizeof dbg);
         fprintf(stderr, "[%s] %s\n", g_ss22_game->tag, dbg);
     }
-    if (rr_frame % 60 == 0)
+    if (beats)
         fprintf(stderr, "[%s] frame %u  traps %u  unmapped %u  romwrites %u  irqs %u/%u/%u/%u/%u/%u/%u  en %X sr %04X\n",
                 g_ss22_game->tag, rr_frame, rr_n_traps, g_ss22.n_unmapped, g_ss22.n_romwrite, rr_n_irq[1], rr_n_irq[2], rr_n_irq[3],
                 rr_n_irq[4], rr_n_irq[5], rr_n_irq[6], rr_n_irq[7], g_hw.irq_enabled, (unsigned)rr_get_sr());
     if (rr_frame >= max_frames) {
         dump_state();
-        ss22_eeprom_save();
+        ss22_eeprom_save(true);
         ss22_snd_close();
         ss22_host_close();
         ss22_env_report();
@@ -540,7 +544,7 @@ static void in_init(void) { ss22_input_init(g_ss22_game->input); }
 static void in_update(void) { if (!start_on && !autoplay && (!npress || getenv("SS22_MOUSE")) /* (TEST: the pointer aims, the script presses) */ && pedal_from < 0 && !rep_f) { ss22_input_update(); if (npress) update_inputs(); } ss22_input_kick_frame(); }   /* the start script (or a --press / --autoplay script, or a --replay) has the cabinet for the whole run, keys included */
 static ss22_host_game host_game;
 
-static void link_before_restart(void) { ss22_eeprom_save(); ss22_snd_close(); ss22_host_close(); }   /* the safety net's restart */
+static void link_before_restart(void) { ss22_eeprom_save(true); ss22_snd_close(); ss22_host_close(); }   /* the safety net's restart */
 
 int ss22_main(int argc, char **argv, const ss22_game *g)
 {

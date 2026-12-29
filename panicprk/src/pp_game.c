@@ -108,9 +108,11 @@ static int pp_pad_axis(int i, SDL_GameControllerAxis ax)
  * 2's (Controls page: Swap mice). Left / right slides that player's lever, which stays where it is left, as the real one; mouse_travel
  * (the cfg, the Controls page) = the counts for the whole travel. Keys or a pad take the lever back; the mouse again when it moves.
  * STICKS: pad_mode 0 = Position (the lever where the stick is, as before), 1 = Move (the stick pushes the lever, squared for fine
- * control near the centre, and it stays where it is left: precise, and no holding a stick half over). */
+ * control near the centre, and it stays where it is left: precise, and no holding a stick half over).
+ * D-PAD AND KEYS: key_mode 1 = Stays (as the cabinet's lever: left where you let go), 0 = Springs back to the centre. A tap is a small step, held
+ * down it gathers speed over 12 frames (key_speed) -- it only ever gave left / centre / right (players, 28 Dec 2026). */
 #include "eng_cfg.h"
-static int mouse_travel = 500, pad_mode, pad_speed = 3, swap_mice, hide_cursor = 1, mouse_start = 1;
+static int mouse_travel = 500, pad_mode, pad_speed = 3, key_mode = 1, key_speed = 3, swap_mice, hide_cursor = 1, mouse_start = 1;
 static int mouse_owned[2];                         /* the lever follows that player's mouse (no return to the centre) */
 static int cfg_done;
 static void pp_cfg_load(void)
@@ -118,6 +120,7 @@ static void pp_cfg_load(void)
     if (cfg_done) return; cfg_done = 1;
     mouse_travel = eng_cfg_int("mouse_travel", 500); if (mouse_travel < 50) mouse_travel = 50;
     pad_mode = eng_cfg_int("pad_mode", 0) ? 1 : 0; pad_speed = eng_cfg_int("pad_speed", 3); if (pad_speed < 1 || pad_speed > 5) pad_speed = 3;
+    key_mode = eng_cfg_int("key_mode", 1) ? 1 : 0; key_speed = eng_cfg_int("key_speed", 3); if (key_speed < 1 || key_speed > 5) key_speed = 3;
     swap_mice = eng_cfg_int("swap_mice", 0) ? 1 : 0;
     hide_cursor = eng_cfg_int("hide_cursor", 1) ? 1 : 0;
     mouse_start = eng_cfg_int("mouse_start", 1) ? 1 : 0;
@@ -170,6 +173,11 @@ static void pp_stick_frame(void)
         const int l = (in & (p ? PP_IN_P2_LEFT : PP_IN_P1_LEFT)) != 0, r = (in & (p ? PP_IN_P2_RIGHT : PP_IN_P1_RIGHT)) != 0;
         const int mdx_p = pp_mouse_dx(p);
         if (l != r || (pad_x[p] && !pad_mode)) mouse_owned[p] = 0;   /* keys, or a stick in Position mode: theirs again */
+        static int held[2]; held[p] = l != r ? held[p] + 1 : 0;
+        if (l != r) {
+            const int step = 0x300 * key_speed * (held[p] < 12 ? held[p] : 12) / 12, v = stick[p] + (l ? -step : step);
+            stick[p] = (uint16_t)(v < 0 ? 0 : v > 0xFFFF ? 0xFFFF : v); mouse_owned[p] = key_mode; continue;
+        }
         if (l == r && (mdx_p || (pad_x[p] && pad_mode))) {           /* the mouse, or a stick in Move mode: the lever slides and stays */
             long v = stick[p];
             v += (long)mdx_p * 0xFFFF / mouse_travel;
@@ -179,8 +187,7 @@ static void pp_stick_frame(void)
         }
         if (mouse_owned[p]) continue;              /* left where the mouse / stick put it */
         int target;
-        if (l != r) target = l ? 0x0000 : 0xFFFF;
-        else if (pad_x[p]) target = 0x8000 + (int)((long)pad_x[p] * 0x7FFF / 32767);
+        if (pad_x[p]) target = 0x8000 + (int)((long)pad_x[p] * 0x7FFF / 32767);
         else target = 0x8000;
         if (target < 0) target = 0;
         if (target > 0xFFFF) target = 0xFFFF;
@@ -243,8 +250,8 @@ static const ss22_input_game pp_input = {
 /* the Esc menu's PANIC PARK CONTROLS page: the mice and the sticks (saved in panicprk.cfg, applied at once) */
 #include "eng_ui.h"
 static const int travel_steps[] = { 150, 250, 350, 500, 700, 1000, 1500, 2000 };
-static int pp_opt_rows(void) { return 6; }
-static bool pp_opt_value(int row) { return row != 1 && row != 4 && row != 5; }
+static int pp_opt_rows(void) { return 8; }
+static bool pp_opt_value(int row) { return row != 1 && row != 6 && row != 7; }
 static int pp_hide_pointer(void) { pp_cfg_load(); return hide_cursor; }
 static void pp_opt_text(int row, char *l, size_t ln, char *v, size_t vn)
 {
@@ -253,8 +260,10 @@ static void pp_opt_text(int row, char *l, size_t ln, char *v, size_t vn)
     case 0: snprintf(l, ln, "Mouse travel"); snprintf(v, vn, "%d counts end to end%s", mouse_travel, mouse_travel <= 250 ? " (fast)" : mouse_travel >= 1000 ? " (fine)" : ""); break;
     case 1: snprintf(l, ln, "Swap mice"); snprintf(v, vn, "%s", swap_mice ? "swapped: the first mouse moved is player 2" : "the first mouse moved is player 1"); break;
     case 2: snprintf(l, ln, "Stick mode"); snprintf(v, vn, "%s", pad_mode ? "Move: pushes the lever, which stays" : "Position: the lever where the stick is"); break;
-    case 5: snprintf(l, ln, "Mouse buttons"); snprintf(v, vn, "%s", mouse_start ? "press that player's START" : "not used"); break;
-    case 4: snprintf(l, ln, "Mouse pointer"); snprintf(v, vn, "%s", hide_cursor ? "hidden in play" : "shown"); break;
+    case 4: snprintf(l, ln, "D-pad and keys"); snprintf(v, vn, "%s", key_mode ? "Stays: the lever stops where you let go" : "Springs back to the centre"); break;
+    case 5: snprintf(l, ln, "D-pad speed"); snprintf(v, vn, "%d of 5", key_speed); break;
+    case 7: snprintf(l, ln, "Mouse buttons"); snprintf(v, vn, "%s", mouse_start ? "press that player's START" : "not used"); break;
+    case 6: snprintf(l, ln, "Mouse pointer"); snprintf(v, vn, "%s", hide_cursor ? "hidden in play" : "shown"); break;
     default: snprintf(l, ln, "Stick speed"); snprintf(v, vn, "%d of 5%s", pad_speed, pad_mode ? "" : " (Move mode only)"); break;
     }
 }
@@ -265,8 +274,10 @@ static void pp_opt_change(int row, int dir)
                     k += dir < 0 ? -1 : 1; if (k < 0) k = 0; if (k > 7) k = 7; mouse_travel = travel_steps[k]; eng_cfg_set_int("mouse_travel", mouse_travel); }
     else if (row == 1) { swap_mice = !swap_mice; eng_cfg_set_int("swap_mice", swap_mice); }
     else if (row == 2) { pad_mode = !pad_mode; eng_cfg_set_int("pad_mode", pad_mode); mouse_owned[0] = mouse_owned[1] = 0; }
-    else if (row == 5) { mouse_start = !mouse_start; eng_cfg_set_int("mouse_start", mouse_start); }
-    else if (row == 4) { hide_cursor = !hide_cursor; eng_cfg_set_int("hide_cursor", hide_cursor); }
+    else if (row == 4) { key_mode = !key_mode; eng_cfg_set_int("key_mode", key_mode); mouse_owned[0] = mouse_owned[1] = 0; }
+    else if (row == 5) { key_speed += dir < 0 ? -1 : 1; if (key_speed < 1) key_speed = 1; if (key_speed > 5) key_speed = 5; eng_cfg_set_int("key_speed", key_speed); }
+    else if (row == 7) { mouse_start = !mouse_start; eng_cfg_set_int("mouse_start", mouse_start); }
+    else if (row == 6) { hide_cursor = !hide_cursor; eng_cfg_set_int("hide_cursor", hide_cursor); }
     else { pad_speed += dir < 0 ? -1 : 1; if (pad_speed < 1) pad_speed = 1; if (pad_speed > 5) pad_speed = 5; eng_cfg_set_int("pad_speed", pad_speed); }
 }
 static void pp_opt_notes(void (*line)(const char *, ...))
@@ -274,6 +285,7 @@ static void pp_opt_notes(void (*line)(const char *, ...))
     line("A mouse each: the first one moved is player 1's lever, the next player 2's.");
     line("Slide left / right; the lever stays where you leave it, as on the cabinet.");
     line("Mouse travel: fewer counts = faster. Keys or a stick take the lever back.");
+    line("D-pad and keys: a tap is a small step, held down it gathers speed.");
 }
 static const eng_ui_page pp_opt_page = { NULL, 560, 130, 26, pp_opt_rows, pp_opt_value, NULL, pp_opt_text, pp_opt_change, pp_opt_notes };
 static void pp_menu_pages(void) { eng_ui_add_page(&pp_opt_page); }
@@ -284,7 +296,21 @@ static void pp_menu_pages(void) { eng_ui_add_page(&pp_opt_page); }
    one model every 4 frames, so all eight are needed or the frame flips between 16:9 and 4:3 ($S23_MODELSEEN lists them). */
 static int pp_wide_stretch(int model) { return model == 2457 || (model >= 1541 && model <= 1548); }
 
+/* UNCALIBRATED LEVERS: the test menu's I/F INITIALIZE stores each lever's centre and far end in backup RAM (0x06000261 / 263 and 265 / 267 = the
+ * centres, 269 / 26B and 26D / 26F = the ends, high byte first). A new player's is blank: centre 0, so a lever at rest read as hard right and
+ * full left as the centre. Levers never calibrated start with the values I/F INITIALIZE stores here for ours; it still stores new ones. */
+static void pp_backup_ready(void)
+{
+    uint8_t *s23_vram_ptr(uint32_t p);
+    uint8_t *b = s23_vram_ptr(0x06000000u);
+    static const uint8_t cal[8] = { 0x80, 0x00, 0x80, 0x00, 0xFF, 0xC0, 0xFF, 0xC0 };
+    if (!b) return;
+    for (int i = 0; i < 8; i++) if (b[0x261 + 2 * i]) return;
+    for (int i = 0; i < 8; i++) b[0x261 + 2 * i] = cal[i];
+}
+
 const s23_game_t s23_game = {
+    .backup_ready = pp_backup_ready,
     .normal_signed = 1,                           /* the light on rounded surfaces (s23_game.h) */
     .title = "Panic Park", .tag = "panicprk", .window_title = "Panic Park", .mame_set = "panicprk",
     .zip_help = "MAME's panicprk.zip (Panic Park, World PNP2 Ver. A) and namco_asca3a.zip",

@@ -194,6 +194,7 @@ static const ss22_action ro_actions[] = {
     { "Select down",     "sel_down", SDL_SCANCODE_PAGEDOWN, SDL_SCANCODE_UNKNOWN, RO_IN_DOWN, 0, SS22_PAD(SDL_CONTROLLER_BUTTON_DPAD_DOWN) },
     { "Service",         "service",  SDL_SCANCODE_9,      SDL_SCANCODE_UNKNOWN, RO_IN_SERVICE, 0, 0 },
     { "Test",            "test",     SDL_SCANCODE_F2,     SDL_SCANCODE_UNKNOWN, RO_IN_TEST,    0, 0 },
+    { "Test menu choose", "op_enter", SDL_SCANCODE_HOME, SDL_SCANCODE_UNKNOWN, RO_IN_ENTER, 0, 0 },
 };
 static void ro_send_inputs(uint16_t pressed, unsigned w, unsigned p1, unsigned p2)
 {
@@ -287,50 +288,26 @@ static void namcam_snapshot(void)
  * picture every frame (the game's own square at "1"), and while a frame has no 3D our overlay shows it in the same square (5..2). The
  * "YOUR PICTURE IS BEING TAKEN" screen before it has 3D: left alone. $RO_PREVIEW=0 turns the overlay off. */
 #include "../../s23/src/s23_c435.h"
-/* THE SELECT SCREENS (the user: "the track and car selection is unviewable"): their brick wall (model 0x17F1) is drawn close to the eye, so
- * depth put it over the course cards, the car pictures and the preview window. The game ranks those by VIEW PRIORITY (the viewport state's
- * word 3, low 3 bits: lower in front -- tested: everything appears) -- but that order breaks the race (its sky's view comes out in front),
- * so it is used only for a frame with the wall in it. $RO_WALLFIX=0 off */
-static void select_order(s23_render_list *l)
-{
-    extern int s23_vp_front_now;
-    static int off = -1; if (off < 0) { const char *e = getenv("RO_WALLFIX"); off = e && *e == '0'; }
-    int wall = 0; for (int i = 0; i < l->count && !wall && !off; i++) wall = l->e[i].type == S23_RE_MODEL && l->e[i].model == 0x17F1;
-    s23_vp_front_now = wall ? 4 : -1;
-    /* the course PREVIEW after a pick (the user: "the race on logo flickers on it"): the game sends the wall's first tile (the centre one, with
-     * the logo) BEFORE its full-screen viewport, so that tile came out through the preview's window and over it. The wall is always a
-     * full-screen backdrop: a tile in a window takes the other tiles' full-screen view */
-    const s23_render_entry *full = NULL;
-    for (int i = 0; i < l->count && wall && !full; i++) { const s23_render_entry *e = &l->e[i];
-        if (e->type == S23_RE_MODEL && e->model == 0x17F1 && e->vp_size_x == 320 && e->vp_size_y == 240 && !e->vp_offset_x && !e->vp_offset_y) full = e; }
-    for (int i = 0; i < l->count && full; i++) { s23_render_entry *e = &l->e[i];
-        if (e->type != S23_RE_MODEL || e->model != 0x17F1 || e == full) continue;
-        e->vp_size_x = 320; e->vp_size_y = 240; e->vp_offset_x = e->vp_offset_y = 0; e->vp_ext_y = 0; e->vp_fov = full->vp_fov; e->vp_prio = full->vp_prio; }
-}
-/* THE PLAYER'S PHOTO (model 0x1CBE, the user: "the results screen doesn't show the players pictures"): on RACE RESULTS it sits beside the
- * player's place, a flat square placed in 3D a little BEHIND the player's car -- depth sorted it under the car. Shrunk toward the eye by
- * the same factor it projects the same but sorts in front (ponytail: everywhere -- in the race a photo over a rival's car is then never
- * hidden by a nearer car; per screen if that shows). $RO_PHOTOFRONT=0 off */
-static void photo_front(s23_render_list *l)
-{
-    static int off = -1; if (off < 0) { const char *e = getenv("RO_PHOTOFRONT"); off = e && *e == '0'; }
-    if (off) return;
-    for (int i = 0; i < l->count; i++) {
-        s23_render_entry *e = &l->e[i];
-        if (e->type != S23_RE_MODEL || e->model != 0x1CBE) continue;
-        e->scaling /= 16.f; e->v[0] /= 16; e->v[1] /= 16; e->v[2] /= 16;
-    }
-}
 /* THE SPACE BACKDROP (Theme Park's space section; the user: "the namco spaceship just appears, and the same for the planet"): model 0x1D1B
  * is a starfield close to the camera (depth 400-14000) pushed back by its polygons' z bias 0x1FBD0 -- x1 that sorted it at ~160000,
  * IN FRONT of the shuttle (model 0x0DB7, 165000-190000), which showed only once nearer than the stars. x16 = 0x1FBD00, just inside the
  * deepest key: plainly meant as "behind everything". (ponytail: this model only; another backdrop with the same trick needs adding) */
 static int ro_zbias_scale(int model) { return model == 0x1D1B ? 16 : 1; }
+/* WIDESCREEN: the menus' brick wall is one tile (model 6129) in rows; the two shifted rows (x +-2391..2400) stop at the 4:3 picture's edge and left
+ * black boxes at the sides: one more tile outside each */
+static void ro_wall(s23_render_list *l)
+{
+    int s23_gl_wide(void); if (s23_gl_wide() <= 0) return;
+    for (int i = 0, n = l->count; i < n && l->count < S23_RENDER_MAX; i++) {
+        const s23_render_entry *e = &l->e[i]; const int x = e->v[0] < 0 ? -e->v[0] : e->v[0];
+        if (e->type != S23_RE_MODEL || e->model != 6129 || x < 2300 || x > 2500) continue;
+        l->e[l->count] = *e; l->e[l->count++].v[0] *= 3;
+    }
+}
 static void ro_list_hook(void *list)
 {
     s23_render_list *l = list;
-    select_order(l);
-    photo_front(l);
+    ro_wall(l);
     static uint32_t live[RO_PIC_W * RO_PIC_H]; static int have_live;
     extern uint32_t rr_frame;
     if (cam_armed && (rr_frame - cam_from > RO_CAM_MAX || (rr_frame - cam_from > 20 && rr_frame - cam_last05 > 20))) { cam_armed = 0; ro_cam_stop(); fprintf(stderr, "[NAMCAM] f%u camera step over (no snapshot: the attract demo)\n", rr_frame); }
@@ -385,8 +362,10 @@ const s23_game_t s23_game = {
     .text_checker = 1,                            /* GAME OVER: its text-layer checker plate drawn see-through (the same Options row) */
     .stencil_blend = 1,                          /* GAME OVER's screen-door checker drawn see-through (Options: See-through graphics) */
     .pal_state46 = 1,                            /* each car's paint palette from the C435 state 4.6 */
-    .win_layer = 2,                               /* the rear-view MIRROR (a 320 x 80 window at the top) over the full-screen scene -- only the
-                                                   * window's own models (1, every later stretch on top, hid the results screen's photo) */
+    .irq_prompt = 1, .vp_front0 = 1,             /* THE LAYERS: the viewport word's low 3 bits, lower in front. The game sends each stretch's word from the
+                                                  * C435's interrupt ("stretch done"): taken at once it belongs to the models after it, late it fell among them.
+                                                  * This puts right the course and car cards over the brick wall, the camera sign over its arrows, the photo box and
+                                                  * the mirror over the road, the photos on RACE RESULTS (until 2026-12-28: four separate fixes, one per screen) */
     .lmode2_ambient = 1, .zbias_scale = ro_zbias_scale, .rec_analog = 3,
     .pfade_fog_only = 1,                          /* the C404 polygon fade (the course preview fading in after a change: 01, 0D, 19 ...) only on fogged polygons -- on all, the whole course select blinked black for a frame (the user) */
     .npt = 4, .pt_straight = 1, .pt_rom = { { "ro1pt0h.7a", "ro1pt0l.7c" }, { "ro1pt1h.5a", "ro1pt1l.5c" }, { "ro1pt2h.4a", "ro1pt2l.4c" }, { "ro1pt3h.3a", "ro1pt3l.3c" } },

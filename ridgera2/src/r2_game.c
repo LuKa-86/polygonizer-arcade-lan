@@ -166,6 +166,7 @@ static void r2_achieve(void)
     const eng_ghost_pose p = { (int32_t)rr_read(0x100008D8, 4), -(int32_t)rr_read(0x100008DC, 4), -(int32_t)rr_read(0x100008E0, 4), (uint16_t)rr_read(0x100008D6, 2), 0 };
     const int32_t cam[3] = { p.x, p.y, p.z };
     eng_ghost_frame(&r2_car, ev & (RR_ACH_START | RR_ACH_RACING), ev & RR_ACH_FINISH, (int)rr_read(at.course, 1) & 3, laps, p, cam);
+    eng_crash_frame(ev & RR_ACH_RACING, (int16_t)rr_read(0x10009E9C, 2), p.y);
 }
 
 /* THE SELECT SCREENS (found 2026-12-22): 0x10000807 is 2 and the word 0x1000080C says which, 9 the courses, 4 the gearbox. The wheel's place picks:
@@ -175,6 +176,7 @@ static int r2_select_steps(void) { const uint32_t s = rr_read(0x1000080C, 2); re
 static bool r2_selecting(void) { return r2_select_steps() != 0; }
 
 static const rr_game_t r2 = {
+    .test_nav = { RR_STEER_LEFT, RR_STEER_RIGHT, RR_GAS, RR_BRAKE },
     .name = "ridgera2", .title = "Ridge Racer 2", .cfg_file = "r2_controls.cfg", .nv_file = "r2_eeprom.nv", .entry = L_CCD0,
     .prg = { "rrs2_prguu.6d", "rrs2_prgum.8d", "rrs2_prglm.2d", "rrs2_prgll.4d" },  /* ROM_LOAD32_BYTE offsets 0, 1, 2, 3 */
     .cg = { NULL, NULL, NULL, NULL, "rrs1cg0.1a", "rrs1cg1.2a", "rrs1cg2.3a", "rrs1cg3.5a" },   /* the upper 8 MB, as Ace Driver */

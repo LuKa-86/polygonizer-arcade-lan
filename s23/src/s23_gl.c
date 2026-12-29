@@ -279,7 +279,10 @@ static float *verts; static size_t vcap;
 static GLuint shader(GLenum kind, const char *src)
 {
     const GLuint s = p_glCreateShader(kind);
-    p_glShaderSource(s, 1, &src, NULL); p_glCompileShader(s);
+    static char salt[64]; const char *e = getenv("S23_SHADER_SALT");   /* TEST: any new value = a shader the driver's disk cache has never seen (a user's first run) */
+    if (e) snprintf(salt, sizeof salt, "\n#define SALT_%.40s 1\n", e);
+    const char *part[2] = { src, salt };
+    p_glShaderSource(s, 2, part, NULL); p_glCompileShader(s);
     GLint good = 0; p_glGetShaderiv(s, GL_COMPILE_STATUS, &good);
     if (!good) { char log[2048]; p_glGetShaderInfoLog(s, sizeof log, NULL, log); fprintf(stderr, "[GPU] shader: %s\n", log); return 0; }
     return s;
@@ -487,7 +490,16 @@ static int fill_vertices(const s23_built *b)
 int s23_depth_on(void); float s23_depth_keep(void);   /* src/s23_render.c: the exact-depth setting */
 static void bind_tex(int unit, GLuint t) { p_glActiveTexture(GL_TEXTURE0 + unit); glBindTexture(GL_TEXTURE_2D, t); }
 static int glfin_on = -1;   /* $S23_GLFINISH (debug): wait for the GPU after each stage, so a driver fault shows at the stage that caused it */
-#define GLFIN(what) do { if (glfin_on < 0) glfin_on = getenv("S23_GLFINISH") != NULL; if (glfin_on) { extern uint32_t rr_frame; fprintf(stderr, "[GLFIN] %u %s\n", rr_frame, what); fflush(stderr); glFinish(); } gl_time(what); } while (0)
+/* $S23_FRAMETIME (debug): the longest stretch of this frame's GL calls between two marks, and the mark that ended it (a driver stall's place) */
+double s23_gl_worst; const char *s23_gl_worst_at = "";
+static void gl_lap(const char *what)
+{
+    static int on = -1; static uint64_t last; if (on < 0) on = getenv("S23_FRAMETIME") != NULL; if (!on) return;
+    const uint64_t n = SDL_GetPerformanceCounter(); const double ms = (double)(n - last) * 1000.0 / (double)SDL_GetPerformanceFrequency();
+    if (!what) s23_gl_worst = 0; else if (ms > s23_gl_worst) { s23_gl_worst = ms; s23_gl_worst_at = what; }
+    last = n;
+}
+#define GLFIN(what) do { if (glfin_on < 0) glfin_on = getenv("S23_GLFINISH") != NULL; if (glfin_on) { extern uint32_t rr_frame; fprintf(stderr, "[GLFIN] %u %s\n", rr_frame, what); fflush(stderr); glFinish(); } gl_time(what); gl_lap(what); } while (0)
 /* $S23_GLTIME (debug): the GPU time of each stage (glFinish between them), averaged over 120 frames */
 static int gltime_on = -1;
 static void gl_time(const char *what)
@@ -675,7 +687,7 @@ unsigned s23_gl_draw(const s23_built *b)
 {
     if (!ok || !b) return t_out;
     { GLenum e; static int n; while ((e = glGetError()) != GL_NO_ERROR) if (n++ < 30) { extern uint32_t rr_frame; fprintf(stderr, "[GPU] GL error %04X before frame %u (npoly %d)\n", e, rr_frame, b->npoly); } }
-    GLint vp[4]; glGetIntegerv(GL_VIEWPORT, vp);
+    gl_lap(NULL); GLint vp[4]; glGetIntegerv(GL_VIEWPORT, vp); gl_lap("get viewport");
     const s23_fx *f = &b->fx;
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     bind_tex(0, t_pal); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 256, 128, GL_BGRA, GL_UNSIGNED_BYTE, b->fs.pens);
@@ -686,6 +698,7 @@ unsigned s23_gl_draw(const s23_built *b)
         bind_tex(0, t_half); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 640, 480, GL_LUMINANCE, GL_UNSIGNED_BYTE, b->thalf);
         bind_tex(0, t_band); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 480, 1, GL_LUMINANCE_ALPHA, GL_UNSIGNED_BYTE, b->band); bind_tex(0, t_wrap); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 480, 2, GL_RGBA, GL_UNSIGNED_BYTE, b->wrap);
     }
+    gl_lap("small uploads");
     glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE); glDisable(GL_SCISSOR_TEST); glDisable(GL_TEXTURE_2D); glDisable(GL_ALPHA_TEST);
     glViewport(0, 0, fbw, fbh);
     /* 1. the background */
@@ -710,7 +723,7 @@ unsigned s23_gl_draw(const s23_built *b)
         text_pass(b, 1);
     }
     /* 3. + 4. the polygons, one draw call each into the picture and into the priority target */
-    const int nv = fill_vertices(b);
+    gl_lap("text under"); const int nv = fill_vertices(b); gl_lap("fill vertices");
     spr_next = 0;
     { static long from = -2; if (from == -2) { const char *e = getenv("S23_GLLOG"); from = e ? atol(e) : -1; }   /* debug: per frame from <frame> */
       extern uint32_t rr_frame;
@@ -727,7 +740,7 @@ unsigned s23_gl_draw(const s23_built *b)
         p_glEnableVertexAttribArray(A_CLIP); p_glVertexAttribPointer(A_CLIP, 4, GL_FLOAT, GL_FALSE, st, (void *)(11 * sizeof(float)));
         p_glEnableVertexAttribArray(A_EXT); p_glVertexAttribPointer(A_EXT, 2, GL_FLOAT, GL_FALSE, st, (void *)(15 * sizeof(float)));
         p_glEnableVertexAttribArray(A_UVB); p_glVertexAttribPointer(A_UVB, 4, GL_FLOAT, GL_FALSE, st, (void *)(17 * sizeof(float)));
-        p_glUseProgram(prog_poly);
+        gl_lap("vertex upload"); p_glUseProgram(prog_poly);
         p_glUniform1i(up[0], 0); p_glUniform1i(up[1], 1); p_glUniform1i(up[2], 2); p_glUniform1i(up[3], 3);
         p_glUniform1i(up[4], scale); p_glUniform1i(up[5], fbh);
         p_glUniform1i(up[7], f->pr || f->pg || f->pb); p_glUniform1i(up[8], (f->fflags & 1) ? 0xFF - f->ffactor : 0xFF);
@@ -736,7 +749,7 @@ unsigned s23_gl_draw(const s23_built *b)
         bind_tex(0, t_rom); bind_tex(1, t_map); bind_tex(2, t_pal); bind_tex(3, t_sten);
         if (s23_game.photo_page && photo_gen_up != s23_photo_gen) {   /* the camera board's page, when the game changed it */
             photo_gen_up = s23_photo_gen; bind_tex(6, t_photo); glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, S23_PHOTO_W, 256, GL_BGRA, GL_UNSIGNED_BYTE, s23_photo_tex); }
-        bind_tex(6, t_photo); p_glUniform1i(up[19], 6); p_glUniform1i(up[20], s23_game.photo_page);
+        gl_lap("photo upload"); bind_tex(6, t_photo); p_glUniform1i(up[19], 6); p_glUniform1i(up[20], s23_game.photo_page);
         p_glUniform1i(up[24], seam); p_glUniform1i(up[27], s23_game.shade_full ? 255 : 63);   /* (s23_game.h shade_full) */
         p_glUniform1i(up[28], s23_game.uv_clamp); { const char *e2 = getenv("POLY_TEX2X"); p_glUniform1i(up[29], e2 && *e2 == '1'); }
         { static int ef = -2, ea = -2;

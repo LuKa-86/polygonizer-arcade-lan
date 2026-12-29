@@ -87,6 +87,7 @@ static const ss22_input_game input = {
     { "Enter, then press the new key (Esc cancels)", "", "Pad: stick swings the steps" },
     ss22_snd_inputs,
     IN_TEST, IN_SERVICE,
+    .test_nav = { "select_left", "select_right", "start", NULL },
 };
 
 static const ss22_press_name presses[] = { {"coin", IN_COIN}, {"start", IN_START}, {"service", IN_SERVICE}, {"test", IN_TEST}, {"left", IN_LEFT}, {"right", IN_RIGHT} };

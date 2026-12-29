@@ -102,6 +102,7 @@ if [ -f "$L" ]; then
     cp "$L" "$KIT/"; [ -n "$STRIP" ] && "$STRIP" "$KIT/Polygonizer$X" && fixstamp "$KIT/Polygonizer$X"
     rm -rf "$KIT/advanced"
     if [ -n "$X" ]; then "$KIT/Polygonizer.exe" --write-advanced "$(cygpath -w "$KIT/advanced")"; else "$KIT/Polygonizer" --write-advanced "$KIT/advanced"; fi
+    cp "$ROOT/packaging/arcade-lan-kit/romlist.txt" "$KIT/advanced/"      # the launcher knows ROM files by checksum from it (launcher/src/rom_finder.h)
     echo "  launcher + advanced/ ($(ls "$KIT/advanced" | wc -l) files)"
 else
     echo "  (no launcher build: launcher/build/Polygonizer$X)"

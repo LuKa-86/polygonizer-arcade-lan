@@ -12,7 +12,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "eng_savefile.h"
+#include "eng_savebg.h"
 #include "ss22_board.h"
 #include "lan139.h"
 #include "ss22_game.h"
@@ -545,13 +545,15 @@ bool ss22_eeprom_persist(const char *path)
     }
     memcpy(nv_saved, g_ss22.eeprom, SS22_EEPROM_SIZE);
     nv_on = true;
+    { void eng_ss_keep(void *, size_t); eng_ss_keep(&eng_sbg, sizeof eng_sbg); }   /* save states: the running write is this run's */
     return loaded;
 }
 
-void ss22_eeprom_save(void)
+void ss22_eeprom_save(bool wait)
 {
-    if (!nv_on || !memcmp(nv_saved, g_ss22.eeprom, SS22_EEPROM_SIZE)) return;
+    if (!nv_on) return;
     static bool warned;                              /* a folder that cannot be written: say so once (it is retried every 120 frames) */
-    if (eng_save_file(nv_path, g_ss22.eeprom, SS22_EEPROM_SIZE, false)) { memcpy(nv_saved, g_ss22.eeprom, SS22_EEPROM_SIZE); warned = false; }
-    else if (!warned) { fprintf(stderr, "[EEPROM] cannot write %s: options and records not saved\n", nv_path); warned = true; }
+    const int r = eng_save_bg(nv_path, g_ss22.eeprom, nv_saved, SS22_EEPROM_SIZE, wait);
+    if (r > 0) warned = false;
+    else if (r < 0 && !warned) { fprintf(stderr, "[EEPROM] cannot write %s: options and records not saved\n", nv_path); warned = true; }
 }

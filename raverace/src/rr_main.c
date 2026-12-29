@@ -420,9 +420,9 @@ void rr_tick(void)
           g_hw.adc[2] = 0x7F; g_hw.adc[3] = 0x7F; } }
     if (!windowed) { void rr_view_sync(void); rr_view_sync(); }   /* headless: the several-screens controls here (a window does it in src/rr_host.c) */
     if (windowed) {
-        if (frame % 120 == 0) rr_hw_eeprom_save();     /* the test menu's settings and the records, once the game has changed them */
+        if (frame % 120 == 0) rr_hw_eeprom_save(false);     /* the test menu's settings and the records, once the game has changed them */
         do {
-            if (!rr_host_frame()) { perf_report(); rr_hw_eeprom_save(); if (ach_on) rl_ach_shutdown(); rr_audio_close(); rr_host_close(); fprintf(stderr, "[RR] window closed at frame %u\n", frame); if (rr_ui_restart_requested()) link_host_relaunch(); exit(0); }
+            if (!rr_host_frame()) { perf_report(); rr_hw_eeprom_save(true); if (ach_on) rl_ach_shutdown(); rr_audio_close(); rr_host_close(); fprintf(stderr, "[RR] window closed at frame %u\n", frame); if (rr_ui_restart_requested()) link_host_relaunch(); exit(0); }
             /* the Online menu lives in this loop: the built-in host and the lobby (HELLO/WELCOME, ROSTER, READY,
              * START) must keep running while it is open, or "Host a LAN game" never gets its own HELLO.
              * In a race session too, as a keepalive (pings, and the built-in host keeps relaying for the
@@ -489,11 +489,13 @@ void rr_tick(void)
                      every = e && atoi(e) > 0 ? (unsigned)atoi(e) : 60; from = f ? (unsigned)atoi(f) : 0; init = 1; }
         if ((frame >= from && frame % every == 0) || frame == max_frames) dump_state();
     }
-    if (frame % 60 == 0)
+    static int beat = -1; if (beat < 0) beat = getenv("ENG_HEARTBEAT") != NULL;   /* the first 10 s only: an unbuffered log line costs its frame milliseconds */
+    const int beats = frame % 60 == 0 && (beat || frame <= 600);
+    if (beats)
         fprintf(stderr, "[RR] frame %u  traps %u  unmapped %u  romwrites %u  irqs %u/%u/%u/%u/%u/%u/%u  en %02X pc_sr %04X\n",
                 frame, rr_n_traps, g_rr.n_unmapped, g_rr.n_romwrite, rr_n_irq[1], rr_n_irq[2], rr_n_irq[3], rr_n_irq[4], rr_n_irq[5], rr_n_irq[6], rr_n_irq[7],
                 g_hw.irq_enabled, (unsigned)get_sr());
-    if (frame % 60 == 0) { char b[256]; rr_dsp_debug(b, sizeof b); fprintf(stderr, "     %s\n", b); }
+    if (beats) { char b[256]; rr_dsp_debug(b, sizeof b); fprintf(stderr, "     %s\n", b); }
     { extern const uint32_t *g_rr_last_pc; static int pcl = -1; if (pcl < 0) pcl = getenv("RR_PCLOG") != NULL;   /* RR_PCLOG=1 (tests): the instruction last started */
       if (pcl && frame % 60 == 0 && g_rr_last_pc) fprintf(stderr, "     pc %06X\n", *g_rr_last_pc); }
     if (frame >= max_frames) {
@@ -526,7 +528,7 @@ static void link_report(char *buf, int n)
  * safety net goes by the network alone (good = NULL) */
 static int  link_game_id_own(void) { return (int)(rr_read(g_rr_game->link_cab_addr, 2) & 7); }
 static void link_report_own(char *buf, int n) { snprintf(buf, (size_t)n, "game: cabinet %u", rr_read(g_rr_game->link_cab_addr, 2) + 1); }
-static void link_before_restart(void) { rr_hw_eeprom_save(); rr_audio_close(); rr_host_close(); }   /* the safety net's restart */
+static void link_before_restart(void) { rr_hw_eeprom_save(true); rr_audio_close(); rr_host_close(); }   /* the safety net's restart */
 static link_host_game link_game = { "RR", link_raise, link_deliver, link_report, link_good, link_game_id, rr_ui_set_hint, link_before_restart };
 
 /* our fork: a jump the lifted program has no instruction for. Into the game's copy of its program in work RAM (rr_game_t ram_code_*):
@@ -565,7 +567,7 @@ static void copy_into(const char *src, const char *dst)
 static void on_fatal(const char *why)
 {
     fflush(stderr);
-    rr_hw_eeprom_save();
+    rr_hw_eeprom_save(true);
     char stamp[32]; const time_t t = time(NULL); strftime(stamp, sizeof stamp, "%Y%m%d_%H%M%S", localtime(&t));
     char r[80], l[80], kept[200] = "";
     snprintf(r, sizeof r, "captures/crash_%s.rec", stamp); snprintf(l, sizeof l, "captures/crash_%s.log", stamp);
