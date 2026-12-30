@@ -88,6 +88,7 @@ static uint8_t dh_asca_in(int n, int test_on)
  * The pedals: a held key (or a pad button) pedals at a steady cadence; a pad's right trigger sets the cadence. The board reads the counts
  * since its last read (s23_game.rotary_diff) and the sub-CPU passes them on as the pedalling speed: 8 a frame reads 55 km/h 3.5 s after
  * the GO and 84 at 4.5 s (the arcade footage: 76 and 80); from about 12 the speed is the game's top. */
+#include "eng_cfg.h"
 static SDL_GameController *pad;
 static int pad_rt;                                 /* the right trigger (0..32767): the pedal crank's speed */
 static unsigned in_wheel = 0x200;                   /* the handlebar from the shared controls (dh_send_inputs): 0x001..0x3FF, centre 0x200 */
@@ -114,6 +115,16 @@ static int dh_pad_axis(SDL_GameControllerAxis ax)
 extern uint16_t s23_analog_in[8];
 extern uint16_t s23_rotary_in[2];
 extern float s23_rotary_rate[2];
+/* Esc menu > Triggers: how far the triggers must be pressed. 100 = as measured below; 200 = the full effect at half the travel; 50 = a full press does half */
+static int trig_pct[2] = { -1, -1 };                /* pedal (right), brake (left): read from downhill.cfg on first use */
+static const char *const trig_key[2] = { "pedal_trigger", "brake_trigger" };
+static int dh_trig_pct(int k)
+{
+    if (trig_pct[k] < 0) { int v = eng_cfg_int(trig_key[k], 100); trig_pct[k] = v < 50 ? 50 : v > 200 ? 200 : v; }
+    return trig_pct[k];
+}
+static int dh_trig(int k, int v) { v = (int)((long)v * dh_trig_pct(k) / 100); return v > 32767 ? 32767 : v; }
+static unsigned dh_brakes(int lt) { return lt > 22000 ? DH_IN_BRAKE_L | DH_IN_BRAKE_R : lt > 11000 ? DH_IN_BRAKE_L : lt > 3000 ? DH_IN_BRAKE_R : 0; }
 static void dh_controls_frame(void)
 {
     static int scripted = -1; if (scripted < 0) scripted = getenv("S23_ANALOG") != NULL;
@@ -163,11 +174,11 @@ static void dh_send_inputs(uint16_t pressed, unsigned wheel, unsigned p1, unsign
     in_wheel = wheel;                               /* the handlebar: the shared controls' wheel (keys, the stick with Stick steering / turn speed, a bound one) */
     static int scripted = -1;
     if (scripted < 0) scripted = getenv("S23_PRESS") != NULL || getenv("S23_REPLAY") != NULL;
-    pad_rt = dh_pad_axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT);
+    pad_rt = dh_trig(0, dh_pad_axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT));
     /* left trigger: the brakes are two switches, and the game ignores short taps, but the two bite differently -- after 100 frames from 99 km/h: right 85,
      * left 58, both 35 (measured 2026-12-29) -- so a light press is the right one, a deeper one the left, a full one both */
-    const int lt = pad ? dh_pad_axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT) : 0;
-    pressed |= lt > 22000 ? DH_IN_BRAKE_L | DH_IN_BRAKE_R : lt > 11000 ? DH_IN_BRAKE_L : lt > 3000 ? DH_IN_BRAKE_R : 0;
+    const int lt = pad ? dh_trig(1, dh_pad_axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT)) : 0;
+    pressed |= dh_brakes(lt);
     if (!scripted) s23_inputs = pressed;
 }
 static const ss22_input_game dh_input = {
@@ -445,7 +456,30 @@ static void dh_list_hook(void *lv)
 #include "eng_ui.h"
 extern const eng_ui_page ff_link_page;            /* the Network page (../finfurl/src/ff_link.c) */
 extern const s23_link_ops ff_link_ops;            /* the cabinet link: up to 4 cabinets on the C422 ring (../finfurl/src/ff_link.c) */
-static void dh_menu_pages(void) { eng_ui_add_page(&ff_link_page); }
+/* the Triggers page */
+static int trig_nrows(void) { return 2; }
+static void trig_text(int r, char *l, size_t ln, char *v, size_t vn)
+{
+    snprintf(l, ln, "%s", r ? "Brake trigger" : "Pedal trigger");
+    snprintf(v, vn, "%d%%%s", dh_trig_pct(r), dh_trig_pct(r) == 100 ? "  (normal)" : "");
+}
+static void trig_change(int r, int dir)
+{
+    int v = dh_trig_pct(r) + (dir < 0 ? -25 : 25);
+    if (v > 200) v = dir ? 200 : 50;                        /* Enter goes round, Left / Right stop at the ends */
+    if (v < 50) v = 50;
+    trig_pct[r] = v; eng_cfg_set_int(trig_key[r], v);
+}
+static void trig_notes(void (*line)(const char *fmt, ...))
+{
+    const int rt = dh_trig(0, dh_pad_axis(SDL_CONTROLLER_AXIS_TRIGGERRIGHT)), lt = dh_trig(1, dh_pad_axis(SDL_CONTROLLER_AXIS_TRIGGERLEFT));
+    const unsigned b = dh_brakes(lt);
+    line("Higher = a lighter press does more. Lower = more travel, finer control.");
+    line("Right trigger pedals. Left trigger brakes: light = right brake, half = left, full = both.");
+    line("Try them now:  pedal %d%%   brake %s", rt * 100 / 32767, b == (DH_IN_BRAKE_L | DH_IN_BRAKE_R) ? "both" : b == DH_IN_BRAKE_L ? "left" : b ? "right" : "off");
+}
+static const eng_ui_page trig_page = { .name = "Triggers", .drop_w = 520, .label_w = 160, .nrows = trig_nrows, .text = trig_text, .change = trig_change, .notes = trig_notes };
+static void dh_menu_pages(void) { eng_ui_add_page(&trig_page); eng_ui_add_page(&ff_link_page); }
 
 const s23_game_t s23_game = {
     .normal_signed = 1,                           /* the light on rounded surfaces (s23_game.h) */
