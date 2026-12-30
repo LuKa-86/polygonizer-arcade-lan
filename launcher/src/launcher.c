@@ -1326,13 +1326,19 @@ static bool unpacked(const game_t *g, bool *zips)
 }
 /* WHAT A GAME LACKS, for the screen that says so (SC_ROMS) */
 static struct { char z[64]; int st; } lack[8]; static int nlack, lack_game = -1, lack_mode, lack_btn; static char bad[64][48]; static int nbad; static char zips_env[8192];      /* st: 0 missing, 1 found, 2 only as .7z */
-static bool game_said;                            /* the game itself has found chips missing: now a companion that is not there counts */
+static bool game_said;                            /* the game itself has found chips missing: now a companion that is not there counts, if one of them belongs in it */
+static int bad_in(const char *z);
 static void lack_fn(const char *z, void *u)
 {
     char p[MAX_PATH]; const game_t *g = u; if (nlack >= 8) return; snprintf(p, sizeof p, "%sgames" PS "%s" PS "roms" PS "%s", base, g->folder, z); const need_t *w = need_of(z);
-    const bool here = file_exists(p), there = w && w->at[0]; if (need_plus && !here && !there && !game_said) return;
+    const bool here = file_exists(p), there = w && w->at[0]; if (need_plus && !here && !there && !(game_said && bad_in(z))) return;
     snprintf(lack[nlack].z, sizeof lack[0].z, "%s", z); lack[nlack++].st = here || there ? 1 : w && w->seven ? 2 : 0;
     if (there && strlen(zips_env) + strlen(w->at) + 2 < sizeof zips_env) { if (*zips_env) strcat(zips_env, "\n"); strcat(zips_env, w->at); }
+}
+static const char *lack_at(int i)                       /* where that zip is: the game's own roms folder, or the player's */
+{
+    static char p[1200]; snprintf(p, sizeof p, "%sgames" PS "%s" PS "roms" PS "%s", base, games[lack_game].folder, lack[i].z); const need_t *w = need_of(lack[i].z);
+    return !file_exists(p) && w ? w->at : u8(p);
 }
 static int lacking(const game_t *g) { if (!roms_seen) roms_scan(); nlack = 0; zips_env[0] = 0; needs(g, lack_fn, (void *)g); int n = 0; for (int i = 0; i < nlack; i++) n += lack[i].st != 1; return n; }
 static int roms_ready(int *of)                           /* how many games can play: unpacked before, or all their zips are there */
@@ -1368,7 +1374,9 @@ static bool roms_reported(int gi, int mi)               /* after it closed: did 
     while (fgets(l, sizeof l, f)) { l[strcspn(l, "\r\n")] = 0; if (*l && nbad < 64) snprintf(bad[nbad++], sizeof bad[0], "%s", l); }
     fclose(f); remove(p); if (!nbad) return false;
     if (last_reported != gi) finder_done = false; last_reported = gi;      /* (once: its zip may lack what another file here has) */
-    roms_seen = false; game_said = true; lacking(&games[gi]); game_said = false; lack_game = gi; lack_mode = mi; lack_btn = 0; logm("%s: %d ROM files missing, the first %s", games[gi].name, nbad, bad[0]); return true;
+    roms_seen = false; game_said = true; lacking(&games[gi]); game_said = false; lack_game = gi; lack_mode = mi; lack_btn = 0;
+    char all[1400] = ""; for (int i = 0; i < nbad && strlen(all) + 50 < sizeof all; i++) { if (i) strcat(all, ", "); strcat(all, bad[i]); }
+    logm("%s: %d ROM files missing: %s", games[gi].name, nbad, all); for (int i = 0; i < nlack; i++) logm("  %s: %s", lack[i].z, lack[i].st == 1 ? lack_at(i) : "not there"); return true;
 }
 /* THE FINDER (rom_finder.h): asked for by a new folder, "Look again", or a game that cannot start; what it put together is there when the folder is scanned again */
 static bool finder_wait, finder_again, finder_pc;       /* wait: a game waits for it (SC_ROMS); again: the folder changed meanwhile; pc: "Find them for me" */
@@ -1396,6 +1404,18 @@ static void finder_go(void)
 static void finder_pc_go(void) { if (SDL_AtomicGet(&RF.state) == 1 || !finder_list()) return; finder_pc = true; snprintf(rf_skip, sizeof rf_skip, "%s", u8(base)); { const size_t n = strlen(rf_skip); if (n) rf_skip[n - 1] = 0; }
     SDL_AtomicSet(&RF.files, 0); SDL_AtomicSet(&RF.stop, 0); SDL_AtomicSet(&RF.state, 1); SDL_Thread *t = SDL_CreateThread(rf_pc_work, "rom search", NULL); if (t) SDL_DetachThread(t); else { SDL_AtomicSet(&RF.state, 0); finder_pc = false; } }
 static const rf_job *finder_of(const game_t *g) { nfz = 0; needs(g, finder_need, NULL); const int s = nfz ? rf_find_set(fz[0]) : -1; for (int i = 0; s >= 0 && i < rf_nj; i++) if (rf_j[i].set == s) return &rf_j[i]; return NULL; }
+static bool finder_made(const game_t *g)               /* did it put one of this game's zips together? */
+{
+    nfz = 0; needs(g, finder_need, NULL);
+    for (int j = 0; j < rf_nj; j++) for (int i = 0; i < nfz; i++) if (rf_j[j].state == 2 && rf_find_set(fz[i]) == rf_j[j].set) return true;
+    return false;
+}
+static int bad_in(const char *z)                       /* how many of the files the game missed belong in this zip */
+{
+    if (!rf_nc && !finder_list()) return 0; const int s = rf_find_set(z); int n = 0;
+    for (int i = 0; s >= 0 && i < nbad; i++) for (int c = rf_set[s].first; c < rf_set[s].first + rf_set[s].n; c++) if (!strcmp(rf_c[c].name, bad[i])) { n++; break; }
+    return n;
+}
 static bool finder_busy(void) { return SDL_AtomicGet(&RF.state) == 1; }
 static void finder_text(char *b, size_t n) { snprintf(b, n, "%s: %d files so far", RF.now[0] ? RF.now : "Looking", SDL_AtomicGet(&RF.files)); }
 
@@ -1459,7 +1479,7 @@ static void finder_poll(void)
     if (finder_again) { finder_again = false; finder_go(); return; }
     finder_done = true; int made = 0; for (int i = 0; i < rf_nj; i++) { made += rf_j[i].state == 2; if (rf_j[i].state > 1) logm("%s: %s (%d of %d files missing)", rf_set[rf_j[i].set].name, rf_j[i].state == 2 ? "put together from what is in the ROMs folder" : "not complete", rf_j[i].miss, rf_set[rf_j[i].set].n); }
     logm("looked inside %d files", SDL_AtomicGet(&RF.files));
-    if (finder_wait) { finder_wait = false; if (screen == SC_ROMS) { start_mode(lack_game, lack_mode, false); return; } }
+    if (finder_wait) { finder_wait = false; if (screen == SC_ROMS) { if (!nbad || finder_made(&games[lack_game])) start_mode(lack_game, lack_mode, false); return; } }
     int of; const int have = roms_ready(&of); snprintf(b, sizeof b, "%d of the %d games are ready to play", have, of); if (!roms_page && (made || screen == SC_SETTINGS)) say(b);
 }
 static void lack_act(int key)                      /* the missing-ROMs screen: its three buttons */
@@ -2048,22 +2068,25 @@ static void draw(int W, int H, SDL_Window *win)
         for (int i = 0; i < nlack; i++) { gone += lack[i].st == 0; seven += lack[i].st == 2; }
         if (finder_busy()) { snprintf(b, sizeof b, "Looking for %s", g->name); text(cb, f_title, x, y, b, C_TEXT); finder_text(b, sizeof b); text(cb, f_mid, x, y + 80 * k, b, C_AMBER); wrap(cb, f_mid, x, y + 130 * k, w, "Reading what is inside the files in your ROMs folder. The game starts by itself if they are there. Esc goes back.", C_SEC); goto lack_drawn; }
         snprintf(b, sizeof b, "%s can't start yet", g->name); text(cb, f_title, x, y, b, C_TEXT); y += 66 * k;
-        snprintf(b, sizeof b, "%s", seven && !gone ? "One of the game's ROM files is in the wrong format:" : gone + seven == 1 ? "One of the game's ROM files is missing:" : gone + seven ? "Some of the game's ROM files are missing:" : "Its ROM files were found, but they are not complete:"); text(cb, f_mid, x, y, b, C_SEC); y += 50 * k;
+        snprintf(b, sizeof b, "%s", seven && !gone ? "One of the game's ROM files is in the wrong format:" : gone + seven == 1 ? "One of the game's ROM files is missing:" : gone + seven ? "Some of the game's ROM files are missing:" : "Its ROM files were found, but something inside is missing:"); text(cb, f_mid, x, y, b, C_SEC); y += 50 * k;
         for (int i = 0; i < nlack; i++, y += 62 * k) {
-            const struct nk_rect r = nk_rect(x, y, w, 54 * k); const bool ok = lack[i].st == 1; const struct nk_color c = ok ? nk_rgb(96, 208, 120) : nk_rgb(255, 120, 96); const float cx = r.x + 30 * k, cy = r.y + r.h / 2, q = 9 * k;
+            const struct nk_rect r = nk_rect(x, y, w, 54 * k); const int in_it = nbad && lack[i].st == 1 ? bad_in(lack[i].z) : 0; const bool ok = lack[i].st == 1 && !in_it; const struct nk_color c = ok ? nk_rgb(96, 208, 120) : nk_rgb(255, 120, 96); const float cx = r.x + 30 * k, cy = r.y + r.h / 2, q = 9 * k;
             nk_fill_rect(cb, r, 8 * k, C_PANEL);
             if (ok) { nk_stroke_line(cb, cx - q, cy, cx - q * 0.2f, cy + q * 0.8f, 3.5f * k, c); nk_stroke_line(cb, cx - q * 0.2f, cy + q * 0.8f, cx + q, cy - q * 0.8f, 3.5f * k, c); }
             else { nk_stroke_line(cb, cx - q, cy - q, cx + q, cy + q, 3.5f * k, c); nk_stroke_line(cb, cx - q, cy + q, cx + q, cy - q, 3.5f * k, c); }
             text(cb, f_mid, r.x + 62 * k, r.y + 11 * k, lack[i].z, C_TEXT);
-            const char *t = ok ? "Found" : lack[i].st == 2 ? "Found as a .7z file that could not be unpacked" : "MISSING"; text(cb, f_mid, r.x + r.w - tw(f_mid, t) - 24 * k, r.y + 11 * k, t, c);
+            char part[60]; snprintf(part, sizeof part, "Found, but %d file%s missing inside", in_it, in_it == 1 ? " is" : "s are");
+            const char *t = ok ? "Found" : in_it ? part : lack[i].st == 2 ? "Found as a .7z file that could not be unpacked" : "MISSING"; text(cb, f_mid, r.x + r.w - tw(f_mid, t) - 24 * k, r.y + 11 * k, t, c);
         }
         y += 10 * k; b[0] = 0;
         if (nbad && !gone && !seven) {
-            snprintf(b, sizeof b, "%d file%s inside %s missing or from a different version: ", nbad, nbad == 1 ? "" : "s", nbad == 1 ? "is" : "are");
+            snprintf(b, sizeof b, "Missing: ");
             for (int i = 0; i < nbad && i < 8; i++) snprintf(b + strlen(b), sizeof b - strlen(b), "%s%s", i ? ", " : "", bad[i]);
-            snprintf(b + strlen(b), sizeof b - strlen(b), "%s.", nbad > 8 ? " and more" : "");
-            y += wrap(cb, f_small, x, y, w, b, C_SEC) + 16 * k;
-            snprintf(b, sizeof b, "Your copy may be old, damaged or a different version. You need the set called %.*s from a recent MAME collection.", (int)strcspn(lack[0].z, "."), lack[0].z);
+            if (nbad > 8) snprintf(b + strlen(b), sizeof b - strlen(b), " and %d more", nbad - 8);
+            y += wrap(cb, f_small, x, y, w, b, C_SEC) + 8 * k;
+            int z = 0; for (int i = 0, m = 0; i < nlack; i++) if (bad_in(lack[i].z) > m) { m = bad_in(lack[i].z); z = i; }
+            snprintf(b, sizeof b, "Looked in: %s", lack_at(z)); y += wrap(cb, f_small, x, y, w, b, C_SEC) + 16 * k;
+            snprintf(b, sizeof b, "This copy of %s is damaged or not complete%s. Replace it with another copy of %s from a full (\"non-merged\") MAME collection, then choose Try again.", lack[z].z, *roms_dir && finder_done ? ", and the missing files are nowhere else in your ROMs folder" : "", lack[z].z);
         } else {
             const size_t rl = strlen(roms_dir); size_t cut = rl > 60 ? rl - 57 : 0; while (cut && cut < rl && ((unsigned char)roms_dir[cut] & 0xC0) == 0x80) cut++;
             bool shared = false; for (int i = 0; i < nlack; i++) shared |= lack[i].st == 0 && !strncmp(lack[i].z, "namco", 5);
@@ -2357,7 +2380,7 @@ int main(int argc, char **argv)
                 else if (now - gone_since >= 1200) {                     /* gone for 1.2 s (a restart by the game itself starts the new copy before the old one ends) */
                     forget_procs(); gone_since = 0;
                     logm("%s has closed", games[run_game].name);
-                    if (roms_reported(run_game, run_mode)) { seen_at = SDL_GetTicks64() + 2000; SDL_ShowWindow(win); take_focus(win); screen = SC_ROMS; continue; }
+                    if (roms_reported(run_game, run_mode)) { seen_at = SDL_GetTicks64() + 2000; SDL_ShowWindow(win); take_focus(win); screen = SC_ROMS; if (*roms_dir && !finder_done) { finder_wait = true; finder_go(); } continue; }
                     { char p[MAX_PATH]; snprintf(p, sizeof p, "%sgames" PS "%s" PS WAYS_ASKED, base, games[run_game].folder);
                       if (file_exists(p)) { remove(p); only_game = -1; show_ways(run_game); seen_at = SDL_GetTicks64() + 2000; SDL_ShowWindow(win); if (!S.windowed) screen_apply(win); take_focus(win); continue; } }
                     if (only_game >= 0 && run_game == only_game) { want_quit = true; break; }

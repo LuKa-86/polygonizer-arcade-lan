@@ -9,6 +9,7 @@
 #include <zlib.h>
 #include "romzip.h"
 #include "rom_where.h"
+#include "rom_crcs.h"
 
 static long file_size(const char *path)
 {
@@ -45,7 +46,7 @@ static uint64_t rd64(const uint8_t *p) { return (uint64_t)rd32(p) | (uint64_t)rd
  * as "no file of that name" once another chip's rejection had overwritten it), so "still missing X" says what is actually wrong with X. */
 #define WHY_MAX 256
 static char g_why[WHY_MAX][240];
-#define WHY(i, ...) do { if ((i) < WHY_MAX) snprintf(g_why[i], sizeof g_why[i], __VA_ARGS__); } while (0)
+#define WHY(i, ...) do { if ((i) >= 0 && (i) < WHY_MAX) snprintf(g_why[i], sizeof g_why[i], __VA_ARGS__); } while (0)
 
 static bool path_is(const char *name, size_t len, const char *want)      /* the zip entry `name` equals the (lower-case) path `want`, ignoring case */
 {
@@ -94,11 +95,13 @@ int eng_romzip_extract(const char *zip_path, const char *dest_dir, const eng_rom
     long zn;
     int ok = -1;
     int *got = calloc((size_t)NROMS, sizeof *got), *best = malloc((size_t)NROMS * sizeof *best);
-    if (!got || !best) { free(got); free(best); if (f) fclose(f); return -1; }
+    uint32_t *sum = malloc((size_t)NROMS * sizeof *sum);           /* each chip's checksum (rom_crcs.h), 0 = not known */
+    if (!got || !best || !sum) { free(got); free(best); free(sum); if (f) fclose(f); return -1; }
     for (int i = 0; i < NROMS; i++) {
         char p[1024];
         snprintf(p, sizeof p, "%s/%s", dest_dir, k_roms[i].name);
         best[i] = file_size(p) == (long)k_roms[i].size ? 99 : -1;     /* already there: nothing in this zip replaces it */
+        sum[i] = rom_crc_of(k_roms[i].name, k_roms[i].size); if (!sum[i]) sum[i] = rom_crc_of(k_roms[i].alt, k_roms[i].size);
     }
     const char *zbase = zip_path;
     for (const char *c = zip_path; *c; c++) if (*c == '/' || *c == '\\') zbase = c + 1;
@@ -143,11 +146,16 @@ int eng_romzip_extract(const char *zip_path, const char *dest_dir, const eng_rom
         if (nlen && (name[nlen - 1] == '/' || name[nlen - 1] == '\\')) continue;     /* a folder */
         int rank = -1;
         int idx = rom_index(name, nlen, ecrc, (uint32_t)usize, k_roms, NROMS, &rank);
-        if (idx < 0 || rank <= best[idx]) continue;                  /* not ours, or a better-placed copy is already taken */
-        if (usize != k_roms[idx].size) {
+        /* THE SAME CHIP UNDER ANOTHER NAME: these boards carry many chips twice (ar1cg0.8d = ar1cg0.12b), MAME lists both names, and some
+         * collections keep only one of the two. So a file also fills every place its checksum and size are right for, whatever it is called. */
+        bool twin = false; for (int i = 0; i < NROMS; i++) twin |= sum[i] && sum[i] == ecrc && usize == k_roms[i].size && best[i] < 3;
+        if (idx >= 0 && rank <= best[idx]) idx = -1;
+        if (idx < 0 && !twin) continue;                              /* not ours, or a better-placed copy is already taken */
+        if (idx >= 0 && usize != k_roms[idx].size) {
             WHY(idx, "\"%.*s\" in %s is %llu bytes, not the %u bytes this game uses (a different or damaged dump)", (int)nlen, name, zbase,
                 (unsigned long long)usize, k_roms[idx].size);
-            continue;
+            if (!twin) continue;
+            idx = -1;
         }
         if (gflags & 1) { WHY(idx, "\"%.*s\" in %s is encrypted (password-protected zip)", (int)nlen, name, zbase); continue; }
         if (lho + 30 > (uint64_t)zn || rd32(z + lho) != 0x04034b50) { WHY(idx, "\"%.*s\" in %s: the zip is damaged (bad local header)", (int)nlen, name, zbase); continue; }
@@ -180,23 +188,27 @@ int eng_romzip_extract(const char *zip_path, const char *dest_dir, const eng_rom
             continue;
         }
 #ifdef ENG_ROM_HAS_CRC
-        if (k_roms[idx].crc && ecrc != k_roms[idx].crc) {   /* a sound zip, but not the dump this game was made from */
+        if (idx >= 0 && k_roms[idx].crc && ecrc != k_roms[idx].crc) {   /* a sound zip, but not the dump this game was made from */
             WHY(idx, "\"%.*s\" in %s is not the expected dump (CRC32 %08X, MAME's is %08X): a different version or a bad dump", (int)nlen, name, zbase,
                 (unsigned)ecrc, (unsigned)k_roms[idx].crc);
             continue;
         }
 #endif
 
-        char path[1024];
-        snprintf(path, sizeof path, "%s/%s", dest_dir, k_roms[idx].name);
-        FILE *o = fopen(path, "wb");
-        if (!o || fwrite(out, 1, usize, o) != usize) {
-            if (o) fclose(o);
-            snprintf(err, errlen, "cannot write %s", path);
-            goto done;
+        for (int i = 0; i < NROMS; i++) {
+            const bool same = sum[i] && sum[i] == ecrc && usize == k_roms[i].size;      /* MAME's own dump of this chip: nothing is better */
+            if (i != idx && !(same && best[i] < 3)) continue;
+            char path[1024];
+            snprintf(path, sizeof path, "%s/%s", dest_dir, k_roms[i].name);
+            FILE *o = fopen(path, "wb");
+            if (!o || fwrite(out, 1, usize, o) != usize) {
+                if (o) fclose(o);
+                snprintf(err, errlen, "cannot write %s", path);
+                goto done;
+            }
+            fclose(o);
+            got[i] = 1; best[i] = same ? 3 : rank;
         }
-        fclose(o);
-        got[idx] = 1; best[idx] = rank;
     }
 
     ok = 0;
@@ -204,6 +216,7 @@ int eng_romzip_extract(const char *zip_path, const char *dest_dir, const eng_rom
 done:
     free(got);
     free(best);
+    free(sum);
     free(out);
     free(z);
     fclose(f);

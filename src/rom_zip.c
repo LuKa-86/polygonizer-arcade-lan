@@ -20,6 +20,7 @@
 #include <zlib.h>
 #include "rom_zip.h"
 #include "../engine/rom_where.h"
+#include "../engine/rom_crcs.h"
 
 /* opt = 1: extracted when the zip has it, never required (the master DSP's
  * BIOS -- without it the game falls back to its own scene expansion).
@@ -85,6 +86,8 @@ bool rom_zip_extract(const char *zip_path, const char *dest_dir, char *err, size
     long zn;
     bool ok = false;
     int got[NROMS] = {0};
+    uint32_t sum[NROMS];                 /* each chip's checksum: found by it when a set has the chip under another name (engine/romzip.c) */
+    for (int i = 0; i < NROMS; i++) { sum[i] = rom_crc_of(k_roms[i].name, k_roms[i].size); if (!sum[i]) sum[i] = rom_crc_of(k_roms[i].alt, k_roms[i].size); }
     if (!f) { snprintf(err, errlen, "cannot open %s", zip_path); return false; }
     fseek(f, 0, SEEK_END); zn = ftell(f); fseek(f, 0, SEEK_SET);
     if (zn < 22 || !(z = malloc((size_t)zn)) || fread(z, 1, (size_t)zn, f) != (size_t)zn) {
@@ -111,7 +114,10 @@ bool rom_zip_extract(const char *zip_path, const char *dest_dir, char *err, size
         const char *name = (const char *)(z + p + 46);
         int idx = memchr(name, '/', nlen) ? -1 : rom_index(name, nlen);
         p += 46 + nlen + xlen + clen;
-        if (idx < 0 || usize != k_roms[idx].size) continue;
+        const uint32_t ecrc = rd32(z + hdr + 16); bool twin = false;
+        for (int i = 0; i < NROMS; i++) twin |= sum[i] && sum[i] == ecrc && usize == k_roms[i].size && !got[i];
+        if (idx >= 0 && usize != k_roms[idx].size) idx = -1;
+        if (idx < 0 && !twin) continue;
         if ((long)lho + 30 > zn || rd32(z + lho) != 0x04034b50) continue;
         uint32_t data = lho + 30 + rd16(z + lho + 26) + rd16(z + lho + 28);
         if ((long)data + csize > zn) continue;
@@ -134,16 +140,19 @@ bool rom_zip_extract(const char *zip_path, const char *dest_dir, char *err, size
         }
         if (crc32(0L, out, usize) != rd32(z + hdr + 16)) continue;
 
-        char path[1024];
-        snprintf(path, sizeof path, "%s/%s", dest_dir, k_roms[idx].name);
-        FILE *o = fopen(path, "wb");
-        if (!o || fwrite(out, 1, usize, o) != usize) {
-            if (o) fclose(o);
-            snprintf(err, errlen, "cannot write %s", path);
-            goto done;
+        for (int i = 0; i < NROMS; i++) {                    /* its own place, and every one it is the same chip for */
+            if (i != idx && !(usize == k_roms[i].size && sum[i] && sum[i] == ecrc && !got[i])) continue;
+            char path[1024];
+            snprintf(path, sizeof path, "%s/%s", dest_dir, k_roms[i].name);
+            FILE *o = fopen(path, "wb");
+            if (!o || fwrite(out, 1, usize, o) != usize) {
+                if (o) fclose(o);
+                snprintf(err, errlen, "cannot write %s", path);
+                goto done;
+            }
+            fclose(o);
+            got[i] = 1;
         }
-        fclose(o);
-        got[idx] = 1;
     }
 
     for (int i = 0; i < NROMS; i++)
