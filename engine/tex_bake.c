@@ -486,8 +486,11 @@ static void page_dirty(int p, int x, int y, int w, int h)
  * steps as it rushes past and the slope looks as if it jumps up and down (engine/eng_display.c reads it). */
 int g_eng_tex_smooth_default;
 
+double g_perf_page;           /* ms in new texture pages / uploads (ENG_FTIME: a slow draw says where it went) */
+static double perf_ms(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1e3 + t.tv_nsec * 1e-6; }
 static void atlas_page_init(int i)
 {
+    const double t0 = perf_ms();
     atlas_size_pick();
     glGenTextures(1, &apages[i].tex);
     glBindTexture(GL_TEXTURE_2D, apages[i].tex);
@@ -519,6 +522,7 @@ static void atlas_page_init(int i)
         }
     }
     apages[i].cx = atlas_mips() ? TEX_MIPM : 1;             /* slot (0,0) is taken */
+    g_perf_page += perf_ms() - t0;
 }
 
 GLuint tex_bake_white_tex(void) { return ap_n ? apages[0].tex : 0; }
@@ -605,6 +609,9 @@ static int atlas_reset_pick(void)
     return best;
 }
 
+/* returns 1 = never-used space on a page that was there already: no buffered quad can use it and no page was bound or emptied on the way,
+ * so the bake need not draw them first (that was a draw and an upload per new texture: 1,500 of them = an 80 ms frame as a race began in
+ * Alpine Surfer). 0 = a freed rect, or a page made or emptied for it: draw first. */
 static int atlas_alloc(int w, int h, int *out_page, int *out_x, int *out_y)
 {
     for (int tries = 0; tries < atlas_maxp + 1; tries++) {
@@ -617,14 +624,14 @@ static int atlas_alloc(int w, int h, int *out_page, int *out_x, int *out_y)
                     p->fr[k] = p->fr[--p->nfr];
                     if (r.w - w >= 16 && p->nfr < 512) { p->fr[p->nfr++] = (arect){ (uint16_t)(x + w), (uint16_t)y, (uint16_t)(r.w - w), (uint16_t)h }; }
                     if (r.h - h >= 16 && p->nfr < 512) { p->fr[p->nfr++] = (arect){ (uint16_t)x, (uint16_t)(y + h), (uint16_t)r.w, (uint16_t)(r.h - h) }; }
-                    *out_page = i; *out_x = x; *out_y = y; return 1;
+                    *out_page = i; *out_x = x; *out_y = y; return 0;
                 }
             /* shelf */
             if (p->cx + w > ATLAS_DIM) { p->cy += p->row_h; p->cx = 0; p->row_h = 0; }
             if (p->cy + h <= ATLAS_DIM) {
                 int x = p->cx, y = p->cy;
                 p->cx += w; if (h > p->row_h) p->row_h = h;
-                *out_page = i; *out_x = x; *out_y = y; return 1;
+                *out_page = i; *out_x = x; *out_y = y; return tries == 0;
             }
         }
         if (ap_n < atlas_maxp) { atlas_page_init(ap_n++); continue; }
@@ -1284,10 +1291,11 @@ static GLuint bake_impl(int min_u, int min_v, int range_u, int range_v,
     const uint8_t *tmap = g_texture_tilemap, *tdata = g_texture_data;
     uint8_t *bake_dst = tex_pixel_buf; long bake_stride = (long)bw * 4;
     if (atlas_on()) {
-        /* allocate the slot and bake STRAIGHT into the page's shadow; the GL
+        /* (the sharp filters keep the old order: Intel's driver loses small shader draws when the runs change -- Alpine Racer's skiers, already so before) */
+    /* allocate the slot and bake STRAIGHT into the page's shadow; the GL
          * texture is refreshed in dirty rects when a drawn quad needs the page */
-        atlas_alloc(aw, ah, &slot_page, &slot_x, &slot_y);   /* never fails: a full atlas resets a page */
-        if (atlas_flush_hook) atlas_flush_hook(apages[slot_page].tex);   /* buffered quads may reference pixels on this page: draw them before the bytes change */
+        const int fresh = atlas_alloc(aw, ah, &slot_page, &slot_x, &slot_y);   /* never fails: a full atlas resets a page */
+        if ((!fresh || (g_sharp_shader && (g_eng_tex_filter == 2 || g_eng_tex_filter == 4))) && atlas_flush_hook) atlas_flush_hook(apages[slot_page].tex);   /* buffered quads may reference pixels on this page: draw them before the bytes change */
         apage *ap = &apages[slot_page];
         if (ap->shadow) {
             bake_dst = ap->shadow + ((size_t)(slot_y + moff) * ATLAS_DIM + slot_x + moff) * 4;
@@ -1295,7 +1303,10 @@ static GLuint bake_impl(int min_u, int min_v, int range_u, int range_v,
             page_dirty(slot_page, slot_x, slot_y, aw, ah);
         }
     }
-    for (int py = 0; py < bh; py++) {
+    /* averaged below (filtered + decimated)? then this loop's texels would only be written over; a coarse placeholder, on screen for a few
+     * frames, takes this loop's one sample a texel and not the average's nine */
+    const int box = (atlas_mips() || g_bake_filtered) && (step_u > 1 || step_v > 1) && !force_cap;
+    for (int py = box ? bh : 0; py < bh; py++) {
         int tv = g_tex_pow2sample ? min_v + py * range_v / sh
                                   : min_v + py * step_v;
         if (atlas_clamp_v && py == sh) tv = min_v + (sh - 1) * step_v;   /* same CLAMP emulation on the guard row */
@@ -1341,7 +1352,7 @@ static GLuint bake_impl(int min_u, int min_v, int range_u, int range_v,
             dst += 4;
         }
     }
-    if ((atlas_mips() || g_bake_filtered) && (step_u > 1 || step_v > 1)) {
+    if (box) {
         /* FILTERED (bilinear, trilinear) + decimated (a quad whose uv range is over the cap): every baked texel is the MEAN of the step_u x step_v block of
          * source texels it stands for -- alpha-weighted, like the mips -- instead of the one at the block's corner. The texel-centre
          * mapping (u-min+0.5)/step puts a baked texel's centre on the middle of that block, so this is also where it belongs. */

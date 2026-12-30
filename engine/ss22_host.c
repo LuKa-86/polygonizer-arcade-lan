@@ -215,7 +215,9 @@ static void present(void)
     clock_gettime(CLOCK_MONOTONIC, &d1);
     { static int on = -1; if (on < 0) on = getenv("ENG_FTIME") != NULL;
       double ms = (d1.tv_sec - d0.tv_sec) * 1e3 + (d1.tv_nsec - d0.tv_nsec) * 1e-6;
-      if (on && ms > 40.0) fprintf(stderr, "[FTIME-DRAW] ss22_draw %.1f ms\n", ms); }   /* the engine's draw (quads, sprites, text, post) vs the swap below */
+      extern double g_perf_page, g_perf_bake, g_perf_gl, g_bake_texels; extern int tex_placeholders, tex_refined; static double pg, bk, gl, tx; static int ph, rf;
+      if (on && ms > 12.0) fprintf(stderr, "[FTIME-DRAW] ss22_draw %.1f ms: textures %.1f (new pages %.1f, %.0f texels, %d coarse, %d refined), gl %.1f\n", ms, (g_perf_bake - bk) * 1e3, g_perf_page - pg, g_bake_texels - tx, tex_placeholders - ph, tex_refined - rf, (g_perf_gl - gl) * 1e3);
+      pg = g_perf_page; bk = g_perf_bake; gl = g_perf_gl; tx = g_bake_texels; ph = tex_placeholders; rf = tex_refined; }   /* the engine's draw (quads, sprites, text, post) vs the swap below */
     { static long ev = -1, k; static const char *to;    /* tests: ENG_WIDESHOT=<n>:<file%05ld.ppm>, what the engine drew (widescreen too), every n-th shown frame */
       if (ev < 0) { const char *e = getenv("ENG_WIDESHOT"); to = e && strchr(e, ':') ? strchr(e, ':') + 1 : NULL; ev = to ? atol(e) : 0; }
       if (ev > 0 && ++k % ev == 0) { char p[256]; snprintf(p, sizeof p, to, k); eng_gl_write_ppm(p, vw, vh); } }

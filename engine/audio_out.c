@@ -153,6 +153,9 @@ void eng_audio_push(const int16_t *in4, int n)
     double adj = 1.0 + err * 0.005 * ((err > 1.0 || err < -1.0) ? 4 : 1);
     if (adj > 1.0 + lim) adj = 1.0 + lim;
     if (adj < 1.0 - lim) adj = 1.0 - lim;
+    /* BELOW the target: up to +2.5%. A late frame is never made up, so each one takes 16.7 ms out of the cushion for good, and +0.5% at most put it
+     * back over ten seconds: a few late frames together (Alpine Surfer's slope) ran the card dry although none was longer than the cushion. */
+    if (err > 0) { adj = 1.0 + err * 0.05; if (adj > 1.025) adj = 1.025; }
     const double step = 85333.333 / OUT_HZ / adj;       /* input samples per output sample */
     while (rs_pos < n) {
         const int i = (int)rs_pos; const double f = rs_pos - i;
