@@ -1,12 +1,12 @@
 {
   "format": 1,
-  "game": "timecris",
+  "game": "polygonizer-arcade-lan--timecris",
   "source": "events",
   "versions": ">=0.19.0",
   "achievements": [
-    {"id": 1, "title": "One Man Army", "description": "Start a mission", "points": 5, "type": "progression", "event": "game_start"},
-    {"id": 2, "title": "Ducking and Diving", "description": "Clear a section", "points": 5, "type": "progression", "event": "section_clear"},
-    {"id": 3, "title": "Out of the Submarine", "description": "Clear Area 1", "points": 25, "type": "progression", "event": "area_1"},
-    {"id": 4, "title": "Closing In", "description": "Clear Area 2", "points": 40, "type": "progression", "event": "area_2"}
+    {"id": 1, "title": "One Man Army", "description": "Start a mission", "points": 5, "type": "progression", "icon": "flag", "event": "game_start"},
+    {"id": 2, "title": "Ducking and Diving", "description": "Clear a section", "points": 5, "type": "progression", "icon": "steps", "event": "section_clear"},
+    {"id": 3, "title": "Out of the Submarine", "description": "Clear Area 1", "points": 25, "type": "progression", "icon": "steps", "event": "area_1"},
+    {"id": 4, "title": "Closing In", "description": "Clear Area 2", "points": 50, "type": "win", "icon": "trophy", "event": "area_2"}
   ]
 }

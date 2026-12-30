@@ -1,12 +1,12 @@
 {
   "format": 1,
-  "game": "gunwars",
+  "game": "polygonizer-arcade-lan--gunwars",
   "source": "events",
   "versions": ">=0.19.0",
   "achievements": [
-    {"id": 1, "title": "Suit Up", "description": "Start a match", "points": 5, "type": "progression", "event": "game_start"},
-    {"id": 2, "title": "Battle Tested", "description": "Finish a match", "points": 10, "type": "progression", "event": "finish"},
-    {"id": 3, "title": "Diamond Hands", "description": "Have 50 diamonds with your team", "points": 20, "event": "diamonds_50"},
-    {"id": 4, "title": "Mission Complete", "description": "Win a match", "points": 50, "type": "progression", "event": "win"}
+    {"id": 1, "title": "Suit Up", "description": "Start a match", "points": 5, "type": "progression", "icon": "flag", "event": "game_start"},
+    {"id": 2, "title": "Battle Tested", "description": "Finish a match", "points": 10, "type": "progression", "icon": "done", "event": "finish"},
+    {"id": 3, "title": "Diamond Hands", "description": "Have 50 diamonds with your team", "points": 25, "icon": "gem", "event": "diamonds_50"},
+    {"id": 4, "title": "Mission Complete", "description": "Win a match", "points": 50, "type": "win", "icon": "trophy", "event": "win"}
   ]
 }

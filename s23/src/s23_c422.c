@@ -183,17 +183,22 @@ static void lights_read(void)
     }
     fclose(f);
 }
-/* SESSION RECORDINGS (as the other games' link.cfg record=): record= in tc2_link.cfg -- on keeps tc2_last.rec, off (the default) none */
+/* SESSION RECORDINGS (as the other games' link.cfg record=): the launcher's switch writes record= to each game's own settings file
+ * (<tag>.cfg; Time Crisis 2: tc2_link.cfg) -- on keeps <tag>_last.rec, off (the default) none */
 int s23_c422_record(void)
 {
-    FILE *f = fopen(getenv("S23_CABINET_DIR") ? "../tc2_link.cfg" : "tc2_link.cfg", "r");
-    if (!f) return 0;
-    char line[256]; int on = 0;
-    while (fgets(line, sizeof line, f)) {
-        char k[64], v[64];
-        if (line[0] != '#' && sscanf(line, " %63[^= ] = %63s", k, v) == 2 && !strcmp(k, "record")) on = !strcmp(v, "on");
+    char own[80]; snprintf(own, sizeof own, "../%s.cfg", s23_game.tag);
+    const char *const files[2] = { "../tc2_link.cfg", own }; const int skip = getenv("S23_CABINET_DIR") ? 0 : 3; int on = 0;
+    for (int i = 0; i < 2; i++) {
+        FILE *f = fopen(files[i] + skip, "r");
+        if (!f) continue;
+        char line[256];
+        while (fgets(line, sizeof line, f)) {
+            char k[64], v[64];
+            if (line[0] != '#' && sscanf(line, " %63[^= ] = %63s", k, v) == 2 && !strcmp(k, "record")) on = !strcmp(v, "on");
+        }
+        fclose(f);
     }
-    fclose(f);
     return on;
 }
 /* where (0 = not shown) and the two lights: [0] this cabinet (blue, flickers as it sends), [1] the other one -- 1 green (messages arriving,

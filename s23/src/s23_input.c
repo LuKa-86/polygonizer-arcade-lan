@@ -122,6 +122,7 @@ static uint16_t mx_axis(unsigned a, int pct)
 }
 static void mx_send_inputs(uint16_t pressed, unsigned wheel, unsigned gas, unsigned brake)
 {
+    { extern int s23_rec_analog_replay; if (s23_rec_analog_replay) return; }   /* a replay rides from the recording (s23_main.c session_rec) */
     s23_inputs = pressed;
     static int lean = -1, steer;
     if (lean < 0) {

@@ -1,13 +1,13 @@
 {
   "format": 1,
-  "game": "raceon",
+  "game": "polygonizer-arcade-lan--raceon",
   "source": "events",
   "versions": ">=0.19.0",
   "achievements": [
-    {"id": 1, "title": "Go! Go! Go!", "description": "Start a race", "points": 5, "type": "progression", "event": "race_start"},
-    {"id": 2, "title": "Once Around", "description": "Complete a lap", "points": 10, "type": "progression", "event": "lap"},
-    {"id": 3, "title": "Race On!", "description": "Finish a race", "points": 25, "type": "progression", "event": "finish"},
-    {"id": 4, "title": "On the Podium", "description": "Finish in the first three", "points": 25, "event": "top3"},
-    {"id": 5, "title": "Face of a Winner", "description": "Win a race", "points": 50, "type": "progression", "event": "win"}
+    {"id": 1, "title": "Go! Go! Go!", "description": "Start a race", "points": 5, "type": "progression", "icon": "flag", "event": "race_start"},
+    {"id": 2, "title": "Once Around", "description": "Complete a lap", "points": 10, "type": "progression", "icon": "steps", "event": "lap"},
+    {"id": 3, "title": "Race On!", "description": "Finish a race", "points": 25, "type": "progression", "icon": "done", "event": "finish"},
+    {"id": 4, "title": "On the Podium", "description": "Finish in the first three", "points": 25, "icon": "medal", "event": "top3"},
+    {"id": 5, "title": "Face of a Winner", "description": "Win a race", "points": 50, "type": "win", "icon": "trophy", "event": "win"}
   ]
 }

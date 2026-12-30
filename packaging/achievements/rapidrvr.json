@@ -1,12 +1,12 @@
 {
   "format": 1,
-  "game": "rapidrvr",
+  "game": "polygonizer-arcade-lan--rapidrvr",
   "source": "events",
   "versions": ">=0.19.0",
   "achievements": [
-    {"id": 1, "title": "Cast Off", "description": "Start a run down the river", "points": 5, "type": "progression", "event": "game_start"},
-    {"id": 2, "title": "Through the Gate", "description": "Reach the second part of the river", "points": 10, "type": "progression", "event": "gate_1"},
-    {"id": 3, "title": "White Water", "description": "Pass three gates in one run", "points": 25, "type": "progression", "event": "gate_3"},
-    {"id": 4, "title": "Rapid River Runner", "description": "Reach the goal", "points": 50, "type": "progression", "event": "goal"}
+    {"id": 1, "title": "Cast Off", "description": "Start a run down the river", "points": 5, "type": "progression", "icon": "flag", "event": "game_start"},
+    {"id": 2, "title": "Through the Gate", "description": "Reach the second part of the river", "points": 10, "type": "progression", "icon": "steps", "event": "gate_1"},
+    {"id": 3, "title": "White Water", "description": "Pass three gates in one run", "points": 25, "type": "progression", "icon": "steps", "event": "gate_3"},
+    {"id": 4, "title": "Rapid River Runner", "description": "Reach the goal", "points": 50, "type": "win", "icon": "trophy", "event": "goal"}
   ]
 }

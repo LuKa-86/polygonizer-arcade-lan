@@ -137,6 +137,7 @@ static void save_and_close(void)                    /* the link's safety net res
 extern int g_eng_disp_native_default, g_eng_tex_filter_known;   /* engine/eng_display.c, engine/tex_bake.c */
 #ifdef S21_WITH_HOST
 #include "s21_ach.h"
+#include "../../../aircomb/src/host/s21_rec.h"   /* a session recorded and replayed: Air Combat's own */
 #endif
 int main(int argc, char **argv)
 {
@@ -162,6 +163,7 @@ int main(int argc, char **argv)
         fprintf(stderr, "usage: %s <romdir> [--window [N]] [--fullscreen] [--frames N] [--shots DIR EVERY] [--only master|slave] [--env-m F] [--env-s F]\n", argv[0]);
         return 2;
     }
+    const char *rep_path = NULL, *rec_path = NULL;
     const char *romdir = argv[1], *env_m = NULL, *env_s = NULL, *shots = NULL, *glshots = NULL, *glgate_dir = NULL;
     int glshot_every = 0, glshot_w = 496, glshot_h = 480, glgate = 0, gldraw = 0;
     int coin_f = -1, start_f = -1, play_f = -1;
@@ -187,6 +189,8 @@ int main(int argc, char **argv)
         else if (!strcmp(argv[i], "--slices") && i + 1 < argc) setenv("S21_SLICES", argv[++i], 1);
         else if (!strcmp(argv[i], "--stats") && i + 1 < argc) stats = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--coin") && i + 1 < argc) coin_f = atoi(argv[++i]);
+        else if (!strcmp(argv[i], "--replay") && i + 1 < argc) rep_path = argv[++i];
+        else if (!strcmp(argv[i], "--record") && i + 1 < argc) rec_path = argv[++i];
         else if (!strcmp(argv[i], "--start") && i + 1 < argc) start_f = atoi(argv[++i]);
         else if (!strcmp(argv[i], "--play") && i + 1 < argc) play_f = atoi(argv[++i]);
 #ifdef S21_WITH_HOST
@@ -211,11 +215,17 @@ int main(int argc, char **argv)
     int vmode = S21_OUT_SW;                         /* headless: the software picture, the oracle (--shots) */
     { const char *e = getenv("CS_NVRAM");             /* tests: a headless run from a given NVRAM file (read only) */
       if (!window && e && s21_nvram_load(e)) fprintf(stderr, "[cs21] NVRAM from %s (not saved)\n", e); }
-    bool nv_loaded = false;
+    bool nv_loaded = false; int rep_last = -1;
     if (window) { nv_loaded = s21_nvram_load(nvname); if (nv_loaded) fprintf(stderr, "[cs21] NVRAM from %s\n", nvname); }
+    if (rep_path && (window || (rep_last = s21_rep_open(rep_path)) < 0)) { fprintf(stderr, "[cs21] --replay: a recording, without a window\n"); return 2; }
+    if (rep_path) { nv_loaded = true; fprintf(stderr, "[cs21] replaying %s (%d frames)\n", rep_path, rep_last); }
     if (!s21_lanlink_open(!nv_loaded, save_and_close)) {
         if (window) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Cyber Sled", "The link could not start.\n\nUsually another copy of the game is still running as the same cabinet: close it, or restart the PC, and try again.\n\nDetails are in the log file beside the program.", NULL);
         return 2;
+    }
+    if ((window && !link_host_on() && link_host_record_sessions()) || rec_path) {  /* a played session is recorded, the one before kept; F9 copies it as a capture */
+        if (!rec_path) { remove("cybsled_session.prev.rec"); rename("cybsled_session.rec", "cybsled_session.prev.rec"); }
+        if (s21_rec_start(rec_path ? rec_path : "cybsled_session.rec")) { extern bool (*g_ss22_capture_rec)(const char *); g_ss22_capture_rec = s21_rec_copy; }
     }
     if (window) {
         if (!ss22_host_open(&game, scale, fs)) return 1;
@@ -304,8 +314,11 @@ int main(int argc, char **argv)
             }
             s21_io_set_inputs(&in);
         }
-        if (window) { int rw, rh; eng_disp_render_size(&rw, &rh); s21_view_for(rw, rh); }   /* Hor+: the DSPs' view for the picture */
-        else if (glshots || gldraw) s21_view_for(glshot_w, glshot_h);
+        int vw = 496, vh = 480;
+        if (window) { eng_disp_render_size(&vw, &vh); s21_view_for(vw, vh); }   /* Hor+: the DSPs' view for the picture */
+        else if (glshots || gldraw) { vw = glshot_w; vh = glshot_h; s21_view_for(vw, vh); }
+        if (rep_last >= 0 && f <= rep_last) { s21_rep_apply(f, &vw, &vh); s21_view_for(vw, vh); }
+        s21_rec_frame(f, vw, vh);
 #endif
         s21_run_frame();
 #ifdef S21_WITH_HOST

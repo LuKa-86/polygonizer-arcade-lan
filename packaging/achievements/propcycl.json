@@ -1,14 +1,14 @@
 {
   "format": 1,
-  "game": "propcycl",
+  "game": "polygonizer-arcade-lan--propcycl",
   "source": "events",
   "versions": ">=0.19.0",
   "achievements": [
-    {"id": 1, "title": "First Flight", "description": "Take off", "points": 5, "type": "progression", "event": "game_start"},
-    {"id": 2, "title": "Cliff Rock Cleared", "description": "Clear Cliff Rock in Advanced", "points": 10, "event": "clear_cliff_rock"},
-    {"id": 3, "title": "Wind Woods Cleared", "description": "Clear Wind Woods in Advanced", "points": 10, "event": "clear_wind_woods"},
-    {"id": 4, "title": "Industarn Cleared", "description": "Clear Industarn in Advanced", "points": 10, "event": "clear_industarn"},
-    {"id": 5, "title": "Solitar Saved", "description": "Clear the final stage", "points": 50, "type": "progression", "event": "clear_final"},
-    {"id": 6, "title": "Every Last Balloon", "description": "Get a perfect score on a stage", "points": 50, "event": "perfect"}
+    {"id": 1, "title": "First Flight", "description": "Take off", "points": 5, "type": "progression", "icon": "flag", "event": "game_start"},
+    {"id": 2, "title": "Cliff Rock Cleared", "description": "Clear Cliff Rock in Advanced", "points": 10, "icon": "star", "event": "clear_cliff_rock"},
+    {"id": 3, "title": "Wind Woods Cleared", "description": "Clear Wind Woods in Advanced", "points": 10, "icon": "star", "event": "clear_wind_woods"},
+    {"id": 4, "title": "Industarn Cleared", "description": "Clear Industarn in Advanced", "points": 10, "icon": "star", "event": "clear_industarn"},
+    {"id": 5, "title": "Solitar Saved", "description": "Clear the final stage", "points": 50, "type": "win", "icon": "trophy", "event": "clear_final"},
+    {"id": 6, "title": "Every Last Balloon", "description": "Get a perfect score on a stage", "points": 50, "icon": "crown", "event": "perfect"}
   ]
 }

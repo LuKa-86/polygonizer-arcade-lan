@@ -236,11 +236,18 @@ static void session_rec(uint32_t frame)
         const char *r = getenv("S23_REPLAY");
         if (r) { rep = fopen(r, "r"); fprintf(stderr, rep ? "[REC] replaying %s\n" : "[REC] cannot read %s\n", r); }
         else { int s23_window_active(void), s23_c422_record(void);
-               if (s23_window_active() && !s23_c422_record()) fprintf(stderr, "[REC] session recording off (tc2_link.cfg record=off)\n");
+               if (s23_window_active() && !s23_c422_record()) fprintf(stderr, "[REC] session recording off (record=off)\n");
                else if (s23_window_active()) {               /* <tag>_last.rec / <tag>_prev.rec: s23_..., crszone_... (the game table's tag) */
                    char last[64], prev[64]; snprintf(last, sizeof last, "%s_last.rec", s23_game.tag); snprintf(prev, sizeof prev, "%s_prev.rec", s23_game.tag);
                    remove(prev); rename(last, prev); rec = fopen(last, "w");   /* (Windows rename does not replace: the last session was lost) */
-                   if (rec) { fprintf(rec, "# TC2 session: F frame inputs gunx guny off\n"); fprintf(stderr, "[REC] recording the inputs to %s\n", last); } } }
+                   if (rec) { fprintf(rec, "# TC2 session: F frame inputs gunx guny off\n"); fprintf(stderr, "[REC] recording the inputs to %s\n", last); }
+                   if (rec) {                                /* the backup RAM it started from (settings, pedal ranges): <tag>_last.nv, for $S23_BACKUP with the replay */
+                       const char *s23_instance(void); char nv[64], keep[64], b[4096]; size_t k;
+                       snprintf(nv, sizeof nv, "%s%s_backup.nv", s23_game.tag, s23_instance()); snprintf(keep, sizeof keep, "%s_last.nv", s23_game.tag);
+                       FILE *i = fopen(nv, "rb"), *o = i ? fopen(keep, "wb") : NULL;
+                       while (o && (k = fread(b, 1, sizeof b, i)) > 0) fwrite(b, 1, k, o);
+                       if (o) fclose(o);
+                       if (i) fclose(i); } } }
     }
     if (rep) {
         for (;;) {

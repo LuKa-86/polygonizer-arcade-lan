@@ -1,12 +1,12 @@
 {
   "format": 1,
-  "game": "downhill",
+  "game": "polygonizer-arcade-lan--downhill",
   "source": "events",
   "versions": ">=0.19.0",
   "achievements": [
-    {"id": 1, "title": "Drop In", "description": "Start a race", "points": 5, "type": "progression", "event": "race_start"},
-    {"id": 2, "title": "Through the First Gate", "description": "Reach a checkpoint", "points": 10, "type": "progression", "event": "checkpoint"},
-    {"id": 3, "title": "Bottom of the Mountain", "description": "Finish a race", "points": 25, "type": "progression", "event": "finish"},
-    {"id": 4, "title": "Downhill Champion", "description": "Win a race", "points": 50, "type": "progression", "event": "win"}
+    {"id": 1, "title": "Drop In", "description": "Start a race", "points": 5, "type": "progression", "icon": "flag", "event": "race_start"},
+    {"id": 2, "title": "Through the First Gate", "description": "Reach a checkpoint", "points": 10, "type": "progression", "icon": "steps", "event": "checkpoint"},
+    {"id": 3, "title": "Bottom of the Mountain", "description": "Finish a race", "points": 25, "type": "progression", "icon": "done", "event": "finish"},
+    {"id": 4, "title": "Downhill Champion", "description": "Win a race", "points": 50, "type": "win", "icon": "trophy", "event": "win"}
   ]
 }

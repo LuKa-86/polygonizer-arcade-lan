@@ -1,11 +1,11 @@
 {
   "format": 1,
-  "game": "cybrcomm",
+  "game": "polygonizer-arcade-lan--cybrcomm",
   "source": "events",
   "versions": ">=0.19.0",
   "achievements": [
-    {"id": 1, "title": "Commando", "description": "Start a game", "points": 5, "type": "progression", "event": "game_start"},
-    {"id": 2, "title": "Destroyed", "description": "Destroy an enemy", "points": 15, "type": "progression", "event": "destroy_1"},
-    {"id": 3, "title": "Area Secured", "description": "Destroy three enemies in one game", "points": 50, "type": "progression", "event": "destroy_3"}
+    {"id": 1, "title": "Commando", "description": "Start a game", "points": 5, "type": "progression", "icon": "flag", "event": "game_start"},
+    {"id": 2, "title": "Destroyed", "description": "Destroy an enemy", "points": 10, "type": "progression", "icon": "crosshair", "event": "destroy_1"},
+    {"id": 3, "title": "Area Secured", "description": "Destroy three enemies in one game", "points": 50, "type": "win", "icon": "crosshair", "event": "destroy_3"}
   ]
 }

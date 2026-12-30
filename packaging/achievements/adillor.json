@@ -1,11 +1,11 @@
 {
   "format": 1,
-  "game": "adillor",
+  "game": "polygonizer-arcade-lan--adillor",
   "source": "events",
   "versions": ">=0.17.0",
   "achievements": [
-    {"id": 1, "title": "Rolling Out", "description": "Start a race", "points": 5, "type": "progression", "event": "race_start"},
-    {"id": 2, "title": "Goal!", "description": "Finish a race before the time runs out", "points": 15, "type": "progression", "event": "finish"},
-    {"id": 3, "title": "King of the Burrow", "description": "Win a race", "points": 30, "type": "win", "event": "win"}
+    {"id": 1, "title": "Rolling Out", "description": "Start a race", "points": 5, "type": "progression", "icon": "flag", "event": "race_start"},
+    {"id": 2, "title": "Goal!", "description": "Finish a race before the time runs out", "points": 10, "type": "progression", "icon": "done", "event": "finish"},
+    {"id": 3, "title": "King of the Burrow", "description": "Win a race", "points": 25, "type": "win", "icon": "trophy", "event": "win"}
   ]
 }

@@ -1,12 +1,12 @@
 {
   "format": 1,
-  "game": "aking",
+  "game": "polygonizer-arcade-lan--aking",
   "source": "events",
   "versions": ">=0.19.0",
   "achievements": [
-    {"id": 1, "title": "Gone Fishing", "description": "Cast your line", "points": 5, "type": "progression", "event": "cast"},
-    {"id": 2, "title": "Bite!", "description": "Hook a fish", "points": 10, "type": "progression", "event": "hooked"},
-    {"id": 3, "title": "Landed", "description": "Land a fish", "points": 50, "type": "progression", "event": "landed"},
-    {"id": 4, "title": "The One That Didn't Get Away", "description": "Land a fish of 4 metres or more", "points": 25, "event": "four_metres"}
+    {"id": 1, "title": "Gone Fishing", "description": "Cast your line", "points": 5, "type": "progression", "icon": "flag", "event": "cast"},
+    {"id": 2, "title": "Bite!", "description": "Hook a fish", "points": 10, "type": "progression", "icon": "fish", "event": "hooked"},
+    {"id": 3, "title": "Landed", "description": "Land a fish", "points": 50, "type": "win", "icon": "fish", "event": "landed"},
+    {"id": 4, "title": "The One That Didn't Get Away", "description": "Land a fish of 4 metres or more", "points": 25, "icon": "fish", "event": "four_metres"}
   ]
 }

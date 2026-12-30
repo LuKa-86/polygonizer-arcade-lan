@@ -136,6 +136,7 @@ const s23_game_t s23_game = {
     .wave = { "mg1wavel.2c", "mg1waveh.2a" },
     .rom_amc = rom_amc, .amc_run = mx_amc_run, .amc_check = mx_amc_run_check,
     .controls = S23_CTL_BIKE,
+    .rec_analog = 4,                              /* the recording keeps steering, throttle, brake and bank (s23_input.c mx_send_inputs) */
     .pfade_fog_only = 1,                          /* "JOIN THE RACE!": its title and countdown not tinted by the polygon fade (s23_game.h) */
     .link = &ff_link_ops, .menu_pages = mx_menu_pages,   /* linked: up to 4 cabinets on the C422 ring (the game numbers them itself,
                                                    * 0x8005E388 -> RAM 0x80118D56); its Network page */
