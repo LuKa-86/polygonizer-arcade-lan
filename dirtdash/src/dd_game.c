@@ -323,7 +323,10 @@ static void dd_frame(long n)
     (void)n;
     dd_slide_frame();
     /* the game's own signals: a wall's push, another car's (its wheel-kick routine 0x10834 / 0x1087C); 0xE07804 = the springs: -1 off the ground, 1 squashed */
-    eng_crash_signals(ss22_input_motor_live(), dd_wram16(0xE01832u), dd_wram16(0xE07790u), dd_wram16(0xE07E20u), dd_wram16(0xE07804u) < 0);
+    /* "in a race" = the wheel motor worked in the last five seconds: it rests on a straight, and the run-up to a jump is one (the big jumps gave nothing) */
+    static int rest = 300; rest = ss22_input_motor_live() ? 0 : rest < 300 ? rest + 1 : 300;
+    { static int lg = -1; if (lg < 0) lg = getenv("DD_AIRLOG") != NULL; if (lg && dd_wram16(0xE07804u) < 0) fprintf(stderr, "[AIR] f%ld motor at rest %d\n", n, rest); }   /* tests */
+    eng_crash_signals(rest < 300, dd_wram16(0xE01832u), dd_wram16(0xE07790u), dd_wram16(0xE07E20u), dd_wram16(0xE07804u) < 0);
     { static int lg = -1; if (lg < 0) lg = getenv("DD_STEERLOG") != NULL;       /* DD_STEERLOG=1 (tests) */
       if (lg && n % 10 == 0) fprintf(stderr, "[STEER] f%ld speed word %d still %d slide %.0f lock %d %d\n", n, dd_wram16(0xE01832u), dd_still, dd_slide, dd_stick_lock(-1), dd_stick_lock(1)); }
     { static int lg = -1, was; const int now = dd_wram16(0xE01860u) << 16 | g_ss22.wram[0x1869] << 8 | g_ss22.wram[0xB315]; if (lg < 0) lg = getenv("DD_MENULOG") != NULL;       /* DD_MENULOG=1 (tests) */
@@ -382,7 +385,17 @@ static const int fx_tiles[][2] = { { 584, 774 }, { 1788, 2079 } };
 static const int soft_tiles[][2] = { { 1788, 2079 } };
 
 #include "dd_romfix.h"
+/* RECOMP ACHIEVEMENTS (found 2026-12-30; docs/achievements-checklist.md): 0xE0AC00 is 1 while a race runs (0 in the demo); then 0xE0895A is 1 over
+ * the finish line and 0xE0A82A is 1 at the finish and when the time ran out; 0xE0A910 the position on the screen; 0xE01832 the speed (x 100 / 134 = km/h) */
+#include "eng_achieve.h"
+static void dd_achieve(void)
+{
+    const bool on = rr_read(0xE0AC00, 2) == 1;
+    eng_ach_race(on ? ENG_ACH_RACING : rr_read(0xE0895A, 2) == 1 ? ENG_ACH_FINISHED : rr_read(0xE0A82A, 2) == 1 ? ENG_ACH_OVER : ENG_ACH_NONE, (int)rr_read(0xE0A910, 2), "Racing");
+    eng_ach_speed(on ? (int)rr_read(0xE01832, 2) * 100 / 134 : 0, 200, "speed_200");
+}
 static const ss22_game game = {
+    .ach_id = "dirtdash", .achieve = dd_achieve,
     .name = "Dirt Dash", .tag = "DD", .lname = "dd", .logname = "dirtdash.log", .zip = "dirtdash.zip",
     .out_gain = 2.4,      /* the chip runs ~2.5x hotter than Rave Racer's (raw median RMS 1393 against 563): x6 pinned a race against the limiter; 2.4 lands on Rave Racer's level (~3400 RMS) */
     .more_zips = (const char *const[]){ "dirtdasha.zip", NULL },      /* a split MAME set keeps the World DT2 Ver.A program chips in the clone's own zip */

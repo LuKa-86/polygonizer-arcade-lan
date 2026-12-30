@@ -41,7 +41,7 @@ The racing games on the Ridge Racer engine share `raverace/include/rr_achieve.h`
 | Ace Driver: Victory Lap | RR | **Done, tested**: start, finish, 250 km/h, win, a win on each course and in each class | Put the list on the List Builder |
 | Cyber Commando | RR | **Done, tested**: start, one and three enemies destroyed (`0x10001690`); the demo unlocks nothing | Put the list on the List Builder |
 | Cyber Cycles | SS22 | Start, finish and 200 km/h **done, tested**. No win yet | The position is not found (`0xE11EE0`, `0xE11EE2`, `0xE11E58` are not it): needs a recorded race with real overtakes |
-| Dirt Dash | SS22 | Countdown (`0xE0A808`, `0xE02048`) and race time (`0xE0A852`) found | The finish and the position: needs a recorded race that reaches the finish |
+| Dirt Dash | SS22 | **Done, tested**: start (`0xE0AC00`), finish (`0xE0895A`), 200 km/h, win (`0xE0A910`; seen by holding the rivals back); the demo and a race that runs out of time give no finish | Put the list on the List Builder |
 | Armadillo Racing | SS22 | **Done, tested**: start, finish, win (seen by ending the race early in 1st place) | Put the list on the List Builder |
 | Alpine Racer | SS22 | **Done, tested**: start, finish, win (by changing the position, `0xE076DC`); the demo unlocks nothing | Put the list on the List Builder |
 | Alpine Racer 2 | SS22 | Start and finish **done, tested**. The win is in, but not seen yet: the game works the place out again at the line | A run really won |

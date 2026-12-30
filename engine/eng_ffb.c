@@ -242,7 +242,7 @@ void eng_crash_signals(bool racing, int speed, int wall, int car, bool fly)
     else if (racing && car && !was_car) k = 9;
     else if (racing && !fly && air >= 6) k = air >= 48 ? 28 : 16 + air / 4;   /* a landing: 0.3 to 0.5 s, by the time in the air (8 frames were over before a pad's
                                                                           * motor was up to speed: "it doesn't register jumps") */
-    else if (racing && fly && air == 5) k = 6;                            /* the take-off, once it is a jump and not a bump */
+    else if (racing && fly && air == 5) k = 12;                           /* the take-off, once it is a jump and not a bump */
     eng_crash_kick(k);
     air = racing && fly ? air + 1 : 0; was_wall = wall; was_car = car; was_speed = speed;
 }

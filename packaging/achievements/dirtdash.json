@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "game": "polygonizer-arcade-lan--dirtdash",
+  "source": "events",
+  "versions": ">=0.21.2",
+  "achievements": [
+    {"id": 1, "title": "Kicking Up Dust", "description": "Start a race", "points": 5, "type": "progression", "icon": "flag", "event": "race_start"},
+    {"id": 2, "title": "End of the Road", "description": "Finish a race before the time runs out", "points": 25, "type": "progression", "icon": "done", "event": "finish"},
+    {"id": 3, "title": "King of the Dirt", "description": "Win a race", "points": 50, "type": "win", "icon": "trophy", "event": "win"},
+    {"id": 4, "title": "Pedal to the Metal", "description": "Reach 200 km/h", "points": 10, "icon": "fast", "event": "speed_200"}
+  ]
+}
