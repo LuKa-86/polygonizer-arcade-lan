@@ -2,6 +2,8 @@
 
 The [releases page](https://github.com/LuKa-86/polygonizer-arcade-lan/releases) has the full notes of each version.
 
+- **0.21.1** (December 2026): ROM sets from older MAME versions work in Alpine Racer, Air Combat 22, Armadillo Racing and Cyber Cycles. The
+  launcher says which file is missing, from which zip, and looks for it in the whole ROMs folder.
 - **0.21.0** (December 2026): the launcher finds your ROMs and knows them by their contents, its settings are in clear sections, and the same
   keys work every test menu. Pad rumble for crashes and landings only. Panic Park's stick and d-pad put right, Downhill Bikers' view windows and
   sound, Race On! in widescreen with a draw distance setting, Tokyo Wars' crew voices and widescreen layout, and smoother play in the Super System 22 and Ridge Racer games.
