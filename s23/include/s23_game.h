@@ -42,6 +42,8 @@ typedef struct {
                                                    * fix for Motocross Go's Shinzo pilot, MT 09403). 500 GP's trackside jumbotrons (type A70934E0, models
                                                    * 10302-10863, the only ones with bit 29) are 8-bit pictures: read as 4-bit (+0xE0) they came out heat
                                                    * yellow / orange (MT 09461) */
+    int direct_lettering;                         /* 1 = a DIRECT quad of colour mode 1 is lettering drawn as light on black: each texel as solid as it is
+                                                   * bright. 500 GP: CREDIT 0/2 had a black box over the road; the cabinet's footage has none */
     int direct_cmode1_over_text;                  /* 1 = a DIRECT quad of colour mode 1 stays over the text layer (prioverchar 7: MAME render_direct_poly's own
                                                    * rule, which its render_flush then overrides with 2). 500 GP's title: the (c) line, the namco logo and
                                                    * CREDIT are direct quads over the checkered text band; the band (a text-layer fade-in) covered them */
@@ -76,6 +78,7 @@ typedef struct {
     uint32_t io_num, io_den;                      /* I/O board (H8/3334) states = main cycles * io_num / io_den */
     uint32_t c352_div;                            /* main cycles per C352 sample (88200 Hz) */
     uint32_t ip[S23_SRC_N];                       /* the Cause bit each source drives (0 = not wired) */
+    int break_waits;                              /* 1 = the 3D list stops at each break until the game acknowledges it (src/s23_c435.c dma_run) */
     int irq_prompt;                               /* 1 = an interrupt a device raises mid-slice is polled at once (MAME takes it at the next instruction);
                                                    * 0 = at the end of the slice, as Time Crisis 2's gates were measured with. Crisis Zone waits on ~550
                                                    * C450 DMA interrupts a frame: a slice's delay each (up to S23_SLICE instructions) halved its frame rate */
@@ -87,10 +90,11 @@ typedef struct {
     int (*rom_io)(const char *dir, uint8_t *dst, size_t n);
     uint32_t io_rom_size;                         /* how much of the I/O board's program its H8 maps */
     int no_direct_buf;                            /* 1 = the C435 direct buffer (S23 0x0CC00000) is not decoded: Rapid River (GORgON has none) */
-    int direct_off_bit;                           /* 1 = a C435 direct quad whose colour word (d[2]) has bit 15 set is not drawn. Crisis Zone: its direct buffer
+    int direct_off_bit;                           /* 1 = a C435 direct quad at the very back (d[0] = 0FFF) whose colour word (d[2]) has bit 15 set is not drawn. Crisis Zone: its direct buffer
                                                    * (0x1CC00000, which MAME leaves unmapped) carries the attract demo's RULES panels ("PRESS PEDAL : GO&SHOOT",
-                                                   * "OUT OF AMMO"...: bit 15 clear) beside a full-screen quad and two letterbox bars it keeps every frame with
-                                                   * bit 15 set -- drawn, they covered the namco / GASHIN logos and the story's sky, which the arcade shows */
+                                                   * "OUT OF AMMO"...: bit 15 clear) beside a full-screen quad it keeps every frame -- drawn, it covered the namco /
+                                                   * GASHIN logos and the story's sky, which the arcade shows. The story's two letterbox bars (y 0-64, 416-480;
+                                                   * d[0] = 0, bit 15 set too) ARE drawn: the PCB footage has them */
     int text_xscroll_from;                        /* optional: the text layer's x scroll only from this screen row down (0 = all rows,
                                                    * MAME). Crisis Zone 448: the zone select writes its bottom ticker's scroll for the whole
                                                    * picture (in vblank, no raster split) yet only the ticker moves on the arcade */
@@ -304,10 +308,7 @@ typedef struct {
     int scale_z;                                  /* 1 = C435 4.9 is a scaled model's own z scale beside 4.4 (Crisis Zone sends 4.4 / 4.5 / 4.9 before each
                                                    * leg of a soldier's shadow: a flat strip along z, shortened as the leg swings; src/s23_c435.c) */
     int imm_right;                                /* 1 = C435 0.2 without bit 8 is t = m2 * transpose(immediate) (Gunmen Wars; src/s23_c435.c) */
-    int model_fov_max;                            /* 1 = MODELS use the largest projection scale among the frame's clip sets, immediates keep their own
-                                                   * (Gunmen Wars, against the footage: the game opens each frame with a 90-degree set (320) its world is
-                                                   * NOT drawn with -- fighters, team intro, the select card need the 60-degree set (554) it sends last;
-                                                   * the suit-up close-ups open with their own narrower set (1955) and need that one) */
+
     float znear;                                  /* optional: the near plane for everything; 0 = MAME's 0.0001 */
     float znear_model;                            /* optional: near plane (C435 units) for models in the 3D view; 0 = the default */                /* optional: adjust the frame's render list (a s23_render_list *) before it is drawn */
     struct { uint32_t pc, flag; } idle[4];         /* optional: the game's WAIT LOOPS (src/s23_cpu.c rr_tick): a poll from pc (the loop branch's delay

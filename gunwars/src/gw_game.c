@@ -271,15 +271,6 @@ static uint16_t gw_analog(int ch)
 }
 __attribute__((constructor)) static void gw_controls_init(void) { s23_asca_analog = gw_analog; }
 
-/* THE BATTLEFIELD-SELECT PREVIEWS (2026-11-01, against the real machine: youtube MjUfpDo-pEc 436-454 s and the user's photos).
- * The real screen is a grey card with three windows, each showing its battlefield live. The game sends, between C435-interrupt models
- * (model 0, which split the list into stretches): the card (models 0x0C55..0x0CA7, laid out in screen pixels at depth 554), then the
- * shopping, waterfront and subway scenes, each a FULL-SCREEN view -- nothing in the command stream says where the windows are (no
- * viewport, clip or register change between them; checked every word), so how the board windows them is unknown. Here: the card gets
- * the 1:1 projection (fov 554.25, the game's own HUD setting), and the k-th scene after it is centred in window k, scaled so the window
- * shows y/z = +-0.375 (the select screen's footage: the shop sign is 0.72 the size of our full-screen one = window height / 240) and
- * clipped to the window. The "<battlefield> SELECTED" summary is the same card plus the 3D map (models 0x0080-0x009F) and one window.
- * $GW_PREVIEW=0 turns it off; $GW_PREVIEW_SCALE=<f> scales the game's own projection instead (tests). */
 #include "../../s23/src/s23_c435.h"
 /* THE CAMERA SCREEN ("POSE WITHIN THE FRAME", footage 460-462 s): on the real cabinet the GMEN board shows the live camera picture
  * inside an orange frame -- graphics the main board does not draw (no 3D, only the countdown in its text layer) and nobody emulates.
@@ -541,30 +532,6 @@ static void gw_list_hook(void *lv)
           f = fopen("gw_pal7e.txt", "w"); if (f) { for (int n = 0x7E00; n < 0x7F00; n++) { const uint32_t o = 2 * n + 1; fprintf(f, "%02X%02X%02X%c", pal[o], pal[0x10000 + o], pal[0x20000 + o], (n & 15) == 15 ? '\n' : ' '); } fclose(f); } } }
     s23_render_list *l = (s23_render_list *)lv;
     gw_camera_overlay(l);
-    static int off = -1, scale_set; static float scale = 1.f;
-    if (off < 0) { const char *e = getenv("GW_PREVIEW"); off = e && *e == '0'; e = getenv("GW_PREVIEW_SCALE"); if (e) { scale = (float)atof(e); scale_set = 1; } }
-    if (off) return;
-    int card = -1, map = 0;
-    for (int i = 0; i < l->count; i++)
-        if (l->e[i].type == S23_RE_MODEL && (l->e[i].model == 0x0CA6 || l->e[i].model == 0x0CA7)) { card = l->e[i].seg; break; }
-    if (card < 0) return;
-    for (int i = 0; i < l->count; i++)                /* the 3D map with the card = the "<battlefield> SELECTED" summary */
-        if (l->e[i].type == S23_RE_MODEL && l->e[i].seg == card && l->e[i].model >= 0x0080 && l->e[i].model < 0x00A0) { map = 1; break; }
-    /* the windows in screen pixels: the select screen's three, the summary's one (its left half, orange bar to the grid line) */
-    static const short sel[3][4] = { { 34, 162, 225, 335 }, { 225, 162, 415, 335 }, { 415, 162, 605, 335 } }, sum[1][4] = { { 32, 118, 272, 367 } };
-    const short (*w)[4] = map ? sum : sel; const int nw = map ? 1 : 3;
-    for (int i = 0; i < l->count; i++) {
-        s23_render_entry *e = &l->e[i];
-        if (e->type != S23_RE_MODEL) continue;
-        if (e->seg == card) { e->vp_fov = 554.25f; continue; }
-        const int k = e->seg - card - 1;
-        if (k < 0 || k >= nw) continue;
-        const int hx = (w[k][2] - w[k][0]) / 2, hy = (w[k][3] - w[k][1]) / 2, cx = w[k][0] + hx, cy = w[k][1] + hy;
-        e->vp_size_x = (int16_t)hx; e->vp_size_y = (int16_t)hy;
-        e->vp_offset_x = (int16_t)(cx - 320); e->vp_offset_y = (int16_t)(240 - cy);
-        /* a window shows the same vertical slice of the view whatever its size: half-height / 0.375 (select screen: 0.72 x 320) */
-        e->vp_fov = scale_set ? e->vp_fov * scale : (float)hy / 0.375f;
-    }
 }
 
 extern const s23_link_ops gw_link_ops;
@@ -596,7 +563,7 @@ const s23_game_t s23_game = {
     .list_hook = gw_list_hook,
     .hud_wide_ok = gw_hud_wide_ok,
     .zbias_scale = gw_zbias_scale,
-    .model_fov_max = 1, .imm_right = 1, .no_xycull = 1,
+    .break_waits = 1, .imm_right = 1, .no_xycull = 1,
     .photo_page = 0x1F000,
     .input = &gw_input, .mounted_gun = 1, .menu_pages = gw_menu_pages,       /* its own Controls page; no light-gun extras on the Display page */                        /* the players' photos: the GMEN board supplies this texture page (gw_photo_init) */
     /* FIGHTER VIEW (Display menu, default = behind your fighter, the user's choice): the game draws your own body 1.1-1.45 units in front

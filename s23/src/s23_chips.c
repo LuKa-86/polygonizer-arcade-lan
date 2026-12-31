@@ -98,7 +98,7 @@ int s23_chips_write(uint32_t p, int size, uint32_t v)
     case 0x02000004u: c417.ptrom_adr = c417.ptrom_adr << 16 | (v & 0xFFFFu); return 1;
     case 0x02000006u: c417.ptrom_adr = 0; c417.test_mode = 1; return 1;
     case 0x02000008u: c417.ram[c417.adr] = (uint16_t)v; return 1;
-    case 0x0200000Eu: cause_set(S23_SRC_C435, 0); return 1;
+    case 0x0200000Eu: { void s23_c435_dma_go(int wait); cause_set(S23_SRC_C435, 0); if (!(v & 1)) s23_c435_dma_go(1); return 1; }   /* 1 then 0; at the 0 a list waiting at its break goes on */
     case 0x0C000004u: c412_flags = (uint16_t)v; return 1;   /* C412 flags (bit 0: CZ on -- the depth fog, src/s23_render.c) */
     case 0x0C000000u: c412_bank = (uint16_t)v; return 0;    /* (unmapped in MAME; still falls through as before) bit 2: the PCZ half the game
                                                              * just filled and makes live (Angler King 0x8007CDD0) */

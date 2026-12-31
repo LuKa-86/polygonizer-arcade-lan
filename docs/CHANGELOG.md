@@ -3,6 +3,11 @@
 The [releases page](https://github.com/LuKa-86/polygonizer-arcade-lan/releases) has the full notes of each version.
 
 - **0.21.3** (December 2026): Winning Run '91 no longer crashes at the end of a race. Crash fixes in Winning Run, Air Combat and Solvalou. Achievements in every game.
+  Race On!: the NamCam part of the demo no longer flashes, music and voices come from both speakers, and the sound no longer falls behind.
+  Gunmen Wars and Crisis Zone: the black bars above and below the demo and story scenes, as on the arcade, and Gunmen Wars' GAME OVER
+  screen is white across its full width. 500 GP: no black box behind CREDIT.
+  Crisis Zone: the depth fog (the smoke after the explosion at the end of the Technology Center, where everything stayed black), the red alarm
+  light only on the room and not on the reactor behind the glass, and a clean staff roll. Angler King: no brown or striped patches in the sky.
 - **0.21.2** (December 2026): Alpine Surfer stutters far less. Dirt Dash rumbles on the big jumps and has achievements. Downhill Bikers has a Triggers page for the pedal and brake.
 - **0.21.1** (December 2026): ROM sets from older MAME versions work in Alpine Racer, Air Combat 22, Armadillo Racing and Cyber Cycles. The
   launcher says which file is missing, from which zip, and looks for it in the whole ROMs folder.

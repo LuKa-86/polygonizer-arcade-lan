@@ -392,6 +392,7 @@ const s23_game_t s23_game = {
     .super23 = 1, .io_asca3 = 1, .asca_in = gp_asca_in, .input = &gp_input,
     .cz_fog = 1,                                  /* the C404 fog (the attract film's blue haze over the road) */
     .over_text = gp_over_text, .over_text_entry = gp_over_text_entry,                    /* the ranking's circuit picture */
+    .direct_lettering = 1,                        /* no black box behind CREDIT (s23_game.h) */
     .direct_cmode1_over_text = 1,                 /* the title's (c) line, namco logo and CREDIT over the checkered band (s23_game.h) */
     .vp_win_scene = 64,                           /* the scene sent into the Solo / ADVICE icon window: full view (s23_game.h) */
     .direct_uv_edge = 1,                          /* the title's (c) line and logo without the next texel along their edges (s23_game.h) */

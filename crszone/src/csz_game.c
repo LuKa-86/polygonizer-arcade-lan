@@ -73,6 +73,12 @@ static void csz_list_hook(void *lv)
     s23_render_list *l = (s23_render_list *)lv;
     int s23_gl_wide(void); extern int g_eng_hud_edges_on;
     const int ex = s23_gl_wide();
+    /* WIDESCREEN: the story's two letterbox bars (direct quads 640 wide, colour word FF00) go on to the sides */
+    for (int i = 0; ex > 0 && i < l->count; i++) {
+        s23_render_entry *e = &l->e[i];
+        if (e->type != S23_RE_DIRECT || e->d[0] || (e->d[2] & 0xFFEF) != 0xFF00) continue;   /* (FF10: the staff roll's, over the text) */
+        for (int v = 0; v < 4; v++) { uint16_t *x = &e->d[4 + v * 6 + 2]; if ((int16_t)*x == -320) *x = (uint16_t)(-320 - ex); else if (*x == 320) *x = (uint16_t)(320 + ex); }
+    }
     if (ex <= 0 || !g_eng_hud_edges_on || !csz_hud_up(l)) return;
     static const int16_t st[2][4] = { { 0, 48, 200, 440 }, { 396, 480, 215, 440 } };
     memcpy(l->tstretch, st, sizeof st); l->ntstretch = 2;
@@ -90,6 +96,8 @@ static void csz_list_hook(void *lv)
 }
 
 const s23_game_t s23_game = {
+    .pfade_fog_only = 1, .cz_fog = 1,                                  /* the depth fog: white smoke after the last boss of the Technology Center (black shapes without it), dark far walls (PCB footage) */
+    .direct_cmode1_over_text = 1,                 /* the staff roll's bars cover the names that reach them, and the FAST FORWARD prompt left behind (PCB footage) */
     .uv_clamp = 1,                                /* no black dotted lines where the paving slabs meet: the texel past a slab's edge (s23_game.h) */
     .sort_clip = 1,                               /* depth from the part in view: the first shop's wall over its shelf, a gun and a sleeve on the wrong side (s23_game.h) */
     .scale_z = 1,                                 /* the soldiers' shadows follow their legs (s23_game.h) */

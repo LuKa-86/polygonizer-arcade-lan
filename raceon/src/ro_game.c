@@ -333,7 +333,13 @@ static void ro_list_hook(void *list)
     static uint32_t live[RO_PIC_W * RO_PIC_H]; static int have_live;
     extern uint32_t rr_frame;
     if (cam_armed && (rr_frame - cam_from > RO_CAM_MAX || (rr_frame - cam_from > 20 && rr_frame - cam_last05 > 20))) { cam_armed = 0; ro_cam_stop(); fprintf(stderr, "[NAMCAM] f%u camera step over (no snapshot: the attract demo)\n", rr_frame); }
-    if (!cam_armed) { have_live = 0; return; }
+    static s23_render_list held; static uint32_t held_at;
+    if (!cam_armed) { have_live = 0; held_at = 0; return; }
+    /* THE ATTRACT'S LIVE! PICTURE FLASHED (a tester's report; measured f3540-4104): the game sends its 3D only every 4th frame there (it waits for the
+     * camera), the board keeps showing the last picture -- ours went black, or to the countdown's square below, 15 times a second. So a camera
+     * step's frame with no 3D keeps the last list, up to 8 frames; the countdown has none for seconds and gets its preview as before */
+    if (l->count) { held = *l; held_at = rr_frame; }
+    else if (held_at && rr_frame - held_at <= 8) *l = held;
     if (!use_file() && use_cam() && ro_cam_frame(live)) { have_live = 1; photo_set(live); live_set(live);
         { static const char *d; static int init; if (!init) { init = 1; d = getenv("RO_CAMDUMP"); }   /* $RO_CAMDUMP=file.ppm: the webcam's picture, once a second */
           if (d && rr_frame % 60 == 0) { FILE *f = fopen(d, "wb"); if (f) { fprintf(f, "P6 %d %d 255\n", RO_PIC_W, RO_PIC_H);

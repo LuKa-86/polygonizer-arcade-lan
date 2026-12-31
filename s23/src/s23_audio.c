@@ -48,6 +48,18 @@ void s23_audio_open(void)
 }
 void s23_audio_volume(int percent) { volume_set = (int)(percent * eng_level() + 0.5); }
 
+/* n board samples (four outputs) as adj times as many, by interpolation; out holds n * 1.03 + 2. Returns how many */
+static int stretch(const int16_t *in, int n, double adj, int16_t *out)
+{
+    static double pos; static int16_t prev[4]; int m = 0;
+    for (; pos < n; pos += 1.0 / adj, m++) {
+        const int i = (int)pos; const double f = pos - i;
+        for (int c = 0; c < 4; c++) { const int a = i ? in[4 * (i - 1) + c] : prev[c]; out[4 * m + c] = (int16_t)(a + (in[4 * i + c] - a) * f); }
+    }
+    pos -= n; memcpy(prev, in + 4 * (n - 1), sizeof prev);
+    return m;
+}
+#define FILL_TARGET 4410                               /* 50 ms */
 void s23_audio_push(const int16_t *s4, int n)
 {
     static int tried;
@@ -60,17 +72,28 @@ void s23_audio_push(const int16_t *s4, int n)
         const char *p = getenv("S23_WAV"); if (p && (wav = fopen(p, "wb"))) { fseek(wav, 44, SEEK_SET); atexit(wav_close); } }
     if (!dev && !wav) return;
     const int volume = s23_game.snd_gain ? volume_set * s23_game.snd_gain / 100 : volume_set;
-    static int16_t st[2 * 256];
-    for (int i = 0; i < n && i < 256; i++) {
+    static int16_t st[2 * 272], r4[4 * 272];
+    if (n > 256) n = 256;
+    if (n <= 0) return;
+    const int queued = dev ? (int)(SDL_GetQueuedAudioSize(dev) / (2u * (unsigned)spk_ch)) : 0;
+    if (dev && !wav) {                                 /* STEER THE DELAY (as engine/audio_out.c): play up to 0.5% (far off: 2%) slower or faster to keep 50 ms queued.
+                                                        * Left alone the queue crept up to the 0.25 s limit below -- the sound further and further behind until a pause */
+        const double err = (double)(FILL_TARGET - queued) / FILL_TARGET, lim = err < -1.0 ? 0.02 : 0.005;
+        const double adj = err > 0 ? 1.0 + err * 0.025 : 1.0 + (err * lim < -lim ? -lim : err * lim);
+        { static int lg = -1; static Uint32 at; if (lg < 0) lg = getenv("S23_AUDLOG") != NULL;   /* tests: the delay, once a second */
+          if (lg && SDL_GetTicks() - at >= 1000) { at = SDL_GetTicks(); fprintf(stderr, "[AUD] %d ms queued, speed %.4f\n", queued * 1000 / 88200, 1.0 / adj); } }
+        n = stretch(s4, n, adj, r4); s4 = r4;
+    }
+    for (int i = 0; i < n; i++) {
         int l = (s4[4 * i] + s4[4 * i + 2]) * volume / 100, r = (s4[4 * i + 1] + s4[4 * i + 3]) * volume / 100;
         st[2 * i] = (int16_t)(l > 32767 ? 32767 : l < -32768 ? -32768 : l);
         st[2 * i + 1] = (int16_t)(r > 32767 ? 32767 : r < -32768 ? -32768 : r);
     }
     if (wav) { fwrite(st, 4, (size_t)n, wav); wav_frames += (uint32_t)n; }
     if (dev) {
-        if (SDL_GetQueuedAudioSize(dev) > 88200u * 2 * (unsigned)spk_ch / 4) return;     /* more than 0.25 s queued: the emulation runs ahead -- drop */
+        if (queued > 88200 / 4) return;     /* more than 0.25 s queued: the emulation runs ahead -- drop */
         if (spk_ch == 6) {                             /* the four outputs on their own speakers, not folded into two */
-            static int16_t o6[6 * 256]; int m = n < 256 ? n : 256;
+            static int16_t o6[6 * 272]; const int m = n;
             for (int i = 0; i < m; i++) { int c[4]; for (int k = 0; k < 4; k++) { c[k] = s4[4 * i + k] * volume / 100; c[k] = c[k] > 32767 ? 32767 : c[k] < -32768 ? -32768 : c[k]; } spk_put(o6, i, c[0], c[1], c[2], c[3]); }
             SDL_QueueAudio(dev, o6, (uint32_t)m * 12);
         } else SDL_QueueAudio(dev, st, (uint32_t)n * 4);

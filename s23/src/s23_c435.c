@@ -66,7 +66,6 @@ static int16_t *getm(uint16_t id) { if (id >= 0x100) { memset(spm, 0, sizeof spm
 static void transpose(int16_t *m) { int16_t t[9]; memcpy(t, m, sizeof t); for (int r = 0; r < 3; r++) for (int c = 0; c < 3; c++) m[r * 3 + c] = t[c * 3 + r]; }
 
 int s23_c435_seg;
-float s23_c435_fov_max; int16_t s23_c435_fov_vx, s23_c435_fov_vy; int s23_c435_fov_plain;                     /* the narrowest view (largest projection scale) among this list's clip sets */
 static int win_first = -1, win_cur; static float win_full_fov = 320.f;   /* (s23_game.vp_win_scene) the first entry drawn through the current
                                                    * window; the projection scale of the last full-screen clip set */
 static void win_to_full(s23_render_list *l, float fov, uint16_t prio)
@@ -222,6 +221,7 @@ static void mat_set(void) { const uint16_t *b = c435.buffer; if ((b[0] & 0xF) !=
 static void vec_set(void) { const uint16_t *b = c435.buffer; if ((b[0] & 0xF) != 7) return; int32_t *t = getv(b[1]); for (int i = 0; i < 3; i++) t[i] = s24((uint32_t)b[2 * i + 2] << 16 | b[2 * i + 3]); }
 
 static uint32_t dma_at;                           /* debug: the DMA word being fed */
+static uint32_t dma_adr, dma_pos, dma_end; static int dma_break;   /* the list transfer; dma_break: a list break (model 0) was just fed */
 static int state_size(uint16_t type)
 {
     switch (type & 0xFF) {
@@ -306,12 +306,6 @@ static void state_set(uint16_t type, const uint16_t *p, uint16_t header)
              * there; the last viewport kept, the clip lay over the page and the rider for 0.8 s) */
             vp_size_x = vp_size_y = 0; vp_ext_y = 0;
         }
-        /* the frame's MODEL view (s23_game.model_fov_max): the largest projection scale among its clip sets, leaving out the plain 90-degree
-         * one (scale 320) whenever there is another -- with its viewport size: Gunmen Wars' match end shrinks that set (scale and size
-         * together, 554 -> 277, 320x240 -> 160x120) to shrink the picture into a box; the max alone then fell back to 320 */
-        if (clip_line == 0) { const float f = clip_data[23]; const int plain = f > 319.5f && f < 320.5f;
-            if (!plain && f > s23_c435_fov_max) { s23_c435_fov_max = f; s23_c435_fov_vx = vp_size_x; s23_c435_fov_vy = vp_size_y; }
-            if (plain && s23_c435_fov_max == 0.f) s23_c435_fov_plain = 1; }
         break;
     default: break;
     }
@@ -320,7 +314,7 @@ static void render_model(void)                    /* 8: a model of the point ROM
 {
     const uint16_t *b = c435.buffer;
     const int size = b[0] & 0xF;
-    if (b[1] == 0) { s23_irq_set(S23_SRC_C435, 1); s23_c435_seg++; return; }
+    if (b[1] == 0) { s23_irq_set(S23_SRC_C435, 1); s23_c435_seg++; dma_break = 1; return; }
     if (s23_game.blank_model && b[1] == s23_game.blank_model) return;   /* (s23_game.h) */
     s23_render_entry *e = new_entry(S23_RE_MODEL);
     if (!e) return;
@@ -452,12 +446,13 @@ static void state_pio(uint16_t w)
 
 static void direct_entry(void)
 {
-    if (s23_game.direct_off_bit && (direct_buf[2] & 0x8000)) return;   /* (s23_game.h) */
+    if (s23_game.direct_off_bit && (direct_buf[2] & 0x8000) && direct_buf[0] == 0x0FFF) return;   /* (s23_game.h) */
     s23_render_entry *e = new_entry(S23_RE_DIRECT);
     if (!e) return;
     memcpy(e->d, direct_buf, sizeof e->d);
     e->vp_size_x = 320; e->vp_size_y = 240; e->vp_offset_x = 0; e->vp_offset_y = 0; e->vp_fov = 320.f;
 }
+static void dma_run(int wait);
 /* the command DMA from main RAM (MAME c435_dma): the length is the game's; a garbage one must not hang the frame -- main RAM is 16 MB */
 static void dma(void)
 {
@@ -466,14 +461,26 @@ static void dma(void)
           if (getenv("S23_DMASTACK")) { const uint32_t sp = (uint32_t)RG8(0xE8); for (uint32_t o = 0; o < 0x200; o += 4) { const uint32_t w = (uint32_t)rr_read((sp + o) & 0x1FFFFFFFu, 4);   /* return addresses on the stack */
               if (w >= 0x80000400u && w < 0x800C0000u && !(w & 3)) fprintf(stderr, " +%X:%08X", o, w); } }
           fprintf(stderr, "\n"); } }
+    dma_run(0);                                   /* (a list still waiting at a break: the rest of it first) */
+    dma_adr = c435.address & 0x1FFFFFFFu; dma_pos = 0; dma_end = c435.size < 0x1000000u ? c435.size : 0x1000000u;
+    dma_run(1);
+}
+/* LIST BREAKS (s23_game.break_waits, $S23_BREAKWAIT): a break (model 0) interrupts the CPU, which answers with the NEXT view of its queue,
+ * one a break. The list stops there until the interrupt is acknowledged: fed in one go, two breaks were one interrupt and the last view
+ * was never sent (Gunmen Wars' attract: the 320 x 144 letterbox). wait 0 = to the end (the frame closes, or the next list starts). */
+static void dma_run(int wait)
+{
+    static int bw = -1; if (bw < 0) { S23_SS_ENV(bw); const char *e = getenv("S23_BREAKWAIT"); bw = e ? atoi(e) : s23_game.break_waits; }
     const int spr = s23_game.gorgon && s23_game.gorgon->sprite_mode();   /* GORgON: PIO mode bit 0 = this DMA is sprite data (MAME c435_dma) */
-    for (uint32_t pos = 0; pos < c435.size && pos < 0x1000000u; pos += 2) {
-        dma_at = (c435.address & 0x1FFFFFFFu) + pos;
+    dma_break = 0;
+    while (dma_pos < dma_end && !(dma_break && wait && bw)) {
+        dma_at = dma_adr + dma_pos; dma_pos += 2;
         const uint16_t w = (uint16_t)rr_read(dma_at, 2);
         if (spr) s23_game.gorgon->sprite_w(w); else s23_c435_pio(w);
     }
     dma_at = 0;
 }
+void s23_c435_dma_go(int wait) { if (dma_pos < dma_end) dma_run(wait); }   /* the break acknowledged (1), the frame closed (0) */
 /* EVOLUTION 2's C450 (MAME crszone_state::c450_dma_*): the same DMA into the C435, started by writing the SIZE, and it interrupts when done
  * (the C450 source; 0x1040001C reads it, the IRQ status register 0x100000B4 acknowledges it). Raw 29-bit addresses: src/s23_mem.c calls
  * this before folding the Evolution 2 map onto System 23's. */

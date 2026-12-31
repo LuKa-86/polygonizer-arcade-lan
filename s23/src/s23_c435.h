@@ -41,6 +41,5 @@ typedef struct { int count; int nrect; s23_rect rect[S23_RECTS]; int nmask; s23_
 extern s23_render_list s23_render[2];
 extern int s23_render_cur;
 extern int s23_c435_seg;
-extern float s23_c435_fov_max; extern int16_t s23_c435_fov_vx, s23_c435_fov_vy; extern int s23_c435_fov_plain;              /* the largest projection scale of the clip sets sent while this list filled */                   /* the current stretch (s23_render_entry.seg); 0 at each new list */                 /* the list the C435 fills; the renderer draws the other one, then swaps */
 float s23_f24(uint32_t v);
 #endif

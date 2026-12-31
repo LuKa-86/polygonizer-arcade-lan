@@ -16,6 +16,7 @@ typedef struct {
     s23_pvert pv[S23_POLY_MAXV]; int n;   /* up to 15 corners from the point ROM, + 1 per clipped edge pair */
     uint32_t zkey, index;
     int stencil, cmode, tbase, color_base, blend, prioverchar, alpha_enabled;
+    int lumkey;                                        /* s23_game.direct_lettering: as solid as it is bright (black = see-through) */
     int sblend;                                        /* s23_game.stencil_blend: a stencil CHECKER (texels alternating both ways) drawn 50%; the rest of the mask cuts as usual */
     int vp_size_x, vp_size_y, vp_offset_x, vp_offset_y;
     int vp_ext_y;                                      /* (s23_render_entry.vp_ext_y) */

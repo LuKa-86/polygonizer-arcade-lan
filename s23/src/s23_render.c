@@ -232,7 +232,7 @@ static void effects(poly *p, int color_for_alpha, int type_bit21, int h, int nof
     p->fog = !nofog;                                      /* the bit above the 7-bit palette: no depth fog (Super 22's C-fog gate) */
     p->alpha_enabled = (color_for_alpha & 0x7F) != GFX.alpha_color || type_bit21;
     p->blend = (h >> 10) & 1;
-    { extern int s23_stencil_checker; p->sblend = s23_game.stencil_blend && !s23_stencil_checker && p->stencil; }   /* (s23_game.h stencil_blend: only the mask's
+    { extern int s23_stencil_checker; p->sblend = s23_game.stencil_blend && !s23_stencil_checker && p->stencil; p->lumkey = 0; }   /* (s23_game.h stencil_blend: only the mask's
      * checker parts -- the whole polygon at 50% turned Race On!'s cut-out trees into green boxes and its car glass see-through, the user, 2026-12-09) */
     p->prioverchar = 2;                                  /* text covered by a polygon is drawn again over it (MAME: 2 for polygons) */
 }
@@ -565,7 +565,7 @@ static void render_immediate(const s23_render_entry *e)
           (unsigned)q->u[0], (unsigned)q->v[0], (unsigned)q->u[1], (unsigned)q->v[1], (unsigned)q->u[2], (unsigned)q->v[2], (unsigned)q->i[0], (unsigned)q->i[1]); }
     p->blend = (int)((h >> 10) & 1);
     if (p->n >= 3 && finish(p, e, 2, q->zbias, 16, 0xFFFF, 0xFFFE0000u)) {
-        p->stencil = (int)((h >> 11) & 1); p->sblend = 0; p->cmode = 0; p->tbase = 0; p->boost = boost; p->solid = 0; p->uvslack = 0; p->uvhalf = 0.f; p->noalpha = 0; p->nopfade = 0;
+        p->stencil = (int)((h >> 11) & 1); p->sblend = 0; p->lumkey = 0; p->cmode = 0; p->tbase = 0; p->boost = boost; p->solid = 0; p->uvslack = 0; p->uvhalf = 0.f; p->noalpha = 0; p->nopfade = 0;
         for (int i = 1; i < ne && i < 4; i++) if (q->z[i] != q->z[0]) p->flat = 0;   /* corners at different depths: 3D (s23_poly.flat) */
         /* THE PHOTO SQUARE of an immediate (Gunmen Wars' diamond graph: u 0x8000-0x8080, v 0xF000-0xF080 -- u bit 15 set, the area starting
          * at u 0, v 0xF000): drawn from the photo page's 128 x 128 player picture, as the team select's model slot. Only that square: the
@@ -614,7 +614,7 @@ static void render_direct(const s23_render_entry *e)
         else if (seg_mode()) p->zkey |= 7u << 25;
         { static int vm = -1; if (vm < 0) { S23_SS_ENV(vm); const char *ev = getenv("S23_VPPRIO"); vm = ev ? atoi(ev) : s23_game.vp_front0 ? 4 : 0; } if (vm == 4 || vm == 5 || s23_game.win_layer) p->zkey |= 7u << 25; }   /* (the direct buffer: behind every model, as before)   /* a direct polygon (the CPU's own buffer, not the command list): with the first stretch -- Panic Park's
                                                    * full-screen backdrop quad (priority 13) came in mid-list and covered the namco logo and the title */
-        p->stencil = 0; p->sblend = 0; p->color_base = d[2] & 0x7F00;
+        p->stencil = 0; p->sblend = 0; p->lumkey = 0; p->color_base = d[2] & 0x7F00;
         p->tbase = (d[2] & 0xF) << 12 | ((d[2] >> 7) & 1) << 16;
         p->cmode = (d[2] & 0x70) >> 4;
         p->vp_size_x = e->vp_size_x; p->vp_size_y = e->vp_size_y; p->vp_offset_x = e->vp_offset_x; p->vp_offset_y = e->vp_offset_y; p->vp_ext_y = 0;
@@ -625,6 +625,7 @@ static void render_direct(const s23_render_entry *e)
         p->blend = 0;
         p->prioverchar = 2;                               /* MAME 0.289: render_direct_poly works out (cmode == 1 ? 7 : 0), but render_flush draws EVERY
                                                           * polygon with prioverchar 2 -- text the polygon covers is drawn again over it (Angler King's NOTICE) */
+        p->lumkey = s23_game.direct_lettering && p->cmode == 1;
         if (s23_game.direct_cmode1_over_text && p->cmode == 1) p->prioverchar = 7;   /* (s23_game.h: 500 GP's title) */
 		p->nodepth = p->pv[0].p[0] == 1.f && p->pv[1].p[0] == 1.f && p->pv[2].p[0] == 1.f;   /* no depth given (mantissa 0): out of exact depth */
         GNPOLY++;
@@ -794,7 +795,8 @@ static void span(const poly *p, int y, int x0, int x1, const float *s, const flo
             { c = s23_photo_tex[((ty + (uint32_t)p->tbase - (uint32_t)s23_game.photo_page) & 255) * S23_PHOTO_W + (tx & (S23_PHOTO_W - 1))]; pen = 1; }
         else { ty += (uint32_t)p->tbase; c = p->solid ? (tex_lookup(0, 0, 0xFF, tx, ty, &pen), (uint32_t)p->color_base) : tex_lookup(pbase, penshift, penmask, tx, ty, &pen); }
         if (p->solid == 2 && pen != 0) continue;
-        int r = c >> 16 & 0xFF, g = c >> 8 & 0xFF, b = c & 0xFF;
+        int r = c >> 16 & 0xFF, g = c >> 8 & 0xFF, b = c & 0xFF, lum = 255;
+        if (p->lumkey) { lum = r > g ? r : g; if (b > lum) lum = b; if (!lum) continue; r = r * 255 / lum; g = g * 255 / lum; b = b * 255 / lum; }
         const int shmax = s23_game.shade_full ? 255 : p->boost ? 127 : 63; int sh = p->solid ? 64 : (int)(i * ooz); if (sh < 0) sh = 0; if (sh > shmax) sh = shmax;
         r = r * sh >> 6; g = g * sh >> 6; b = b * sh >> 6; if (r > 255) r = 255; if (g > 255) g = 255; if (b > 255) b = 255;
         if (rx.fog && p->fog) {                          /* THE DEPTH FOG: level = the PCZ table at depth (z * 64 = zsort >> 8), toward the C404 fog colour */
@@ -810,6 +812,7 @@ static void span(const poly *p, int y, int x0, int x1, const float *s, const flo
             if (use_alpha) { r = (r * rx.alpha + dr * rx.alpha_inv) >> 8; g = (g * rx.alpha + dg * rx.alpha_inv) >> 8; b = (b * rx.alpha + db * rx.alpha_inv) >> 8; }
             else { r = (r + dr) >> 1; g = (g + dg) >> 1; b = (b + db) >> 1; }
         }
+        if (lum != 255) { const uint32_t dc = dest[vx]; const int k = 255 - lum; r = (r * lum + (int)(dc >> 16 & 0xFF) * k) / 255; g = (g * lum + (int)(dc >> 8 & 0xFF) * k) / 255; b = (b * lum + (int)(dc & 0xFF) * k) / 255; }
         dest[vx] = (uint32_t)r << 16 | (uint32_t)g << 8 | (uint32_t)b;
         pm[vx] = (uint8_t)((pm[vx] & ~1) | p->prioverchar);
     }
@@ -1469,6 +1472,7 @@ void s23_picture_load(void)
 }
 void s23_render_frame_end(void)
 {
+    { void s23_c435_dma_go(int wait); s23_c435_dma_go(0); }   /* a list still waiting at a break: the rest of it belongs to this frame */
     if (!started) { started = 1; B[0] = calloc(1, sizeof *B[0]); B[1] = calloc(1, sizeof *B[1]); pthread_create(&worker, NULL, work, NULL); }
     wait_idle();                                          /* the previous frame is built: the back slot is free */
     s23_frame_state *snap = &B[!front]->fs;
@@ -1531,9 +1535,6 @@ void s23_render_frame_end(void)
       static long at2 = -2; if (at2 == -2) { const char *e = getenv("S23_SPRLOG"), *c = e ? strchr(e, ',') : NULL; at2 = c ? atol(c + 1) : -1; }   /* =a,b: two frames' lists */
       if ((at >= 0 && (long)rr_frame == at) || (long)rr_frame == at2) for (int i = 0; i < snap->nspr; i++) { const s23_sprite *s = &snap->spr[i];
           fprintf(stderr, "[SPR] %u #%d at %d,%d size %d x %d, %d x %d tiles, code %04X colour %02X alpha %02X fade %d z %06X cz %02X\n", rr_frame, i, s->x, s->y, s->xs, s->ys, s->cols, s->rows, s->code, s->color, s->alpha, s->fade, s->z, s->cz); } }
-    if (s23_game.model_fov_max && s23_c435_fov_max > 0.f)   /* models drawn with the frame's narrowest view (Gunmen Wars: include/s23_game.h) */
-        for (int i = 0; i < snap->list.count; i++) if (snap->list.e[i].type == S23_RE_MODEL) {
-            s23_render_entry *e = &snap->list.e[i]; e->vp_fov = s23_c435_fov_max; e->vp_size_x = s23_c435_fov_vx; e->vp_size_y = s23_c435_fov_vy; }
     { static int last = -1; if (last < 0) { S23_SS_ENV(last); last = getenv("S23_FOVLAST") != NULL; }   /* TEST: models take the clip set current at the list's end */
       if (last) { float s23_c435_fov_now(void); const float f = s23_c435_fov_now(); for (int i = 0; i < snap->list.count; i++) if (snap->list.e[i].type == S23_RE_MODEL) snap->list.e[i].vp_fov = f; } }
     { /* THE WIDESCREEN HUD at the screen edges (Display page "Widescreen HUD", on by default; the user: "make the HUD reach the corners"):
@@ -1582,7 +1583,7 @@ void s23_render_frame_end(void)
     s23_render_cur = !s23_render_cur;
     s23_render[s23_render_cur].count = 0;
     memset(s23_render[s23_render_cur].seg_zoff, 0, sizeof s23_render[s23_render_cur].seg_zoff);
-    s23_c435_seg = 0; s23_c435_fov_max = 0.f; s23_c435_fov_plain = 0;
+    s23_c435_seg = 0;
     pthread_mutex_lock(&mu); busy = 1; pthread_cond_broadcast(&cv); pthread_mutex_unlock(&mu);
 }
 /* the newest built frame -- the GPU renderer (main thread). The worker only writes the OTHER slot, and the main thread is the only one that

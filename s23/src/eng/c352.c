@@ -215,7 +215,9 @@ void c352_generate(c352_t *c, int16_t *out, int n)
             }
 
             dst[0] += (((v->flags & C352_FLG_PHASEFL) ? -s : s) * v->curr_vol[0]) >> 8;
-            dst[2] += (((v->flags & C352_FLG_PHASERL) ? -s : s) * v->curr_vol[2]) >> 8;
+            /* the rear left in the FRONT left's phase, as MAME has the right pair (its own flag, PHASERL, is not used): Race On!'s music inverts only the
+             * front one, and front + rear folded into one stereo channel cancelled it -- silence on the left, the music on the right alone */
+            dst[2] += (((v->flags & C352_FLG_PHASEFL) ? -s : s) * v->curr_vol[2]) >> 8;
             dst[1] += (((v->flags & C352_FLG_PHASEFR) ? -s : s) * v->curr_vol[1]) >> 8;
             dst[3] += (((v->flags & C352_FLG_PHASEFR) ? -s : s) * v->curr_vol[3]) >> 8;
         }
