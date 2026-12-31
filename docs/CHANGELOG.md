@@ -2,6 +2,7 @@
 
 The [releases page](https://github.com/LuKa-86/polygonizer-arcade-lan/releases) has the full notes of each version.
 
+- **0.21.3** (December 2026): Winning Run '91 no longer crashes at the end of a race. Crash fixes in Winning Run, Air Combat and Solvalou. Achievements in every game.
 - **0.21.2** (December 2026): Alpine Surfer stutters far less. Dirt Dash rumbles on the big jumps and has achievements. Downhill Bikers has a Triggers page for the pedal and brake.
 - **0.21.1** (December 2026): ROM sets from older MAME versions work in Alpine Racer, Air Combat 22, Armadillo Racing and Cyber Cycles. The
   launcher says which file is missing, from which zip, and looks for it in the whole ROMs folder.
