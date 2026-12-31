@@ -15,6 +15,7 @@ How the memory is found: a scripted run (coin, controls held), RAM snapshots eve
 - **The finish**: the race's time stands still just as a lap is completed, with time left. A recorded drive (`--replay`) whose lap is made the last
   one (the lap counter poked) gives a real finish without driving the whole race.
 - **The course and class**: one run for each choice, then the byte that differs.
+- **The demo after a game** is not the demo at power-on: the race's words may still be set (Alpine Racer 2, Aqua Jet). Test one coin, one game, then a long demo.
 - **The demo** may race whole laps by itself (Ace Driver): events count only after the select screens.
 
 The Super System 22 races share `engine/eng_achieve.h` (state, position, speed); the addresses are in each game's `*_game.c`.
@@ -40,28 +41,28 @@ The racing games on the Ridge Racer engine share `raverace/include/rr_achieve.h`
 | Ace Driver | RR | **Done, tested**: start, finish, 250 km/h, win, a win in Beginner / Expert | Put the list on the List Builder |
 | Ace Driver: Victory Lap | RR | **Done, tested**: start, finish, 250 km/h, win, a win on each course and in each class | Put the list on the List Builder |
 | Cyber Commando | RR | **Done, tested**: start, one and three enemies destroyed (`0x10001690`); the demo unlocks nothing | Put the list on the List Builder |
-| Cyber Cycles | SS22 | Start, finish and 200 km/h **done, tested**. No win yet | The position is not found (`0xE11EE0`, `0xE11EE2`, `0xE11E58` are not it): needs a recorded race with real overtakes |
+| Cyber Cycles | SS22 | **Done, tested**: start, finish, 200 km/h, win (`0xE10986` the place, 0 = first; a rival that drops out is not counted as passed, `0xE11EE4`); the demo unlocks nothing | Put the list on the List Builder |
 | Dirt Dash | SS22 | **Done, tested**: start (`0xE0AC00`), finish (`0xE0895A`), 200 km/h, win (`0xE0A910`; seen by holding the rivals back); the demo and a race that runs out of time give no finish | Put the list on the List Builder |
 | Armadillo Racing | SS22 | **Done, tested**: start, finish, win (seen by ending the race early in 1st place) | Put the list on the List Builder |
 | Alpine Racer | SS22 | **Done, tested**: start, finish, win (by changing the position, `0xE076DC`); the demo unlocks nothing | Put the list on the List Builder |
-| Alpine Racer 2 | SS22 | Start and finish **done, tested**. The win is in, but not seen yet: the game works the place out again at the line | A run really won |
+| Alpine Racer 2 | SS22 | **Done, tested**: start, finish, win (seen by holding the rivals back, `0xE16576` + 0x284 each); the demo after a game unlocks nothing | Put the list on the List Builder |
 | Alpine Surfer | SS22 | **Done, tested**: start, finish. No rivals, so no win | Put the list on the List Builder |
-| Aqua Jet | SS22 | **Done, tested**: start, finish, win (seen by changing the position) | Put the list on the List Builder |
+| Aqua Jet | SS22 | **Done, tested**: start, finish, win (seen by changing the position); only in a player's game (`0xE00224` = 3): the demo after a game leaves the race's own words set | Put the list on the List Builder |
 | Air Combat 22 | SS22 | **Done, tested**: start, a plane shot down (`0xE00EE5`, `0xE0EBAB`); the demo, which shoots planes down too, unlocks nothing | Put the list on the List Builder |
 | Time Crisis | SS22 | **Done, tested**: start, section, areas 1 and 2 | Put the list on the List Builder |
-| Tokyo Wars | SS22 | Start and five enemy tanks **done, tested**; ten and the win written (`0xE09252`, `0xE1C5F0`) | A battle really won: needs a recorded game |
+| Tokyo Wars | SS22 | **Done, tested**: start, five and ten enemy tanks, win ("WHITE FORCE WINS", by lowering an enemy tank's tally, `0xE07034` + 0x80 each) | Put the list on the List Builder |
 | Prop Cycle | Prop Cycle | **Done, tested**: start, each of the three stages, the final stage, a perfect stage; the demo unlocks nothing | Put the list on the List Builder |
-| Winning Run | S21 | Engine hook done | A recorded practice lap and race |
-| Winning Run Suzuka Grand Prix | S21 | Engine hook done | A recorded practice lap and race |
-| Winning Run '91 | S21 | Engine hook done | A recorded practice lap and race |
-| Driver's Eyes | S21 | Engine hook done | A recorded race |
-| Air Combat | S21 | Engine hook done; mission time `0x9002CC` found | A recorded game with a plane shot down |
-| Cyber Sled | S21 | Engine hook done; own shield `0x901D40`, time `0x901900` found | A recorded game with a round won |
+| Winning Run | S21 | **Done, tested**: qualify (the practice lap), finish, win (`0x10022E` the step, `0x600008` the place); 180 km/h not seen yet; the demo unlocks nothing | Put the list on the List Builder |
+| Winning Run Suzuka Grand Prix | S21 | **Done, tested**: qualify, 250 km/h, finish (no rivals placed on screen when alone, so finishing is its win); the demo unlocks nothing | Put the list on the List Builder |
+| Winning Run '91 | S21 | **Done, tested**: start, speed, finish (`0x101300` the step: 8 racing, 9 result, 0x1F out of time); the demo unlocks nothing | Put the list on the List Builder |
+| Driver's Eyes | S21 | **Done, tested**: start, 200 and 300 km/h, finish, win (`0x101300` the step, `0x900416` the place); the demo unlocks nothing | Put the list on the List Builder |
+| Air Combat | S21 | **Done, tested**: start, one and three targets, a mission, the Captain and Ace levels (`0x9002B0` the step, `0x100432` the targets, `0x100430` the level); the demo unlocks nothing | Put the list on the List Builder |
+| Cyber Sled | S21 | **Done, tested**: start, a round, the training course, three rounds, all six rounds (`0x100900` the step, `0x901D20` the rounds won); the demo unlocks nothing | Put the list on the List Builder |
 | Solvalou | S21 | **Done, tested**: start and the scores seen; 100,000 points and the one-credit 75,000 not seen yet | Put the list on the List Builder |
 | Starblade | S21 | **Done, tested**: start, hyperspace, the asteroids, 25,000 and 50,000 points, the first mission's end; 100,000 not seen yet | Put the list on the List Builder |
-| 500 GP | S23 | Position (`0x1483A0`) and time left (`0x148458`) found | A recorded race that reaches the finish |
-| Motocross Go! | S23 | Position (`0x119530`) and time left (`0x119784`) found | A recorded race that reaches the finish |
-| Downhill Bikers | S23 | Start and checkpoint **done, tested**; finish and win written (`0x34D87A` the banner) | A race really finished |
+| 500 GP | S23 | **Done, tested**: start, finish, win (`0x14842E` the step, `0x1483A0` the place); out of time gives neither; the demo unlocks nothing | Put the list on the List Builder |
+| Motocross Go! | S23 | **Done, tested**: start, finish, win (`0x1198DE` the step, `0x119530` the place); out of time gives neither; the demo unlocks nothing | Put the list on the List Builder |
+| Downhill Bikers | S23 | **Done, tested**: start, checkpoint, finish (a recorded ride given more time, 4th: no win), win (the finish flag set while first) | Put the list on the List Builder |
 | Race On! | S23 | **Done, tested**: start, lap, finish, top three, win | Put the list on the List Builder |
 | Rapid River | S23 | **Done, tested**: start, first gate, three gates, the goal (`0x3294DC`); the demo unlocks nothing | Put the list on the List Builder |
 | Final Furlong | S23 | **Done, tested**: start, finish, first three, win (by changing the position); the demo unlocks nothing | Put the list on the List Builder |

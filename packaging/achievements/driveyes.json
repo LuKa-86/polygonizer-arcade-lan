@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "game": "polygonizer-arcade-lan--driveyes",
+  "source": "events",
+  "versions": ">=0.21.3",
+  "achievements": [
+    {"id": 1, "title": "Brakes Off", "description": "Start a race", "points": 5, "type": "progression", "icon": "flag", "event": "race_start"},
+    {"id": 2, "title": "Up to Speed", "description": "Reach 200 km/h", "points": 10, "icon": "fast", "event": "speed_200"},
+    {"id": 3, "title": "Through a Driver's Eyes", "description": "Reach 300 km/h", "points": 15, "icon": "fast", "event": "speed_300"},
+    {"id": 4, "title": "Chequered Flag", "description": "Finish a race before the clock runs out", "points": 25, "type": "progression", "icon": "done", "event": "finish"},
+    {"id": 5, "title": "Top Step", "description": "Win a race", "points": 50, "type": "win", "icon": "trophy", "event": "win"}
+  ]
+}

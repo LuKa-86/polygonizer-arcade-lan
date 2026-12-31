@@ -1,0 +1,14 @@
+{
+  "format": 1,
+  "game": "polygonizer-arcade-lan--aircomb",
+  "source": "events",
+  "versions": ">=0.21.3",
+  "achievements": [
+    {"id": 1, "title": "Cleared for Take-off", "description": "Fly your first mission", "points": 5, "type": "progression", "icon": "flag", "event": "game_start"},
+    {"id": 2, "title": "Splash One", "description": "Shoot down your first target", "points": 10, "type": "progression", "icon": "done", "event": "mission_1"},
+    {"id": 3, "title": "Dogfighter", "description": "Shoot down three targets in one level", "points": 15, "type": "progression", "icon": "steps", "event": "mission_3"},
+    {"id": 4, "title": "Mission Accomplished", "description": "Shoot down all six targets of a level", "points": 25, "type": "progression", "icon": "trophy", "event": "level_done"},
+    {"id": 5, "title": "Captain", "description": "Complete the Captain level", "points": 50, "type": "progression", "icon": "trophy", "event": "captain_done"},
+    {"id": 6, "title": "Ace", "description": "Complete the Ace level", "points": 50, "type": "win", "icon": "trophy", "event": "ace_done"}
+  ]
+}

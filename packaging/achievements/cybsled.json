@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "game": "polygonizer-arcade-lan--cybsled",
+  "source": "events",
+  "versions": ">=0.21.3",
+  "achievements": [
+    {"id": 1, "title": "Strapped In", "description": "Start a game", "points": 5, "type": "progression", "icon": "flag", "event": "game_start"},
+    {"id": 2, "title": "First Blood", "description": "Win a round", "points": 10, "type": "progression", "icon": "done", "event": "round_1"},
+    {"id": 3, "title": "Basic Training", "description": "Complete the Training & Practice course", "points": 25, "type": "progression", "icon": "trophy", "event": "training_done"},
+    {"id": 4, "title": "Contender", "description": "Win three rounds of battle in one game", "points": 25, "type": "progression", "icon": "steps", "event": "battle_3"},
+    {"id": 5, "title": "Cyber Champion", "description": "Win all six rounds of battle", "points": 50, "type": "win", "icon": "trophy", "event": "battle_done"}
+  ]
+}

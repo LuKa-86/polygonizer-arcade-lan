@@ -2,10 +2,11 @@
   "format": 1,
   "game": "polygonizer-arcade-lan--cybrcycc",
   "source": "events",
-  "versions": ">=0.17.0",
+  "versions": ">=0.21.3",
   "achievements": [
     {"id": 1, "title": "Kick Start", "description": "Start a race", "points": 5, "type": "progression", "icon": "flag", "event": "race_start"},
-    {"id": 2, "title": "Chequered Flag", "description": "Finish a race before the time runs out", "points": 25, "type": "win", "icon": "done", "event": "finish"},
-    {"id": 3, "title": "Full Throttle", "description": "Reach 200 km/h", "points": 10, "icon": "fast", "event": "speed_200"}
+    {"id": 2, "title": "Chequered Flag", "description": "Finish a race before the time runs out", "points": 25, "type": "progression", "icon": "done", "event": "finish"},
+    {"id": 3, "title": "Full Throttle", "description": "Reach 200 km/h", "points": 10, "icon": "fast", "event": "speed_200"},
+    {"id": 4, "title": "King of the Road", "description": "Win a race", "points": 50, "type": "win", "icon": "trophy", "event": "win"}
   ]
 }

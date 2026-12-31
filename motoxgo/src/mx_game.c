@@ -155,5 +155,14 @@ const s23_game_t s23_game = {
 
 /* RECOMP ACHIEVEMENTS (docs/achievements-checklist.md; the list: packaging/achievements/motoxgo.json) */
 #include "s23_ach.h"
-static void ach_frame(void) { }
+static void ach_frame(void)   /* 0x1198DE the game's step: 29 racing (11 linked), 30 / 12 over the line (36B1C), 31 / 13 the time ran out (36C0C); 1.5 s after the line it goes to 15 when the place was 1, else 17 (36BDC); 0x119530 the place */
+{
+    static int was; const int s = (int)s23_a16(0x1198DE), race = s == 29 || s == 11, was_race = was == 29 || was == 11;
+    if (race && !was_race) { rl_ach_event("race_start"); rl_ach_presence("Racing"); }
+    if ((s == 30 || s == 12) && was_race) rl_ach_event("finish");
+    if (s == 15 && (was == 30 || was == 12)) rl_ach_event("win");
+    if (was_race && !race) rl_ach_presence("Between races");
+    eng_leader(race, (int)s23_a16(0x119530));
+    was = s;
+}
 const s23_ach_t s23_ach = { "motoxgo", ach_frame };

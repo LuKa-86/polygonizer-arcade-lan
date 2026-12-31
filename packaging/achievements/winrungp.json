@@ -1,0 +1,11 @@
+{
+  "format": 1,
+  "game": "polygonizer-arcade-lan--winrungp",
+  "source": "events",
+  "versions": ">=0.21.3",
+  "achievements": [
+    {"id": 1, "title": "Qualified", "description": "Get through the practice lap and into the Grand Prix", "points": 10, "type": "progression", "icon": "flag", "event": "race_start"},
+    {"id": 2, "title": "Full Throttle", "description": "Reach 250 km/h in the Grand Prix", "points": 10, "icon": "fast", "event": "speed_250"},
+    {"id": 3, "title": "Chequered Flag", "description": "Finish the Suzuka Grand Prix before the clock runs out", "points": 50, "type": "win", "icon": "done", "event": "finish"}
+  ]
+}

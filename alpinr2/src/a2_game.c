@@ -189,6 +189,7 @@ static void a2_achieve(void)
     const uint32_t s = rr_read(0xE188F2, 2), scr = rr_read(0xE188F0, 2);
     if (scr == 4 || scr == 6 || scr == 8) player = true;
     if (!s && scr != 10 && scr < 4) player = false;
+    { static uint32_t was; if (s == 2 && (was == 3 || was == 4)) player = false; was = s; }   /* the demo after a game: straight from the end (3, 4) to 2, without a race's countdown (1) */
     eng_ach_race(!player ? ENG_ACH_NONE : s == 2 ? ENG_ACH_RACING : s == 3 ? ENG_ACH_FINISHED : s == 4 ? ENG_ACH_OVER : ENG_ACH_NONE, (int)rr_read(0xE18952, 2), "On the slopes");
 }
 static const ss22_game game = {

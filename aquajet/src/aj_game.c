@@ -159,12 +159,12 @@ static const int edge_tiles[][2] = { { 1, 800 } };
 
 /* RECOMP ACHIEVEMENTS (found 2026-12-22; docs/achievements-checklist.md): 0xE0D8C8 is 1 in the race and 2 over the finish line; 0xE0D85A
  * goes 3, 4, 7 when the time is up (6 at the finish); 0xE0D8C6 the
- * position on the screen */
+ * position on the screen; 0xE00224 3 in a player's game only (the demo after a game leaves the others as they were) */
 #include "eng_achieve.h"
 static void aj_achieve(void)
 {
     const uint32_t s = rr_read(0xE0D8C8, 2), e = rr_read(0xE0D85A, 2);
-    eng_ach_race(s == 1 ? (e == 3 || e == 4 || e == 7 ? ENG_ACH_OVER : ENG_ACH_RACING) : s == 2 ? ENG_ACH_FINISHED : ENG_ACH_NONE, (int)rr_read(0xE0D8C6, 2), "Racing");
+    eng_ach_race(rr_read(0xE00224, 2) != 3 ? ENG_ACH_NONE : s == 1 ? (e == 3 || e == 4 || e == 7 ? ENG_ACH_OVER : ENG_ACH_RACING) : s == 2 ? ENG_ACH_FINISHED : ENG_ACH_NONE, (int)rr_read(0xE0D8C6, 2), "Racing");
 }
 static const ss22_game game = {
     .ach_id = "aquajet", .achieve = aj_achieve,

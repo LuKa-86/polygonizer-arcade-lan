@@ -425,5 +425,14 @@ const s23_game_t s23_game = {
 
 /* RECOMP ACHIEVEMENTS (docs/achievements-checklist.md; the list: packaging/achievements/500gp.json) */
 #include "s23_ach.h"
-static void ach_frame(void) { s23_hold(0, 0x14845A, 1); }   /* practice: the clock stands still */
+static void ach_frame(void)   /* 0x14842E the game's step: 33 racing, 34 the clock at zero but still rolling (14 / 15 linked), 36 / 17 over the line (47B14, 46A18), 35 / 16 out of time; 0x1483A0 the place */
+{
+    s23_hold(0, 0x14845A, 1);   /* practice: the clock stands still */
+    static int was; const int s = (int)s23_a16(0x14842E), pos = (int)s23_a16(0x1483A0), race = s == 33 || s == 34 || s == 14 || s == 15;
+    if (race && !was) { rl_ach_event("race_start"); rl_ach_presence("Racing"); }
+    if (was && (s == 36 || s == 17)) { rl_ach_event("finish"); if (pos == 1) rl_ach_event("win"); }
+    if (was && !race) rl_ach_presence("Between races");
+    eng_leader(race, pos);
+    was = race;
+}
 const s23_ach_t s23_ach = { "500gp", ach_frame };
